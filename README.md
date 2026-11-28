@@ -33,4 +33,4 @@ If aibrush was useful, a few satoshi go here:
 ```
 bc1qppqdavfnkffmdrsq9nypsa2w57jmmeeurv7xew
 ```
-**Version:** `c9444a3` (2026-11-28). The engine is under active round-the-clock development: it is updated and improved every day.
+**Version:** `a7618e5` (2026-11-28). The engine is under active round-the-clock development: it is updated and improved every day.
