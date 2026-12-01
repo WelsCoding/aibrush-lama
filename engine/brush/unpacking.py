@@ -1,19 +1,21 @@
-"""С-1: чтение pickle с диска без выполнения чужого кода — для `вариант.pkl` (`варианты.прочесть`, М-8).
+"""S-1: reading a pickle from disk without running somebody else's code — for `variant.pkl` (`variants.read`, M-8).
 
-Обычный `pickle.loads` при чтении зовёт всё, что названо в файле: подложный файл выполняет любой код. `прочесть(байты)`
-читает тот же поток, но пускает только то, что движок сам пишет в вариант:
+A plain `pickle.loads` calls everything named in the file when it reads: a planted file runs any code. `read(bytes_)`
+reads the same stream but lets through only what the engine itself writes into a variant:
 
-- простые типы потока (числа, строки, байты, списки, кортежи, словари, множества) — они в pickle без имён;
-- имя (GLOBAL) — только из списка `_имена()`: numpy (массив, dtype, скаляр) и классы-данные движка;
-- вызов (REDUCE) — только из `_вызовы()`: сборка массива numpy, `Краска`, `Замес`, `complex`, `slice`, `range`…;
-  класс с действием в конструкторе (`Журнал(путь)`, `Холст`…) в списке не стоит и не зовётся;
-- новый объект (NEWOBJ) — только `cls.__new__` класса-данных движка, без `__init__`;
-- состояние (BUILD) — только объекту разрешённого класса (не классу и не функции: иначе правился бы сам движок);
-- INST, OBJ, EXT, PERSID и буферы вне потока — отказ.
+- the simple types of the stream (numbers, strings, bytes, lists, tuples, dicts, sets) — they carry no names in pickle;
+- a name (GLOBAL) — only from the list `_tables()`: numpy (array, dtype, scalar) and the data classes of the engine;
+- a call (REDUCE) — only from that same list: building a numpy array, `Paint`, `Mix`, `complex`, `slice`, `range`…;
+  a class that does something in its constructor (`Journal(path)`, `Canvas`…) is not on the list and is not called;
+- a new object (NEWOBJ) — only `cls.__new__` of a data class of the engine, without `__init__`;
+- state (BUILD) — only for an object of an allowed class (not for a class and not for a function: otherwise the engine
+  itself could be edited);
+- INST, OBJ, EXT, PERSID and buffers outside the stream — refused.
 
-Прочее — `Чужое` (ValueError) словами: какое имя. Свой класс в ответе куска читается обычным pickle по явному слову
-(`х.взять(путь, своя=True)`). Чтец — питоновский `pickle._Unpickler`: у сишного `find_class` не знает, зачем имя взято
-(значением, под вызов или под `__new__`), и разрешённый класс можно было бы позвать с чужими аргументами."""
+Anything else is `Foreign` (a ValueError) in words: which name. A class of your own in the answer of a piece is read by
+plain pickle under an explicit word (`c.take(path, own=True)`). The reader is the Python `pickle._Unpickler`: the C one
+does not know in `find_class` why a name is being taken (as a value, for a call, or for `__new__`), and an allowed class
+could be called with arguments that are not ours."""
 import io
 import pickle
 
@@ -21,14 +23,14 @@ import numpy as np
 
 
 class Foreign(ValueError):
-    """В pickle с диска — имя или действие, которых движок в вариант не пишет."""
+    """A pickle from disk held a name or an action the engine does not write into a variant."""
 
 
 _TABLES = None
 
 
 def _tables():
-    """(имена, вызовы, классы, массивы): что пускает чтец. Собирается при первом чтении — классы движка тянут модули."""
+    """(names, calls, classes, arrays): what the reader lets through. Built on the first read — the classes of the engine pull in modules."""
     global _TABLES
     if _TABLES is not None:
         return _TABLES
@@ -47,12 +49,12 @@ def _tables():
     except ImportError:                              # numpy 1.x
         from numpy.core import multiarray as M_, numeric as CH_
         core_paths = ('numpy.core', 'numpy._core')
-    # классы-данные движка: объект — через __new__ и состояние, конструктор не зовётся
+    # the data classes of the engine: an object goes through __new__ and its state, the constructor is not called
     classes = (Brush, Loaded, _Paints, Sameness, Response, Tiles)
-    arrays = (np.ndarray, Stroke_t, Row)                 # собираются только через `_reconstruct`
+    arrays = (np.ndarray, Stroke_t, Row)                 # are built only through `_reconstruct`
     names = {(k_.__module__, k_.__qualname__): k_ for k_ in classes + arrays + (Paint, Mix)}
     names[('numpy', 'dtype')] = np.dtype
-    for p_ in core_paths:                                   # файл мог писать другой numpy: имя модуля ядра у 1.x и 2.x разное
+    for p_ in core_paths:                                   # the file may have been written by another numpy: the name of the core module differs between 1.x and 2.x
         names[(p_ + '.multiarray', '_reconstruct')] = M_._reconstruct
         names[(p_ + '.multiarray', 'scalar')] = M_.scalar
         if hasattr(CH_, '_frombuffer'):
@@ -60,8 +62,8 @@ def _tables():
     for t_ in (complex, slice, range, float, set, frozenset, bytearray, type(None)):
         names[('builtins', t_.__name__)] = t_
     names[('collections', 'OrderedDict')] = collections.OrderedDict
-    # что можно позвать (REDUCE): сборка массивов, краски (конструктор только проверяет и считает), простые типы;
-    # float — `Нагрузка`, NoneType — метка учёта в `Ответ` (`подсказки._Учёт`)
+    # what may be called (REDUCE): building arrays, paints (the constructor only checks and counts), simple types;
+    # float — `Load`, NoneType — the tally mark in `Response` (`hints._Account`)
     calls = {id(in_): in_ for in_ in (M_._reconstruct, M_.scalar, getattr(CH_, '_frombuffer', None), np.dtype, Paint, Mix,
                                  complex, slice, range, float, set, frozenset, bytearray, type(None),
                                  collections.OrderedDict) if in_ is not None}
@@ -79,10 +81,10 @@ class _Reader(pickle._Unpickler):
         try:
             return _tables()[0][(module, name)]
         except KeyError:
-            raise Foreign(f'имя {module}.{name}') from None
+            raise Foreign(f'name {module}.{name}') from None
 
     def persistent_load(self, pid):
-        raise Foreign('ссылка вне файла (PERSID)')
+        raise Foreign('a reference outside the file (PERSID)')
 
     def _call(self):
         _, calls, _, arrays, assemble = _tables()
@@ -93,21 +95,21 @@ class _Reader(pickle._Unpickler):
         except TypeError:
             can = False
         if not can:
-            raise Foreign(f'вызов {_name(f_)}')
+            raise Foreign(f'call {_name(f_)}')
         if f_ is assemble and not (isinstance(arg, tuple) and arg and type(arg[0]) is type and arg[0] in arrays):
-            raise Foreign(f'массив класса {_name(arg[0]) if isinstance(arg, tuple) and arg else "?"}')
+            raise Foreign(f'array of class {_name(arg[0]) if isinstance(arg, tuple) and arg else "?"}')
         pickle._Unpickler.load_reduce(self)
 
     def _novyi(self):
         k_ = self.stack[-2]
         if not (isinstance(k_, type) and k_ in _tables()[2]):
-            raise Foreign(f'объект класса {_name(k_)}')
+            raise Foreign(f'object of class {_name(k_)}')
         pickle._Unpickler.load_newobj(self)
 
     def _novyi_s_imenami(self):
         k_ = self.stack[-3]
         if not (isinstance(k_, type) and k_ in _tables()[2]):
-            raise Foreign(f'объект класса {_name(k_)}')
+            raise Foreign(f'object of class {_name(k_)}')
         pickle._Unpickler.load_newobj_ex(self)
 
     def _state(self):
@@ -115,11 +117,11 @@ class _Reader(pickle._Unpickler):
         resp_ = self.stack[-2]
         t_ = type(resp_)
         if isinstance(resp_, type) or not (t_ in classes or t_ in arrays or t_ is np.dtype or isinstance(resp_, np.dtype)):
-            raise Foreign(f'состояние для {_name(resp_)}')
+            raise Foreign(f'state for {_name(resp_)}')
         pickle._Unpickler.load_build(self)
 
     def _cannot(self):
-        raise Foreign('старый вызов класса (INST, OBJ) или расширение (EXT)')
+        raise Foreign('an old class call (INST, OBJ) or an extension (EXT)')
 
     dispatch = dict(pickle._Unpickler.dispatch)
     dispatch[pickle.REDUCE[0]] = _call
@@ -132,11 +134,11 @@ class _Reader(pickle._Unpickler):
 
 
 def read(bytes_):
-    """Объект из pickle `байты`, записанного движком в вариант. Чужое имя, вызов или действие — `Чужое` (сказано, что
-    именно), до того, как оно выполнено; битый поток — `pickle.UnpicklingError`."""
+    """An object from the pickle `bytes_` the engine wrote into a variant. A foreign name, call or action raises `Foreign`
+    (saying exactly what) before it is carried out; a broken stream raises `pickle.UnpicklingError`."""
     try:
         return _Reader(io.BytesIO(bytes_)).load()
     except (Foreign, MemoryError, RecursionError):
         raise
-    except Exception as e:                           # noqa: BLE001 — битый поток у питоновского чтеца падает чем угодно
+    except Exception as e:                           # noqa: BLE001 — a broken stream can raise anything at all in the Python reader
         raise pickle.UnpicklingError(f'{type(e).__name__}: {e}') from None
