@@ -1,36 +1,44 @@
-"""2г, К-2: варианты куска — несколько попыток одного места разом, в нескольких процессах; выбранная ложится в холст
-и в журнал своими мазками, как если бы кусок писался прямо в холст.
+"""2g, K-2: the variants of a piece — several attempts at one place at once, in several processes; the chosen one goes
+into the canvas and the journal with its own passes, as if the piece had been written straight into the canvas.
 
-`х.варианты(кусок, n, область)`: функция `кусок(участок, i)` кладёт мазки на копии участка `область` (`Холст.участок`);
-n копий считаются в процессах-ветвях (fork; не больше ядер холста и 16), каждая — со своим номером i, на холсте, каким
-он был при вызове. Ответ — n `Вариант`: `картинка` (линейная, как `Холст.картинка`, — участок `область`) и `ответ` (что
-вернула `кусок`). `х.взять(вариант)` кладёт выбранный: поля слоёв области (`вписать`), строки журнала, которые кусок
-написал бы (те же байты), что стало с кистями (подобранное, набранное — и в журнале кисть помнит то же), счётчик и
-сиды. Прочие варианты забыты. Повтор журнала после `взять` — тот же `.npz`, что у холста.
+`h.variants(piece, n, region)`: the function `piece(section, i)` lays passes on a copy of the section `region`
+(`Canvas.section`); n copies are counted in branch processes (fork; no more than the cores of the canvas and 16), each —
+with its own number i, on the canvas as it was at the call. The answer — n `Variant`: `picture` (linear, as
+`Canvas.picture`, — the section `region`) and `response` (what `piece` returned). `h.take(variant)` lays the chosen one:
+the fields of the layers of the region (`fit`), the rows of the journal that the piece would have written (the same
+bytes), what became of the brushes (what was picked, what was picked up — and in the journal the brush remembers the
+same), the counter and the seeds. The other variants are forgotten. A replay of the journal after `take` — the same `.npz`
+as of the canvas.
 
-Почему это то же, что писать прямо: мазок читает и пишет холст только в своей рамке (`ядра.py`); рамка каждого мазка
-куска сверяется с областью (вышла — ошибка `варианты` с подсказкой), а участок несёт ответ «есть ли сырое в слое вне
-участка» (мягкая кисть, `Холст.участок`). Ветвь начинает с того, что было у родителя при вызове: кисти, журнал (копией
-в памяти), сиды; что кусок изменил в кистях, ветвь узнаёт, сравнив все кисти процесса до и после куска.
+Why this is the same as writing straight: a pass reads and writes the canvas only in its own frame (`cores.py`); the frame
+of every pass of the piece is checked against the region (it went out — the error `variants` with a hint), and the section
+carries the answer 'is there wet in the layer outside the section' (a soft brush, `Canvas.section`). A branch starts from
+what the parent had at the call: the brushes, the journal (by a copy in memory), the seeds; what the piece changed in the
+brushes the branch learns by comparing all the brushes of the process before and after the piece.
 
-Между `варианты` и `взять` холст не трогать: правка холста (мазок, сушка, откат, `вписать`…) делает варианты негодными
-— `взять` скажет. Кисти между ними тоже не трогать (набрать, вытереть): `взять` вернёт им то, что было после куска.
+Between `variants` and `take` do not touch the canvas: an edit of the canvas (a pass, a drying, a rollback, `fit`…) makes
+the variants invalid — `take` will say so. Do not touch the brushes between them either (pick, wipe): `take` will give them
+back what was there after the piece.
 
-М-8: `х.варианты(…, в_папку='варианты/фигура')` — каждый вариант ещё и на диск, в `<папка>/<i>/`: `вариант.pkl` (поля
-слоёв области, строки журнала, счётчик и сиды, ответ, слова), `картинка.png` (sRGB 8 бит области — для глаз),
-`журнал.jsonl` (строки куска, как лягут в журнал), `вариант.json` (что читать человеку и модели); в `<папка>/` —
-`рядом.png` (холст сейчас и все варианты одним листом) и `варианты.json` (отпечаток холста). Выбор — в другом
-процессе: `х = Холст.загрузить(<тот же .npz>, журнал=<тот же журнал>)`, `х.взять('<папка>/<i>')` — то же, что дал бы
-кусок(х, i) прямо в этот холст: пиксели, строки журнала, `.npz` байт в байт. Холст не тот (отпечаток: размер, грунт,
-зерно, сид, счётчик, этап и объект, повторы, поля слоёв в области и сырое вне её) или журнал не на том месте — ValueError словами, что не так.
-Кисти другого процесса вариант не трогает: кусок для диска заводит или набирает свои кисти сам (грязь и краска,
-что были на кистях до куска, в другой процесс не едут; в журнале варианта они — своими строками, повтор верен).
-Журнал варианта на диске пишет кисти заново (строки `def`), как после `загрузить`: так байты те же, что у куска прямо
-в загруженном холсте; `взять(вв[i])` в том же процессе кладёт те же строки.
+M-8: `h.variants(…, to_folder='variants/figure')` — every variant also onto disk, into `<folder>/<i>/`: `variant.pkl` (the
+fields of the layers of the region, the rows of the journal, the counter and the seeds, the response, the words),
+`picture.png` (sRGB 8 bit of the region — for the eyes), `journal.jsonl` (the rows of the piece, as they will lie in the
+journal), `variant.json` (what a human and a model are to read); in `<folder>/` — `nearby.png` (the canvas now and all the
+variants as one sheet) and `variants.json` (the imprint of the canvas). The choice — in another process:
+`h = Canvas.load(<the same .npz>, journal=<the same journal>)`, `h.take('<folder>/<i>')` — the same as piece(h, i) would
+have given straight into this canvas: the pixels, the rows of the journal, the `.npz` byte for byte. Not the same canvas
+(the imprint: the size, the ground, the grain, the seed, the counter, the stage and the object, the replays, the fields of
+the layers in the region and the wet outside it) or the journal not in the same place — a ValueError saying what is wrong.
+The variant does not touch the brushes of another process: the piece for the disk makes or picks its own brushes
+(the dirt and the paint that were on the brushes before the piece do not travel into another process; in the journal of
+the variant they are — with their own rows, the replay is true). The journal of the variant on disk writes the brushes
+anew (the `def` rows), as after `load`: so the bytes are the same as of the piece straight in a loaded canvas;
+`take(vv[i])` in the same process lays the same rows.
 
-С-1: `вариант.pkl` с диска читает `распаковка.прочесть` — код из файла не выполняется, папку можно брать и чужую; в
-файле не данные движка — ValueError, что за имя. `взять(путь, своя=True)` — обычный pickle, для своей папки со своим
-классом в ответе куска. Новое поле варианта своего класса движка — вписать класс в `распаковка._таблицы`.
+S-1: `variant.pkl` from disk is read by `unpacking.read` — no code from the file is executed, the folder can be someone
+else's; something in the file that is not the data of the engine — a ValueError saying which name. `take(path,
+own_paint=True)` — an ordinary pickle, for one's own folder with one's own class in the response of the piece. A new field
+of a variant of the engine's own class — write the class into `unpacking._tables`.
 """
 import copy
 import gc
@@ -52,19 +60,20 @@ from .tool import Brush
 from .tiles import Tiles
 
 CEILING = 16
-_OWN = '\0own_part'           # в строке кисти журнала — то самое поле кисти, что у неё сейчас (тот же объект)
+_OWN = '\0own_part'           # in the row of the brush of the journal — that very field of the brush that it has now (the same object)
 _NE_PERENOSIT = ('_waits_cores',)
 
 
 class Variant:
-    """Один вариант куска: `номер` (i в `кусок(участок, i)`), `картинка` — линейная float32 (В, Ш, 3) области,
-    `ответ` — что вернула `кусок`, `область`, `слова` — предупреждения, что звучали в куске (повторятся при `взять`),
-    `однообразие` — К-12, зеркало однообразия мазков куска (`кисть.однообразие.Однообразие`: оценка, слова, сводка,
-    регулярность; номера — строки куска с 1); считается всегда, и у холста без журнала."""
+    """One variant of a piece: `number` (i in `piece(section, i)`), `picture` — linear float32 (H, W, 3) of the region,
+    `response` — what `piece` returned, `region`, `words` — the warnings that sounded in the piece (they will sound again
+    at `take`), `sameness` — K-12, the mirror of the sameness of the passes of the piece
+    (`brush.sameness.Sameness`: the score, the words, the summary, the regularity; the numbers — the rows of the piece from
+    1); it is counted always, also at a canvas without a journal."""
     __slots__ = ('number', 'picture', 'response', 'region', 'words', 'sameness', 'folder', '_data', '_group', '_disk')
 
     def __repr__(self):
-        return f'Variant({self.number}, область {self.region}' + (f', {self.folder}' if self.folder else '') + ')'
+        return f'Variant({self.number}, the region {self.region}' + (f', {self.folder}' if self.folder else '') + ')'
 
 
 class _Group:
@@ -90,10 +99,10 @@ def _brushes_process():
 
 
 def _cast(k_):
-    """Поля кисти и их байты. Метка мазка очереди (`ядра._Мазок`: мазок кисти, что ещё считается или посчитан на ядрах
-    какого-то холста) не пиклится — она тянет за собой очередь и её холст, у чужого холста с недосчитанными мазками
-    это ошибка в ветви (`test_ядра` перед `test_варианты_2г` одним процессом); кусок её не правит, а заменяет —
-    сравнивается по `is`."""
+    """The fields of a brush and their bytes. The mark of a pass of the queue (`cores._Stroke`: a pass of the brush that is
+    still being counted or has been counted on the cores of some canvas) is not pickled — it drags the queue and its canvas
+    behind it, at someone else's canvas with uncounted passes that is an error in the branch (the cores test before the
+    variants test by one process); the piece does not edit it but replaces it — it is compared by `is`."""
     from .cores import _Stroke
     d_ = dict(k_.__dict__)
     return d_, {p_: None if isinstance(v, _Stroke) else pickle.dumps(v, 5) for p_, v in d_.items() if p_ not in _NE_PERENOSIT}
@@ -104,21 +113,22 @@ def _changed(v, v0, b0):
 
 
 def _branch(h_, piece, i, region, on_disk=False):
-    """В процессе-ветви: кусок на участке, ответ — pickle всего, что нужно `взять`. на_диск (М-8) — реестр кистей
-    журнала ветви пуст, как после `загрузить`: кисти куска названы заново своими строками."""
+    """In a branch process: the piece on the section, the answer — a pickle of everything `take` needs. `on_disk` (M-8) —
+    the registry of the brushes of the journal of the branch is empty, as after `load`: the brushes of the piece are named
+    anew with their own rows."""
     from .canvas import Layer
     at_ = h_.section(region)
     at_.__dict__.pop('_fixes', None)
     zh_ = getattr(h_, 'journal', None)
     mirror = None
-    if zh_ is None:                            # К-12: холст без журнала — ветвь пишет строки в память только для зеркала
+    if zh_ is None:                            # K-12: a canvas without a journal — the branch writes the rows into memory only for the mirror
         from .journal import Journal
         mirror = Journal.__new__(Journal)
         mirror.path, mirror.pause, mirror.brushes, mirror.number, mirror.line_count = None, 0, {}, 0, 0
         mirror.stage, mirror.subject = h_.__dict__.get('_stage'), h_.__dict__.get('_subject')
         mirror._f_ = io.BytesIO()
         at_.journal = mirror
-    if zh_ is not None:                        # журнал ветви — копия журнала холста в памяти: строки идут родителю
+    if zh_ is not None:                        # the journal of the branch — a copy of the journal of the canvas in memory: the rows go to the parent
         zh2 = copy.copy(zh_)
         zh2._f_ = io.BytesIO()
         zh2.brushes = {} if on_disk else {k: list(z_) for k, z_ in zh_.brushes.items()}
@@ -151,7 +161,7 @@ def _branch(h_, piece, i, region, on_disk=False):
             if k in registry_to and all(a is b for a, b in zip(z_, registry_to[k])):
                 continue
             k_ = z_[0]
-            if k not in until:                  # кисть заведена в куске: едет целиком
+            if k not in until:                  # the brush was made in the piece: it travels whole
                 brushes.append((k, {}, [], k_))
             d_ = k_.__dict__
             journal_rows['brushes'].append((k, z_[1], z_[2], _OWN if z_[3] is d_.get('_left·') else z_[3],
@@ -162,14 +172,15 @@ def _branch(h_, piece, i, region, on_disk=False):
     try:
         otvet_b = pickle.dumps(response, 5)
     except Exception as e:                   # noqa: BLE001
-        raise TypeError(f'варианты: то, что вернула кусок ({type(response).__name__}), не уходит из процесса (pickle): {e}; '
-                        'возвращать числа, строки, массивы, словари') from None
+        raise TypeError(f'variants: what the piece returned ({type(response).__name__}) does not leave the process (pickle): '
+                        f'{e}; return numbers, strings, arrays, dicts') from None
     return pickle.dumps((at_.picture(), otvet_b, [(type(w.message).__name__, str(w.message)) for w in words],
                          pickle.dumps(data, 5), resp_), 5)
 
 
 def _sameness(zh_):
-    """К-12: отчёт зеркала по строкам, что кусок написал в журнал ветви; кисти, заведённые до куска, — из реестра."""
+    """K-12: the report of the mirror by the rows that the piece wrote into the journal of the branch; the brushes made
+    before the piece — out of the registry."""
     import json
     from dataclasses import asdict
     from .journal import to_json
@@ -182,10 +193,11 @@ def _sameness(zh_):
     return O_.report(O_.strokes_journal(zh_._f_.getvalue(), brushes), 'piece')
 
 
-# У-2: разведка — мазок, чей ход с запасом (ширин кисти и полей _ПОЛЕ_Р px) весь в области, рамкой в неё же ложится:
-# на всех пресетах, ширинах 4–160 px, нажимах 0,1–1 рамка шире хода не больше 1,2 ширины и 10 px + 0,15 ширины, с
-# наклоном 70° — 2,4 ширины; прочие — рамкой счётом мазка до места, где он берёт холст (как `прямоугольник_мазка`).
-# Ошибётся запас — мазок шире области всё равно остановит вариант при счёте (`холст._ВОбласти`)
+# U-2: the scouting — a pass whose course with a margin (the widths of the brush and the fields of _POLE_R px) is all in
+# the region lies into it with its frame: at all the presets, widths of 4–160 px, pressures of 0.1–1 the frame is wider than
+# the course by no more than 1.2 widths and 10 px + 0.15 of the width, at a tilt of 70° — 2.4 widths; the rest — with a
+# frame by the count of the pass up to the place where it takes the canvas (as `stroke_rectangle`). If the margin is
+# wrong — a pass wider than the region will stop the variant at the count all the same (`canvas._Inregion`)
 _SUPPLY, _SUPPLY_TILT = 1.6, 3.0
 _POLE_R = 12.0
 
@@ -208,13 +220,13 @@ def _stroke_scouting(at_, z_, brush):
 
 
 def _scout(h_, piece, n, region):
-    """У-2, в процессе-ветви: все n кусков на участке без счёта — каждый мазок только рамкой против области. Ответ:
-    None — все рамки в области (или кусок без мазков счёта не пройти: тогда скажут варианты); текст ошибки — первый
-    мазок шире области."""
+    """U-2, in a branch process: all n pieces on the section without a count — every pass only with its frame against the
+    region. The answer: None — all the frames are in the region (or a piece without passes cannot be passed by the count:
+    then the variants will say); the text of the error — the first pass wider than the region."""
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         for i in range(n):
-            at_ = h_.section(region)           # каждый вариант — с холста, каким он был при вызове: свои счёт сидов, пометка
+            at_ = h_.section(region)           # every variant — from the canvas as it was at the call: its own count of the seeds, the mark
             at_.__dict__.pop('_fixes', None)
             at_.journal = None
             at_._outside_journal = False
@@ -224,10 +236,10 @@ def _scout(h_, piece, n, region):
             try:
                 piece(at_, i)
             except ValueError as e:
-                if 'шире области' in str(e) or str(e).startswith('variants:'):
+                if 'шире области' in str(e) or 'wider than the region' in str(e) or str(e).startswith('variants:'):
                     return i, str(e)
                 return None
-            except Exception:                # noqa: BLE001 — кусок, читающий холст, без счёта может пойти не так: скажут варианты
+            except Exception:                # noqa: BLE001 — a piece that reads the canvas may go wrong without the count: the variants will say
                 return None
     return None
 
@@ -244,7 +256,7 @@ def _scout_child(h_, piece, n, region, pipe):
 def _worker(h_, piece, i, region, pipe, on_disk=False):
     try:
         pipe.send_bytes(b'+' + _branch(h_, piece, i, region, on_disk))
-    except BaseException as e:               # noqa: BLE001 — родителю: что упало и где
+    except BaseException as e:               # noqa: BLE001 — to the parent: what fell and where
         import traceback
         try:
             pipe.send_bytes(b'-' + pickle.dumps((type(e).__name__, str(e), traceback.format_exc()), 5))
@@ -258,17 +270,17 @@ def variants(h_, piece, n, region, cores=None, to_folder=None):
     from . import cores as Ya
     n = int(n)
     if n < 1:
-        raise ValueError('варианты: n — от 1')
+        raise ValueError('variants: n — from 1')
     if not callable(piece):
-        raise TypeError('варианты: кусок — функция кусок(участок, i)')
+        raise TypeError('variants: the piece — a function piece(section, i)')
     x0, y0, x1, y1 = (int(round(v)) for v in region)
     x0, y0 = max(x0, h_.x0), max(y0, h_.y0)
     x1, y1 = min(x1, h_.x0 + h_.width), min(y1, h_.y0 + h_.height)
     if x1 - x0 < 1 or y1 - y0 < 1:
-        raise ValueError(f'варианты: область {tuple(region)} вне холста')
+        raise ValueError(f'variants: the region {tuple(region)} is outside the canvas')
     region = (x0, y0, x1, y1)
     if not Ya.can():
-        raise RuntimeError('варианты: этот процесс — сам процесс счёта (демон), ветвей ему не завести')
+        raise RuntimeError('variants: this process is itself a process of the count (a daemon), it cannot start branches')
     h_.compute()
     if cores is None:
         cores = h_.__dict__.get('_core_count')
@@ -276,15 +288,15 @@ def variants(h_, piece, n, region, cores=None, to_folder=None):
     k = max(1, min(int(cores), CEILING, n))
     g_ = _Group()
     g_.canvas, g_.fixes, g_.called = h_, h_.__dict__.get('_fixes', 0), False
-    g_.brushes = {id(k_): k_ for k_ in _brushes_process()}     # держим: id кисти в ветви — тот же объект здесь
+    g_.brushes = {id(k_): k_ for k_ in _brushes_process()}     # we hold them: the id of a brush in a branch — the same object here
     medium = get_context('fork')
-    scouting, its = medium.Pipe(duplex=False)  # У-2: рамки всех мазков куска — разведкой рядом со счётом: шире области — стоп сразу
+    scouting, its = medium.Pipe(duplex=False)  # U-2: the frames of all the passes of the piece — by the scouting next to the count: wider than the region — a stop at once
     scout = medium.Process(target=_scout_child, args=(h_, piece, n, region, its), daemon=True)
     scout.start()
     its.close()
     wait, go, ready, error = list(range(n)), {}, {}, None
     while (wait and error is None) or go:
-        while wait and len(go) < k - (scouting is not None and k >= CEILING) and error is None:   # с разведкой — не больше 16 процессов
+        while wait and len(go) < k - (scouting is not None and k >= CEILING) and error is None:   # with the scouting — no more than 16 processes
             i = wait.pop(0)
             our, its = medium.Pipe(duplex=False)
             p_ = medium.Process(target=_worker, args=(h_, piece, i, region, its, to_folder is not None), daemon=True)
@@ -301,7 +313,7 @@ def variants(h_, piece, n, region, cores=None, to_folder=None):
                 scout.join()
                 scouting = None
                 if result is not None:
-                    error = (result[0], ('ValueError', result[1] + ' (рамки мазков сверены до счёта вариантов)', ''))
+                    error = (result[0], ('ValueError', result[1] + ' (the frames of the passes were checked before the count of the variants)', ''))
                     break
                 continue
             i, p_, pieces = go[pipe]
@@ -315,14 +327,14 @@ def variants(h_, piece, n, region, cores=None, to_folder=None):
             p_.join()
             del go[pipe]
             if not pieces:
-                error = error or (i, ('RuntimeError', f'процесс варианта упал (код {p_.exitcode})', ''))
+                error = error or (i, ('RuntimeError', f'the process of the variant fell (code {p_.exitcode})', ''))
             elif pieces[0][:1] == b'-':
                 error = error or (i, pickle.loads(pieces[0][1:]))
             else:
                 ready[i] = pieces[0][1:]
             if error is not None:
                 break
-        if error is not None:               # У-2: прочие варианты не досчитывать — ошибка сразу
+        if error is not None:               # U-2: do not finish counting the other variants — the error at once
             for t_, (_, p2, _) in list(go.items()):
                 p2.terminate()
                 p2.join()
@@ -335,7 +347,7 @@ def variants(h_, piece, n, region, cores=None, to_folder=None):
     if error is not None:
         i, (name, text, trace) = error
         type_ = {'ValueError': ValueError, 'TypeError': TypeError, 'KeyError': KeyError}.get(name, RuntimeError)
-        raise type_(f'варианты: вариант {i}: {name}: {text}' + (f'\n--- в процессе варианта:\n{trace}' if trace else ''))
+        raise type_(f'variants: the variant {i}: {name}: {text}' + (f'\n--- in the process of the variant:\n{trace}' if trace else ''))
     response = []
     for i in range(n):
         picture, otvet_b, words, data, resp_ = pickle.loads(ready.pop(i))
@@ -349,15 +361,16 @@ def variants(h_, piece, n, region, cores=None, to_folder=None):
         identical.setdefault(in_.picture.tobytes(), []).append(in_.number)
     if n > 1 and len(identical) < n:
         pairs = [v for v in identical.values() if len(v) > 1]
-        warnings.warn(f'варианты: одинаковые картинки у вариантов {pairs} — кусок не различает i (сиды мазков — из '
-                      'сида листа, этапа, объекта пометки и точек: разные i — разные точки, цвета или объект пометки)', stacklevel=3)
+        warnings.warn(f'variants: identical pictures at the variants {pairs} — the piece does not tell i apart (the seeds of the '
+                      'passes — out of the seed of the sheet, the stage, the object of the mark and the points: different i — '
+                      'different points, colours or object of the mark)', stacklevel=3)
     if to_folder is not None:
         _on_disk(h_, response, to_folder)
     return response
 
 
-# ------------------------------------------------------------------ М-8: варианты на диске
-FORMAT = 2                  # вариант.pkl — pickle словаря, сжатый zlib; 2 (М-8-2) — отпечаток по области
+# ------------------------------------------------------------------ M-8: the variants on disk
+FORMAT = 2                  # variant.pkl — a pickle of a dict, compressed by zlib; 2 (M-8-2) — the imprint by the region
 
 
 def _hash(a):
@@ -370,12 +383,13 @@ def _json(v):
 
 
 def imprint(h_, region=None):
-    """М-8: отпечаток холста — то, от чего зависят мазки куска и что `сохранить` кладёт в `.npz`: размер, грунт,
-    масштаб, зерно, сид, счётчик мазков, этап и объект пометки, повторы сидов, слои по порядку и хеш каждого их поля.
-    М-8-2: с `область` (x0, y0, x1, y1) поля слоёв хешируются только в ней — кусок вне области не читает и не пишет
-    (рамки сверены до счёта), `взять` кладёт только её; вне области от слоя берётся одно — есть ли там сырое (ответ
-    участка мягкой кисти, `Холст.участок`). Без `область` — поля целиком. Тот же холст после `сохранить` и
-    `загрузить` — тот же отпечаток. Словарь (JSON)."""
+    """M-8: the imprint of the canvas — what the passes of the piece depend on and what `save` puts into the `.npz`: the
+    size, the ground, the scale, the grain, the seed, the counter of the passes, the stage and the object of the mark, the
+    replays of the seeds, the layers in order and the hash of every field of theirs. M-8-2: with a `region` (x0, y0, x1,
+    y1) the fields of the layers are hashed only in it — the piece does not read or write outside the region (the frames
+    are checked before the count), `take` lays only it; outside the region one thing is taken from a layer — whether there
+    is wet there (the answer of the section of a soft brush, `Canvas.section`). Without a `region` — the fields whole. The
+    same canvas after `save` and `load` — the same imprint. A dict (JSON)."""
     from .canvas import Layer
     h_.compute()
     replays = sorted((h_._replays or {}).items())
@@ -383,7 +397,7 @@ def imprint(h_, region=None):
         layers = [[name, {p_: (None if getattr(with_, p_) is None else _hash(getattr(with_, p_))) for p_ in Layer._ALL}]
                 for name, with_ in h_.layers.items()]
     else:
-        at_ = h_.section(region)          # срезы плиток той же сетки — память и время только области
+        at_ = h_.section(region)          # the slices of the tiles of the same grid — the memory and the time of the region only
         layers = [[name, dict({p_: (None if getattr(with_, p_) is None else _hash(getattr(with_, p_))) for p_ in Layer._ALL},
                            wet_outside=bool(getattr(with_, '_wet', False)))]
                 for name, with_ in at_.layers.items()]
@@ -394,22 +408,23 @@ def imprint(h_, region=None):
                   'layers': layers})
 
 
-_WORDS = {'size': 'размер холста', 'ground': 'ground', 'px_on_mm': 'px_on_mm', 'grain': 'grain', 'seed': 'сид листа',
-          'counter': 'счётчик мазков', 'stage': 'этап пометки', 'subject': 'объект пометки', 'replays': 'повторы сидов'}
+_WORDS = {'size': 'the size of the canvas', 'ground': 'ground', 'px_on_mm': 'px_on_mm', 'grain': 'grain',
+          'seed': 'the seed of the sheet', 'counter': 'the counter of the passes', 'stage': 'the stage of the mark',
+          'subject': 'the object of the mark', 'replays': 'the replays of the seeds'}
 
 
 def _difference(was, exists):
-    """Что не так словами: у вариантов … — у холста …"""
+    """What is wrong in words: at the variants … — at the canvas …"""
     r_ = []
     for k_, word in _WORDS.items():
         if was.get(k_) != exists.get(k_):
-            r_.append(f'{word}: у вариантов {was.get(k_)!r}, у холста {exists.get(k_)!r}' if k_ != 'replays' else word + ' иные')
+            r_.append(f'{word}: at the variants {was.get(k_)!r}, at the canvas {exists.get(k_)!r}' if k_ != 'replays' else word + ' are other')
     sb, se = dict((and_, p_) for and_, p_ in was['layers']), dict((and_, p_) for and_, p_ in exists['layers'])
     if list(sb) != list(se):
-        r_.append(f'слои: у вариантов {list(sb)}, у холста {list(se)}')
+        r_.append(f'the layers: at the variants {list(sb)}, at the canvas {list(se)}')
     for name in sb:
         if name in se and sb[name] != se[name]:
-            r_.append(f'слой «{name}»: иные поля ' + ', '.join('сырое вне области' if p_ == 'wet_outside' else p_
+            r_.append(f'the layer «{name}»: other fields ' + ', '.join('the wet outside the region' if p_ == 'wet_outside' else p_
                                                            for p_ in sb[name] if sb[name][p_] != se[name].get(p_)))
     return r_
 
@@ -432,19 +447,19 @@ def _briefly(v, n=40):
 
 
 def _on_disk(h_, vv, to_folder):
-    """М-8: варианты — в `<папка>/<i>/`, лист `рядом.png` и `варианты.json` — в папку."""
+    """M-8: the variants — into `<folder>/<i>/`, the sheet `nearby.png` and `variants.json` — into the folder."""
     from .eye import _to_8, _sheet, view
     from .paint import from_linear
     folder = os.path.abspath(os.path.expanduser(os.fspath(to_folder)))
     os.makedirs(folder, exist_ok=True)
-    for name in os.listdir(folder):           # прежние варианты этой папки с номером ≥ n — убрать: лист и номера — одного вызова
+    for name in os.listdir(folder):           # the previous variants of this folder with a number ≥ n — to remove: the sheet and the numbers — of one call
         if name.isdigit() and int(name) >= len(vv) and os.path.isfile(os.path.join(folder, name, 'variant.pkl')):
             shutil.rmtree(os.path.join(folder, name))
     rep = imprint(h_, vv[0].region)
     zh_ = getattr(h_, 'journal', None)
     journal_to = None if zh_ is None else _json({'brushes': zh_.number, 'stage': zh_.stage, 'subject': zh_.subject})
     empty_before = dict(getattr(h_, 'empties', {}))
-    panels, signatures = [view(h_, vv[0].region)], ['холст сейчас']
+    panels, signatures = [view(h_, vv[0].region)], ['the canvas now']
     for in_ in vv:
         dest = os.path.join(folder, str(in_.number))
         os.makedirs(dest, exist_ok=True)
@@ -465,7 +480,7 @@ def _on_disk(h_, vv, to_folder):
             {'number': in_.number, 'region': list(in_.region), 'response': in_.response, 'words': [t_ for _, t_ in in_.words],
              'sameness': None if resp_ is None else round(float(resp_.score), 3),
              'line_count_journal': None if journal_rows is None else journal_rows['bytes_'].count(b'\n'),
-             'take': f"х = Холст.загрузить(<тот же .npz>, журнал=<тот же журнал>); х.взять({dest!r})"}),
+             'take': f"h = Canvas.load(<the same .npz>, journal=<the same journal>); h.take({dest!r})"}),
             ensure_ascii=False, indent=1).encode('utf-8'))
         in_.folder = dest
         panels.append(a8)
@@ -477,56 +492,59 @@ def _on_disk(h_, vv, to_folder):
 
 
 def _from_disk(bytes_, what, file_name, own_paint):
-    """С-1: pickle из файла варианта. Чужая папка (своя=False) — чтецом `распаковка`: только то, что движок сам пишет
-    в вариант; иное имя или вызов в файле — ValueError до того, как оно выполнено. своя=True — обычный pickle (он
-    выполняет то, что названо в файле): только для папки, что считал сам."""
+    """S-1: the pickle out of the file of a variant. Someone else's folder (`own_paint=False`) — by the reader
+    `unpacking`: only what the engine writes into a variant itself; another name or a call in the file — a ValueError
+    before it is executed. `own_paint=True` — an ordinary pickle (it executes what is named in the file): only for a folder
+    it has counted itself."""
     if own_paint:
         return pickle.loads(bytes_)
     try:
         return unpacking.read(bytes_)
     except unpacking.Foreign as e:
         raise ValueError(
-            f'взять: {file_name} — {what}: {e}; такого движок в вариант не пишет, файл не прочитан: обычное чтение pickle '
-            'выполнило бы код из файла. Папку считал сам (кусок вернул объект своего класса или положил его в кисть) — '
-            'х.взять(путь, своя=True); папка чужая (прислана, скачана, из архива) — не брать, посчитать варианты у себя'
+            f'take: {file_name} — {what}: {e}; the engine does not write such a thing into a variant, the file is not '
+            'read: an ordinary pickle read would have executed code from the file. The folder was counted by yourself (the '
+            'piece returned an object of its own class or put it into a brush) — h.take(path, own_paint=True); the folder is '
+            'someone else\'s (sent, downloaded, out of an archive) — do not take it, count the variants at yourself'
         ) from None
 
 
 def read(path, own_paint=False):
-    """М-8: вариант с диска (`<папка>/<i>` от `варианты(…, в_папку=)`) — `Вариант` с картинкой, ответом, словами и
-    однообразием, как в том процессе; положить — `х.взять(путь)` или `х.взять(прочесть(путь))`.
-    С-1: файл читается без выполнения кода из него — папку можно брать и чужую; в файле что-то кроме данных движка
-    (числа, строки, массивы, словари, кисти, краски, ответы мазков) — ValueError, какое имя. своя=True — читать обычным
-    pickle: для своей папки, где кусок вернул объект своего класса; чужой папке так не верить."""
+    """M-8: a variant from disk (`<folder>/<i>` from `variants(…, to_folder=)`) — a `Variant` with the picture, the
+    response, the words and the sameness, as in that process; to lay it — `h.take(path)` or `h.take(read(path))`.
+    S-1: the file is read without executing code from it — someone else's folder can be taken too; something in the file
+    besides the data of the engine (numbers, strings, arrays, dicts, brushes, paints, responses of passes) — a ValueError
+    saying which name. `own_paint=True` — read with an ordinary pickle: for one's own folder, where the piece returned an
+    object of its own class; do not trust someone else's folder that way."""
     dest = os.path.abspath(os.path.expanduser(os.fspath(path)))
     file_name = os.path.join(dest, 'variant.pkl') if os.path.isdir(dest) else dest
     if not os.path.isfile(file_name):
-        raise FileNotFoundError(f'взять: варианта нет — {file_name} не найден (папка — `<в_папку>/<номер>`, как у '
-                                'варианты(…, в_папку=))')
+        raise FileNotFoundError(f'take: there is no variant — {file_name} is not found (the folder — `<to_folder>/<number>`, as '
+                                'at variants(…, to_folder=))')
     with open(file_name, 'rb') as f:
         try:
-            z_ = _from_disk(zlib.decompress(f.read()), 'в файле', file_name, own_paint)
+            z_ = _from_disk(zlib.decompress(f.read()), 'in the file', file_name, own_paint)
         except (zlib.error, pickle.UnpicklingError, EOFError):
             z_ = None
     if not isinstance(z_, dict) or z_.get('format') != FORMAT:
-        raise ValueError(f'взять: {file_name} — не вариант этого движка (формат {z_.get("format") if isinstance(z_, dict) else "?"}, '
-                         f'нужен {FORMAT}); посчитать варианты заново')
+        raise ValueError(f'take: {file_name} — not a variant of this engine (the format '
+                         f'{z_.get("format") if isinstance(z_, dict) else "?"}, {FORMAT} is needed); count the variants anew')
     in_ = Variant()
     try:
         in_.number, in_.region, in_.picture, in_.words = z_['number'], tuple(z_['region']), z_['picture'], z_['words']
-        in_.response, in_.sameness, in_.folder = _from_disk(z_['response'], 'в ответе куска', file_name, own_paint), z_['sameness'], os.path.dirname(file_name)
+        in_.response, in_.sameness, in_.folder = _from_disk(z_['response'], 'in the response of the piece', file_name, own_paint), z_['sameness'], os.path.dirname(file_name)
         in_._data, in_._group = z_['data'], None
         in_._disk = {'imprint': z_['imprint'], 'journal_to': z_['journal_to'], 'empty_before': z_['empty_before'],
                    'own_paint': bool(own_paint), 'file_name': file_name}
         if not isinstance(in_._data, bytes):
             raise TypeError('data')
     except (KeyError, TypeError, pickle.UnpicklingError, EOFError) as e:
-        raise ValueError(f'взять: {file_name} — файл варианта не цел ({type(e).__name__}: {e}); посчитать варианты заново') from None
+        raise ValueError(f'take: {file_name} — the file of the variant is not whole ({type(e).__name__}: {e}); count the variants anew') from None
     return in_
 
 
 def _v_holst(h_, in_, d_):
-    """Поля слоёв области и счётчик сидов варианта — в холст (`вписать`)."""
+    """The fields of the layers of the region and the counter of the seeds of the variant — into the canvas (`fit`)."""
     from .canvas import Canvas, Layer
     at_ = Canvas.__new__(Canvas)
     x0, y0, x1, y1 = in_.region
@@ -553,36 +571,37 @@ def _take_from_disk(h_, in_):
     z_ = in_._disk
     various = _difference(z_['imprint'], imprint(h_, in_.region))
     if various:
-        raise ValueError(f'взять: вариант {in_.folder} считан с другого холста — ' + '; '.join(various) + '. Варианты на диск '
-                         'считать с сохранённого холста (`сохранить`, затем `варианты(…, в_папку=)`) и брать в холст, '
-                         '`загрузить`-нутый из того же .npz, до новых мазков; иначе — посчитать варианты заново')
+        raise ValueError(f'take: the variant {in_.folder} was counted from another canvas — ' + '; '.join(various) +
+                         '. Count the variants onto disk from a saved canvas (`save`, then `variants(…, to_folder=)`) and take '
+                         'them into a canvas loaded from the same .npz, before new passes; otherwise — count the variants anew')
     try:
-        d_ = _from_disk(in_._data, 'в данных варианта (слои, кисти куска)', z_['file_name'], z_['own_paint'])
+        d_ = _from_disk(in_._data, 'in the data of the variant (the layers, the brushes of the piece)', z_['file_name'], z_['own_paint'])
     except (pickle.UnpicklingError, EOFError) as e:
-        raise ValueError(f'взять: {z_["file_name"]} — файл варианта не цел ({e}); посчитать варианты заново') from None
+        raise ValueError(f'take: {z_["file_name"]} — the file of the variant is not whole ({e}); count the variants anew') from None
     zh_ = getattr(h_, 'journal', None)
     journal_rows, until = d_['journal'], z_['journal_to']
     if zh_ is not None:
         if journal_rows is None:
-            raise ValueError('взять: варианты считаны с холста без журнала, а этот холст пишет журнал — мазков варианта '
-                             'в нём не будет и повтор разойдётся; посчитать варианты с холстом, что пишет журнал')
+            raise ValueError('take: the variants were counted from a canvas without a journal, and this canvas writes a journal — '
+                             'the passes of the variant will not be in it and the replay will diverge; count the variants with a '
+                             'canvas that writes a journal')
         exists = _json({'brushes': zh_.number, 'stage': zh_.stage, 'subject': zh_.subject})
         if exists != until:
-            raise ValueError(f'взять: журнал холста не на том месте, где был при варианты (кистей названо, этап, объект: '
-                             f'у вариантов {until}, у журнала {exists}) — `загрузить` с тем журналом, что писал холст, и '
-                             'брать до новых мазков и пометок')
+            raise ValueError(f'take: the journal of the canvas is not where it was at the variants (brushes named, the stage, the '
+                             f'object: at the variants {until}, at the journal {exists}) — `load` with the journal that the '
+                             'canvas wrote and take before new passes and marks')
     elif journal_rows is not None:
-        warnings.warn('взять: холст не пишет журнал (загружен без журнал=) — строк варианта в журнале не будет; писать '
-                      'журнал дальше — Холст.загрузить(…, журнал=)', UserWarning, stacklevel=3)
+        warnings.warn('take: the canvas does not write a journal (loaded without journal=) — the rows of the variant will not be '
+                      'in the journal; to write the journal further — Canvas.load(…, journal=)', UserWarning, stacklevel=3)
     _v_holst(h_, in_, d_)
-    p_ = dict(getattr(h_, 'empties', {}))     # мазки без следа, что дал кусок, — к счёту этого холста
+    p_ = dict(getattr(h_, 'empties', {}))     # the passes without a trace that the piece gave — to the count of this canvas
     for kind, k in d_['empty_strokes'].items():
         p_[kind] = p_.get(kind, 0) + k - z_['empty_before'].get(kind, 0)
     h_.empties = {kind: k for kind, k in p_.items() if k}
     if zh_ is not None:
         zh_._f_.write(journal_rows['bytes_'])
         zh_._f_.flush()
-        zh_.line_count += journal_rows['bytes_'].count(b'\n')      # К-3: номер строки журнала; рамок мазков варианта холст не знает
+        zh_.line_count += journal_rows['bytes_'].count(b'\n')      # K-3: the number of the row of the journal; the canvas does not know the frames of the passes of the variant
         zh_.number, zh_.stage, zh_.subject = journal_rows['number'], journal_rows['stage'], journal_rows['subject']
     _say(in_)
     return None
@@ -592,19 +611,19 @@ def take(h_, in_, own_paint=False):
     if isinstance(in_, (str, os.PathLike)):
         in_ = read(in_, own_paint)
     if not isinstance(in_, Variant):
-        raise TypeError('взять: нужен вариант из х.варианты(…) или папка варианта на диске (`<в_папку>/<i>`)')
+        raise TypeError('take: a variant from h.variants(…) or the folder of a variant on disk (`<to_folder>/<i>`) is needed')
     if in_._group is None:
         return _take_from_disk(h_, in_)
     g_ = in_._group
     if g_.canvas is not h_:
         if in_.folder is not None:
-            raise ValueError(f'взять: вариант не этого холста — с диска его берут путём: х.взять({in_.folder!r})')
-        raise ValueError('взять: вариант не этого холста')
+            raise ValueError(f'take: the variant is not of this canvas — from disk it is taken by its path: h.take({in_.folder!r})')
+        raise ValueError('take: the variant is not of this canvas')
     if g_.called:
-        raise ValueError('взять: из этих вариантов уже взят один — прочие забыты; новые — х.варианты(…) заново')
+        raise ValueError('take: one of these variants has already been taken — the rest are forgotten; new ones — h.variants(…) anew')
     if h_.__dict__.get('_fixes', 0) != g_.fixes:
-        raise ValueError('взять: холст менялся после варианты (мазок, сушка, откат, вписать…) — варианты считаны с '
-                         'прежнего холста; посчитать их заново')
+        raise ValueError('take: the canvas changed after the variants (a pass, a drying, a rollback, fit…) — the variants were '
+                         'counted from the previous canvas; count them anew')
     d_ = pickle.loads(in_._data)
     g_.called = True
     _v_holst(h_, in_, d_)
@@ -622,7 +641,7 @@ def take(h_, in_, own_paint=False):
         zh_._f_.write(with_['bytes_'])
         zh_._f_.flush()
         zh_.number, zh_.stage, zh_.subject = with_['number'], with_['stage'], with_['subject']
-        for oid, name, fields, ost, paint, *wipes in with_['brushes']:      # хвост Нт-3: шестое — вытираний на прошлом ходе (у прежних вариантов нет)
+        for oid, name, fields, ost, paint, *wipes in with_['brushes']:      # the tail of Nt-3: the sixth — the wipes on the previous pass (the previous variants do not have it)
             k_ = brushes.get(oid) or g_.brushes[oid]
             zh_.brushes.pop(oid, None)
             zh_.brushes[id(k_)] = [k_, name, fields, k_.__dict__.get('_left·') if isinstance(ost, str) and ost == _OWN else ost,
