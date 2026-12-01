@@ -93,8 +93,9 @@ MEASURE = ('coverage', 'thickness', 'share')
 COLOR_FIELDS = ('through', 'through_spread', 'shift')   # 5е-2: по узлу — списки: просвет и его σ по сиду на точках `СЕТКА`; сдвиг тона жидкой на `УРОВНИ`
 
 # файлы, от которых зависит одиночный ход по сухому (хеш — по их коду без комментариев и строк описания)
+_PRESET_OF = {'round_': 'round'}    # the key of a brush shape -> the name of its preset file (the round one is underscored in the code)
 _PHYSICS = ('laying.py', 'numbers.py', 'tool.py', 'brush.py', 'strands.py', 'soft.py', 'groove.py', 'paint.py',
-           'mm.py', 'path.py', 'merging.py', 'grain.py', 'gap_map.py', 'knife.py')
+           'mm.py', 'path.py', 'merging.py', 'grain.py', 'gap.py', 'knife.py')
 
 
 # ----------------------------------------------------------------- замер узла
@@ -234,7 +235,7 @@ def hash_physics(folder=None):
     h.update(json.dumps([PX_ON_MM, GROUND, CANVAS, STROKE_T, WINDOW, ACROSS, COLOR, SEEDS, SEEDS_NARROW, NARROW_MM, GRID, LEVELS, WITHOUT_SHIFT, SEEDS_SHIFT]).encode())
     presets = os.path.join(os.path.dirname(folder), 'presets')
     for name in sorted(WIDTHS_MM):
-        with open(os.path.join(presets, name + '.json'), encoding='utf-8') as f:
+        with open(os.path.join(presets, _PRESET_OF.get(name, name) + '.json'), encoding='utf-8') as f:
             h.update(json.dumps(json.load(f), sort_keys=True, ensure_ascii=False).encode())
     return h.hexdigest()[:16]
 
