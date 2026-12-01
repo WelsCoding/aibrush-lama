@@ -1,18 +1,21 @@
-"""Мастихин: пять проб ножа на чистом холсте. Лист проб инструмента, не кусок картины.
+"""The palette knife: five probes of the knife on a clean canvas. A sheet of tool probes, not a piece of a picture.
 
-    python3 примеры/нож.py [папка]        # из папки «движок»; пишет нож.png и печатает мерки
+    python3 examples/knife.py [folder]        # from the "engine" folder; writes knife.png and prints the measures
 
-Холст 8 px/мм, нож 5,5 мм (44 px). Пробы слева направо:
-1. `плоскость` — нож с краской по голому грунту: гладкая лента, валики по бокам, ком там, где нож оторван;
-2. `размазать` — нож без краски (`нагрузка=0`, цвет `None`) поперёк двух сырых пастозных ходов, нажим 0,8: сырое срезано
-   до тонкой плёнки и протянуто по ходу, краски в слое столько же;
-3. `по_сухому` — те же ходы высушены, нож с краской поперёк: нажим 0,3 садит краску на вершины, 0,95 оставляет в низинах;
-4. `срезать` — нож без краски с нажимом 1 по толстому сырому: слой снят до следа, краска ушла на нож (`о.на_ноже`);
-5. `ребро` — `касание=0`: с краской — линия-валик, без краски по сырому — борозда с валиками.
-Импорт ничего не кладёт: `from примеры.нож import плоскость, размазать, по_сухому, срезать, ребро` (из «движок»)."""
+The canvas is 8 px/mm, the knife 5.5 mm (44 px). The probes from left to right:
+1. `plane` — the knife with paint on bare ground: a smooth band, rollers at the sides, a clump where the knife was torn
+   off;
+2. `smear` — the knife without paint (`load=0`, colour `None`) across two wet impasto passes, pressure 0.8: the wet is
+   cut down to a thin film and drawn out along the pass, the paint in the layer is the same;
+3. `along_dry` — the same passes dried, the knife with paint across them: pressure 0.3 sets the paint down on the tops,
+   0.95 leaves it in the hollows;
+4. `cut` — the knife without paint at pressure 1 over thick wet: the layer is taken down to the trace, the paint has
+   gone onto the knife (`o.onto_knife`);
+5. `rib` — `touch=0`: with paint a roller-line, without paint on the wet a groove with rollers.
+Importing lays nothing down: `from examples.knife import plane, smear, along_dry, cut, rib` (from "engine")."""
 import os
 import sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # папка «движок»
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # the "engine" folder
 
 import numpy as np
 
@@ -34,7 +37,7 @@ def _canvas(sh_=400, in_=200, px=8.0):
 
 
 def _dva_hoda(h_, dry=False):
-    """Два пастозных хода щетиной — что нож размазывает или по чему идёт."""
+    """Two impasto passes with a bristle brush — what the knife smears or what it runs over."""
     k_ = Brush.from_file(os.path.join(PRESETS, 'flat.json'), width=40)
     for j, (y, c_) in enumerate(((60, RED), (140, BLUE))):
         h_.stroke(gesture([[30, y], [370, y + 3]], 40, 'stop', seed=30 + j, pressure=0.7), c_, k_, load=0.9)
@@ -44,7 +47,7 @@ def _dva_hoda(h_, dry=False):
 
 
 def plane(load=0.6, pressure=0.7, px=8.0):
-    """Нож с краской по голому грунту. Ответ — холст."""
+    """The knife with paint on bare ground. Returns the canvas."""
     k = px / 8.0
     h_ = _canvas(int(400 * k), int(120 * k), px)
     h_.stroke(gesture([[40 * k, 60 * k], [360 * k, 60 * k]], 44 * k, 'lift', seed=10, pressure=pressure), OCHRE, _knife(width=44 * k), load=load)
@@ -52,7 +55,7 @@ def plane(load=0.6, pressure=0.7, px=8.0):
 
 
 def smear(pressure=0.8):
-    """Нож без краски поперёк двух сырых пастозных ходов. Ответ — холст и толщина слоя до хода ножа."""
+    """The knife without paint across two wet impasto passes. Returns the canvas and the thickness of the layer before the knife."""
     h_ = _canvas()
     _dva_hoda(h_)
     until = np.array(h_.layers['base'].thickness[0:200, 0:400], np.float64)
@@ -61,7 +64,7 @@ def smear(pressure=0.8):
 
 
 def along_dry(pressure=0.5, load=0.3):
-    """Нож с краской поперёк двух высохших пастозных ходов. Ответ — холст и толщина слоя до хода ножа."""
+    """The knife with paint across two dried impasto passes. Returns the canvas and the thickness of the layer before the knife."""
     h_ = _canvas()
     _dva_hoda(h_, dry=True)
     until = np.array(h_.layers['base'].thickness[0:200, 0:400], np.float64)
@@ -70,7 +73,7 @@ def along_dry(pressure=0.5, load=0.3):
 
 
 def cut(pressure=1.0):
-    """Нож без краски с полным нажимом по толстому сырому слою. Ответ — холст, толщина до и ответ мазка ножа."""
+    """The knife without paint at full pressure over a thick wet layer. Returns the canvas, the thickness before, and the response of the knife."""
     h_ = _canvas()
     h_.stroke(gesture([[30, 100], [370, 103]], 120, 'stop', seed=50, pressure=0.8), RED,
             Brush.from_file(os.path.join(PRESETS, 'flat.json'), width=60), load=1.0)
@@ -81,7 +84,7 @@ def cut(pressure=1.0):
 
 
 def rib():
-    """Ребро ножа (`касание=0`): с краской по грунту и сырому, без краски по сырому. Ответ — холст и толщина до ножа."""
+    """The rib of the knife (`touch=0`): with paint on ground and on the wet, without paint on the wet. Returns the canvas and the thickness before the knife."""
     h_ = _canvas()
     h_.stroke(gesture([[30, 100], [370, 103]], 120, 'stop', seed=50, pressure=0.8), RED,
             Brush.from_file(os.path.join(PRESETS, 'flat.json'), width=60), load=1.0)
@@ -102,19 +105,19 @@ if __name__ == '__main__':
     frames = []
     h_ = plane()
     h = np.asarray(h_.layers['base'].thickness)
-    print(f'плоскость: плёнка {np.median(h[40:80, 100:300]):.2f}, валик у бока {h[30:50, 150].max():.2f}, ком на отрыве {h[60, 300:390].max():.2f}')
+    print(f'plane: the film {np.median(h[40:80, 100:300]):.2f}, the roller at the side {h[30:50, 150].max():.2f}, the clump at the tearing {h[60, 300:390].max():.2f}')
     frames.append(np.pad(_frame(h_), ((40, 40), (0, 0), (0, 0)), constant_values=255))
     h_, until = smear()
     h = np.asarray(h_.layers['base'].thickness)
-    print(f'размазать: объём {until.sum():.0f} → {h.sum():.0f}; под ножом на ходе {until[60, 190:215].mean():.2f} → {h[60, 190:215].mean():.2f}; в щели между ходами {h[100, 190:215].mean():.2f}')
+    print(f'smear: the volume {until.sum():.0f} → {h.sum():.0f}; under the knife on the pass {until[60, 190:215].mean():.2f} → {h[60, 190:215].mean():.2f}; in the slit between the passes {h[100, 190:215].mean():.2f}')
     frames.append(_frame(h_))
     for pressure in (0.3, 0.95):
         h_, until = along_dry(pressure)
         h = np.asarray(h_.layers['base'].thickness)
-        print(f'по сухому, нажим {pressure}: покрыто новым на ходе {float(((h - until)[45:75, 185:220] > 0.05).mean()):.2f}; наименьший прирост {float((h - until).min()):.3f}')
+        print(f'onto dry, pressure {pressure}: covered with new paint on the pass {float(((h - until)[45:75, 185:220] > 0.05).mean()):.2f}; the smallest gain {float((h - until).min()):.3f}')
         frames.append(_frame(h_))
     h_, until, resp_ = cut()
-    print(f'срезать: объём {until.sum():.0f} → {np.asarray(h_.layers["base"].thickness).sum():.0f}; {resp_}')
+    print(f'cut: the volume {until.sum():.0f} → {np.asarray(h_.layers["base"].thickness).sum():.0f}; {resp_}')
     frames.append(_frame(h_))
     h_, until = rib()
     frames.append(_frame(h_))

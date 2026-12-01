@@ -1,22 +1,25 @@
-"""Процарапывание черенком по сырому (К-14а): светлая линия одним движением. Лист проб инструмента, не кусок картины.
+"""Scratching with a stylus through the wet (K-14a): a light line in a single movement. A sheet of tool probes, not a
+piece of a picture.
 
-    python3 примеры/черенок.py [папка]   # из папки «движок»: лист 1:1 и кропы ×4, числа в окно
+    python3 examples/stylus.py [folder]   # from the "engine" folder: a 1:1 sheet and ×4 crops, the numbers to stdout
 
-Холст 75×75 мм (600×600 px при 8 px/мм). Светлый слой высушен, поверх — тёмный сырой (нагрузка 0,6, ряды
-внахлёст на полкисти). Шесть пар линий
-`х.снять(точки, 'stylus', ширина=…)`: конец 1 и 3 мм, нажим 0,3 / 0,6 / 0,9, прямая и дуга.
+A canvas of 75×75 mm (600×600 px at 8 px/mm). A light layer is dried, over it a dark wet one (load 0.6, rows
+overlapping by half a brush). Six pairs of lines with
+`c.remove(points, 'stylus', width=…)`: a tip of 1 and 3 mm, pressure 0.3 / 0.6 / 0.9, a straight line and an arc.
 
-- нажим 0,9 — конец идёт по сухому: по оси линии открыт нижний слой, по бокам — валики из раздвинутой краски;
-- нажим 0,6 — под концом плёнка: линия темнее; 0,3 — борозда в краске, нижнего не видно;
-- конец 3 мм при том же нажиме оставляет плёнку втрое толще, чем 1 мм; линия у него шире, а чистая полоса по оси —
-  узкая: конец круглый;
-- объём краски на листе тот же, сухой слой не тронут.
+- pressure 0.9 — the tip runs on dry: along the axis of the line the lower layer is open, at the sides rollers of
+  pushed-aside paint;
+- pressure 0.6 — a film under the tip: the line is darker; 0.3 — a groove in the paint, the lower layer is not visible;
+- a 3 mm tip at the same pressure leaves a film three times thicker than 1 mm; its line is wider, and the clean band
+  along the axis is narrow: the tip is round;
+- the volume of paint on the sheet is the same, the dry layer is untouched.
 
-`мерка(х, места)` — L по оси каждой прямой и L нижнего слоя там же, объём слоёв до и после, валики.
-Импорт ничего не кладёт: `from примеры.черенок import лист, мерка` (из «движок»)."""
+`measure(c, spots)` — L along the axis of every straight line and L of the lower layer in the same place, the volume of
+the layers before and after, the rollers.
+Importing lays nothing down: `from examples.stylus import sheet, measure` (from "engine")."""
 import os
 import sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # папка «движок»
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # the "engine" folder
 
 import numpy as np
 
@@ -25,11 +28,11 @@ from brush import Canvas, Brush, gesture
 PRESETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'presets')
 GROUND = (200, 190, 170)
 LIGHT, DARK = (214, 170, 92), (38, 30, 24)
-LINES = ((1, 0.3), (1, 0.6), (1, 0.9), (3, 0.3), (3, 0.6), (3, 0.9))      # конец, мм; нажим
+LINES = ((1, 0.3), (1, 0.6), (1, 0.9), (3, 0.3), (3, 0.6), (3, 0.9))      # the tip, mm; the pressure
 
 
 def _L(picture):
-    """Светлота L* линейной картинки."""
+    """The lightness L* of a linear picture."""
     k_ = np.asarray(picture, np.float64)[..., :3]
     Y = 0.2126 * k_[..., 0] + 0.7152 * k_[..., 1] + 0.0722 * k_[..., 2]
     return 116.0 * np.cbrt(np.maximum(Y, 1e-9)) - 16.0
@@ -40,7 +43,7 @@ def _volume(h_):
 
 
 def sheet(px_on_mm=8.0, load_bottom=0.25):
-    """Лист проб. Ответ: (холст, места) — в `места` линии, ответы черенка и снятое до процарапывания (для `мерка`)."""
+    """A sheet of probes. Returns (canvas, spots) — `spots` holds the lines, the responses of the stylus and what was there before the scratching (for `measure`)."""
     k = px_on_mm
     h_ = Canvas(int(75 * k), int(75 * k), ground=GROUND, px_on_mm=px_on_mm)
     pl = Brush.from_file(os.path.join(PRESETS, 'flat.json'), width_mm=7.5)
@@ -50,7 +53,7 @@ def sheet(px_on_mm=8.0, load_bottom=0.25):
     h_.dry(1.0)
     spots = {'k': k, 'L_bottom': _L(h_.picture(light=False)),
              'low_side': {p_: np.array(getattr(h_.layers['low_side'], p_)) for p_ in ('thickness', 'color', 'coverage', 'wetness', 'grip')}}
-    for i in range(24):                                        # тёмный — рядами внахлёст на полкисти: кроет сплошь
+    for i in range(24):                                        # the dark one — in rows overlapping by half a brush: it covers solidly
         y = (1.0 + 3.45 * i) * k
         h_.stroke(gesture([[-5 * k, y + 0.9 * k], [80 * k, y - 0.6 * k]], 7.5 * k, 'stop', seed=100 + i, pressure=0.7), DARK, pl.with_(), layer='top', load=0.6)
     spots['volume_until'] = _volume(h_)
@@ -68,9 +71,10 @@ def sheet(px_on_mm=8.0, load_bottom=0.25):
 
 
 def measure(h_, spots):
-    """Числа листа: 'объём_%' — на сколько процентов изменился объём краски листа; 'низ_цел' — сухой слой бит в бит;
-    'straight' — по каждой: (мм, нажим, L по оси — медиана, L нижнего слоя там же, L тёмного до процарапывания,
-    валик — во сколько раз слой у боков борозды толще, чем лежал, ответ черенка)."""
+    """The numbers of the sheet: 'volume_%' — by what percentage the volume of paint on the sheet changed; 'bottom_intact'
+    — the dry layer is intact bit for bit; 'straight' — for each line: (mm, pressure, L along the axis — the median, L
+    of the lower layer in the same place, L of the dark one before the scratching, the roller — how many times thicker
+    the layer at the sides of the groove is than it lay, the response of the stylus)."""
     k = spots['k']
     L = _L(h_.picture(light=False))
     top = np.asarray(h_.layers['top'].thickness, np.float64)
@@ -92,9 +96,9 @@ if __name__ == '__main__':
     dest = sys.argv[1] if len(sys.argv) > 1 else None
     h_, spots = sheet()
     m_ = measure(h_, spots)
-    print(f"объём краски листа: {m_['volume_%']:+.4f} %; сухой нижний слой бит в бит: {'yes' if m_['bottom_intact'] else 'NO'}")
+    print(f"volume of paint on the sheet: {m_['volume_%']:+.4f} %; the dry lower layer intact: {'yes' if m_['bottom_intact'] else 'NO'}")
     for mm, n_, Lo, Ln, Ld, roller, resp_ in m_['straight']:
-        print(f'конец {mm} мм, нажим {n_}: L по оси {Lo:.1f} (нижний слой {Ln:.1f}, тёмный до {Ld:.1f}); валики — слой у боков ×{roller:.2f}')
+        print(f'tip {mm} mm, pressure {n_}: L along the axis {Lo:.1f} (the lower layer {Ln:.1f}, the dark one before {Ld:.1f}); the rollers — the layer at the sides ×{roller:.2f}')
         print('   ', resp_)
     if dest:
         os.makedirs(dest, exist_ok=True)
