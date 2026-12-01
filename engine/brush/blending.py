@@ -1,29 +1,34 @@
-"""В-4 (К-17 баланса): смешение по сырому числом — `смешение_для`: какой станет след одного хода по лежащей сырой
-краске (цвет тела следа, доля тона лежащего в нём, `о.сырое`, `о.цвет`) до кладки, и нагрузка (и, если нужно, нажим)
-под заказ доли.
+"""V-4 (K-17 of the balance): the blending over wet in numbers — `blend_for`: what the track of one pass over paint lying
+wet will become (the colour of the body of the track, the share of the tone of the lying paint in it, `r.wet_data`,
+`r.color`) before laying down, and the load (and, if needed, the pressure) for an order of a share.
 
-Почему не таблица (замер смены Движка 188). Цвет следа по сырому идёт не за одним числом: кисть набирает лежащую
-краску (смесь K/S), кладёт её борозды и пряди с тоном прядей, вмешивает на месте и перекрывает лежащее покрытием —
-каждый пиксель следа своя смесь, а `х.средний` берёт среднее L по пикселям. Одна доля смеси K/S на узел, снятая одной
-парой красок, на другой паре того же хода ошибается до 30 L (светлое по тёмному и тёмное по светлому — доли 0,04 и
-0,36 одного хода); семья пикселя «смесь K/S, лежащее, грунт», подогнанная по 8 парам красок попиксельно, — до 4,5 L
-на прозрачной. Цвет вне таблицы краски не держит. Поэтому счёт — сам ход на своём стенде: холст стенда в памяти,
-не холст модели; ход 0,07 с, 24 сида и подмалёвок — 2–3 с; заказ доли — 8–40 с.
+Why not a table (a measurement of the Engine 188 change). The colour of a track over wet does not follow one number: the
+brush picks the lying paint (a K/S mixture), lays its grooves and strands with the tone of the strands, mixes in place and
+covers the lying paint with its coverage — every pixel of the track is its own mixture, while `h.mean` takes the mean L by
+pixels. One share of the K/S mixture per node, taken with one pair of paints, is wrong by up to 30 L on another pair of the
+same pass (light over dark and dark over light — shares of 0.04 and 0.36 of one pass); a family of a pixel 'the K/S
+mixture, the lying paint, the ground', fitted over 8 pairs of paints pixel by pixel, — by up to 4.5 L on a transparent
+one. A colour outside the table is not held by paint. That is why the count — the pass itself on its own bench: the canvas
+of the bench in memory, not the canvas of the model; a pass 0.07 s, 24 seeds and the underpainting — 2–3 s; an order of a
+share — 8–40 s.
 
-Стенд (в мм — тот же при любом `px_на_мм`; при 8 px/мм — 600×400): чистый грунт (166, 146, 129), гладкий; подмалёвок —
-сырая заливка 50×25 мм одной кроющей краской `лежит`, `плоская` 5 мм, `ровно=1`, нажим 0,6, ряды вдоль короткой стороны
-шагом 3,25 мм (сиды `СИДЫ_ЗАЛИВКИ`); его толщина — нагрузкой заливки (`подмалёвок=`) или сырой толщиной (`толщина=`,
-единицы `Слой.толщина`; нагрузка заливки под неё — по кривой толщины заливки). Поверх — ход `путь_с_нажимом` прямо
-(45 мм или `длина=` 10–200 мм: по сырому кисть пачкается по ходу — тело длинного хода темнее и ближе к лежащему) поперёк
-рядов кистью модели (её копией: память кисти не трогается), сиды `СИДЫ` 101–124 (не 1–12 — те у живой
-сверки).
+The bench (in mm — the same at any `px_on_mm`; at 8 px/mm — 600×400): clean ground (166, 146, 129), smooth; the
+underpainting — a wet fill of 50×25 mm in one covering paint `lies`, `flat` 5 mm, `even_const=1`, a pressure of 0.6, rows
+along the short side with a step of 3.25 mm (the seeds `SEEDS_FILL`); its thickness — by the load of the fill
+(`underpainting=`) or by a wet thickness (`thickness=`, the units of `Layer.thickness`; the load of the fill for it — by the
+curve of the thickness of the fill). Over it — a pass of `path_with_pressure` straight (45 mm or `length=` 10–200 mm: over
+wet the brush gets dirty along the course — the body of a long pass is darker and closer to the lying paint) across the rows
+with the brush of the model (by its copy: the memory of the brush is not touched), the seeds `SEEDS` 101–124 (not 1–12 —
+those are of the live check).
 
-Мерка — тело следа: средняя половина длины хода, средняя половина ширины следа (`о.ширина`), без света. Цвет — как у
-`х.средний` (L — среднее L серой шкалы по пикселям, C и h — из средних a, b OKLab). Доля тона лежащего — где цвет тела
-следа лёг на отрезке «краска хода → лежащее» в OKLab (проекция; 0 — чистая краска хода, 1 — тон лежащего; у прозрачной
-сюда входит и просвет лежащего сквозь плёнку). Лежащее — цвет заливки стенда в том же окне до хода.
+The measure — the body of the track: the middle half of the length of the pass, the middle half of the width of the track
+(`r.width`), without light. The colour — as at `h.mean` (L — the mean L of the grey scale by pixels, C and h — out of the
+mean a, b OKLab). The share of the tone of the lying paint — where the colour of the body of the track fell on the segment
+'the paint of the pass → the lying paint' in OKLab (a projection; 0 — the paint of the pass alone, 1 — the tone of the
+lying paint; at a transparent one the showing through of the lying paint also comes in here). The lying paint — the colour
+of the fill of the bench in the same window before the pass.
 
-Только счёт: холст, кисть и журнал модели не трогаются.
+The count only: the canvas, the brush and the journal of the model are not touched.
 """
 import math
 import warnings
@@ -31,34 +36,35 @@ import warnings
 import numpy as np
 
 GROUND = (166, 146, 129)
-PX = 8.0                                   # px/мм стенда по умолчанию
-LENGTH = 45.0                               # ход стенда по умолчанию, мм (`длина=`: 10–200)
+PX = 8.0                                   # px/mm of the bench by default
+LENGTH = 45.0                               # the pass of the bench by default, mm (`length=`: 10–200)
 LENGTHS = (10.0, 200.0)
-FIELDS_MM = (15.0, 12.5)                     # от края стенда до хода и до заливки, мм
-HEIGHT_MM = 50.0                           # стенд: (длина + 30) × 50 мм; заливка — от 12,5 мм с краёв (при 45 мм —
-                                           # 600×400 и 400×200 px при 8 px/мм)
-ROWS_MM = (5.0, 3.25, 1.25)                # ширина `плоская` заливки, шаг рядов, вход и сход
-SEEDS = tuple(range(101, 125))              # сиды прогноза: в крутом месте один ход гуляет на 5–15 L
-SEEDS_SEARCH = SEEDS[:8]                     # сиды перебора нагрузки под заказ доли (итог — всеми `СИДЫ`)
-SEEDS_FILL = 1000                        # сид ряда заливки — 1000 + номер ряда
-FILL_LOADS = (0.1, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0)   # кривая толщины заливки (под `толщина=`)
-LOADS = (0.03, 1.0)                     # пределы нагрузки хода
+FIELDS_MM = (15.0, 12.5)                     # from the edge of the bench to the pass and to the fill, mm
+HEIGHT_MM = 50.0                           # the bench: (the length + 30) × 50 mm; the fill — from 12.5 mm off the edges (at 45 mm —
+                                           # 600×400 and 400×200 px at 8 px/mm)
+ROWS_MM = (5.0, 3.25, 1.25)                # the width of the `flat` of the fill, the step of the rows, the entry and the convergence
+SEEDS = tuple(range(101, 125))              # the seeds of the forecast: in a steep place one pass wanders by 5–15 L
+SEEDS_SEARCH = SEEDS[:8]                     # the seeds of the sweep of the load for an order of a share (the result — with all of `SEEDS`)
+SEEDS_FILL = 1000                        # the seed of a row of the fill — 1000 + the number of the row
+FILL_LOADS = (0.1, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0)   # the curve of the thickness of the fill (under `thickness=`)
+LOADS = (0.03, 1.0)                     # the limits of the load of the pass
 LOAD_GRID = tuple(float(v) for v in np.round(np.exp(np.linspace(math.log(0.03), 0.0, 11)), 4))
-PRESSURES = (0.35, 0.5, 0.65, 0.8)            # перебор нажима под заказ доли, если нажим не дан (ближние к 0,6 — первыми)
+PRESSURES = (0.35, 0.5, 0.65, 0.8)            # the sweep of the pressure for an order of a share, if the pressure is not given (the nearest to 0.6 — first)
 PRESSURE = 0.6
 
-LAYER_LIES = 'underpainting'                 # слой заливки стенда
-STROKE_LAYER = 'stroke_t'                         # слой хода стенда, когда ход — не в слой лежащего (над ним)
-LAYER_LOW = 'low_side'                          # В-4-3: нижняя заливка стенда, когда сырое и в слое хода, и под ним
-LAYOUT = ('own', 'below', 'over', 'two')   # ход в слой лежащего; в слой выше с `мешать_ниже`; в слой выше без
-                                           # смешения; в слой лежащего с `мешать_ниже` над второй сырой заливкой
-SEEDS_FILL_TOP = 2000                   # 'два': сид ряда верхней заливки — 2000 + номер ряда
-WET = 1e-4                                # сырая толщина, ниже которой сырого нет
-_FILL = {}                              # (rgb, нагрузка, px) -> Холст стенда с заливкой (память процесса)
-_THICKNESS = {}                              # px -> {как: кривая (нагрузка заливки, толщина)}
-AS_FILL = ('even_const', 'in_rows', 'twice')   # заливки стенда по толщине: `ровно=1`; без `ровно`; два прохода
-UNEVEN = 0.2                              # В-4-3: σ/среднее сырой толщины слоя места выше — слой бороздами (ряды без
-                                           # `ровно`: 0,35–0,45; ряды `ровно=1`: 0,07–0,09) — заливка стенда 'рядами'
+LAYER_LIES = 'underpainting'                 # the layer of the fill of the bench
+STROKE_LAYER = 'stroke_t'                         # the layer of the pass of the bench, when the pass does not go into the layer of the lying paint (above it)
+LAYER_LOW = 'low_side'                          # V-4-3: the lower fill of the bench, when there is wet both in the layer of the pass and under it
+LAYOUT = ('own', 'below', 'over', 'two')   # the pass into the layer of the lying paint; into the layer above with
+                                           # `mix_below`; into the layer above without blending; into the layer of the
+                                           # lying paint with `mix_below` over a second wet fill
+SEEDS_FILL_TOP = 2000                   # 'two': the seed of a row of the upper fill — 2000 + the number of the row
+WET = 1e-4                                # a wet thickness below which there is no wet
+_FILL = {}                              # (rgb, the load, px) -> the canvas of the bench with the fill (the memory of the process)
+_THICKNESS = {}                              # px -> {how: the curve (the load of the fill, the thickness)}
+AS_FILL = ('even_const', 'in_rows', 'twice')   # the fills of the bench by thickness: `even_const=1`; without `even_const`; two passes
+UNEVEN = 0.2                              # V-4-3: σ/mean of the wet thickness of the layer of the place above — a layer with grooves (rows without
+                                           # `even_const`: 0.35–0.45; rows `even_const=1`: 0.07–0.09) — the fill of the bench with 'in_rows'
 
 
 def _px(v, px):
@@ -66,7 +72,8 @@ def _px(v, px):
 
 
 def _stand_geometry(len_):
-    """Стенд под ход длиной дл мм: (ширина стенда, (x0, y0, x1, y1) заливки, (x от, x до) хода), мм."""
+    """The bench for a pass `len_` mm long: (the width of the bench, (x0, y0, x1, y1) of the fill, (x from, x to) of the
+    pass), mm."""
     sh_ = float(len_) + 2 * FIELDS_MM[0]
     z_ = FIELDS_MM[1]
     return sh_, (z_, z_, sh_ - z_, HEIGHT_MM - z_), (FIELDS_MM[0], FIELDS_MM[0] + float(len_))
@@ -79,7 +86,8 @@ def _canvas(px, len_=LENGTH):
 
 
 def _rows(h_, rgb, load, px, seed, len_, how, layer):
-    """Ряды заливки стенда на холст `х` (кладёт на `х`!): `плоская` 5 мм, нажим 0,6, сиды `сид` + номер ряда."""
+    """The rows of the fill of the bench onto the canvas `h_` (it lays onto `h_`!): `flat` 5 mm, a pressure of 0.6, the
+    seeds `seed` + the number of the row."""
     from .brush import Brush
     from .path import path_with_pressure
     from .paint import Paint
@@ -115,24 +123,26 @@ def _to_memory(key, build):
 
 
 def fill(lies, load, px=PX, seed=SEEDS_FILL, len_=LENGTH, how='even_const'):
-    """Холст стенда с сырым подмалёвком в слое `СЛОЙ_ЛЕЖИТ`: краска `лежит` (sRGB), нагрузка заливки `нагрузка`, сид
-    ряда — `сид` + номер ряда, стенд под ход длиной `дл` мм; `как` — 'even': ряды с `ровно=1` (сырая толщина до 0,75),
-    'рядами': без `ровно`, как обычный подмалёвок (до 1,05), 'дважды': два прохода рядами без `ровно`, второй со
-    сдвигом на полшага (густой подмалёвок). Из памяти процесса — копией (холст памяти не меняется)."""
+    """The canvas of the bench with a wet underpainting in the layer `LAYER_LIES`: the paint `lies` (sRGB), the load of the
+    fill `load`, the seed of a row — `seed` + the number of the row, the bench for a pass `len_` mm long; `how` —
+    'even_const': rows with `even_const=1` (a wet thickness up to 0.75), 'in_rows': without `even_const`, as a usual
+    underpainting (up to 1.05), 'twice': two passes with rows without `even_const`, the second shifted by half a step (a
+    thick underpainting). Out of the memory of the process — by a copy (the canvas in memory is not changed)."""
     rgb, n_, k_ = _key(lies, load, how)
     key = (rgb, n_, float(px), int(seed), round(float(len_), 2), k_)
 
     def build():
         h_ = _canvas(px, len_)
-        _rows(h_, rgb, float(load), px, int(seed), len_, k_, LAYER_LIES)      # нагрузка — как дана (ключ — округлённая)
+        _rows(h_, rgb, float(load), px, int(seed), len_, k_, LAYER_LIES)      # the load — as given (the key — the rounded one)
         return h_
     return _to_memory(key, build)
 
 
 def fill_two(low_side, top, px=PX, len_=LENGTH):
-    """В-4-3: стенд с сырым в двух слоях — `низ` и `верх` = (rgb, нагрузка заливки, как): нижняя заливка в слое
-    `СЛОЙ_НИЗ` (сиды `СИДЫ_ЗАЛИВКИ`), по ней сырой — верхняя в `СЛОЙ_ЛЕЖИТ` (сиды `СИДЫ_ЗАЛИВКИ_ВЕРХ`, без смешения
-    с нижней: ряды без `мешать_ниже`). Ход 'two' — в `СЛОЙ_ЛЕЖИТ` с `мешать_ниже=True`. Копией из памяти процесса."""
+    """V-4-3: the bench with wet in two layers — `low_side` and `top` = (rgb, the load of the fill, how): the lower fill in
+    the layer `LAYER_LOW` (the seeds `SEEDS_FILL`), wet over it — the upper one in `LAYER_LIES` (the seeds
+    `SEEDS_FILL_TOP`, without blending with the lower one: rows without `mix_below`). A pass 'two' — into `LAYER_LIES` with
+    `mix_below=True`. By a copy out of the memory of the process."""
     n_, in_ = _key(*low_side), _key(*top)
     key = ('two', n_, in_, float(px), round(float(len_), 2))
 
@@ -145,8 +155,9 @@ def fill_two(low_side, top, px=PX, len_=LENGTH):
 
 
 def wet_thickness(h_, region):
-    """Средняя сырая толщина краски в прямоугольнике (x0, y0, x1, y1): сумма по слоям толщина × влажность × (1 − 0,85 ×
-    схват) — то, что кисть может взять (`укладка`, сырая краска под мазком); единицы `Слой.толщина`."""
+    """The mean wet thickness of paint in the rectangle (x0, y0, x1, y1): the sum over the layers of the thickness ×
+    wetness × (1 − 0.85 × grip) — what the brush can take (`laying`, the wet paint under a pass); the units of
+    `Layer.thickness`."""
     from .numbers import _GRIP
     where = h_._region(region)
     all_total = None
@@ -165,7 +176,7 @@ def _stroke_window(px, w, len_=LENGTH):
 
 
 def thickness_fill(load, px=PX, how='even_const'):
-    """Сырая толщина подмалёвка стенда (нагрузка заливки) в окне мерки хода."""
+    """The wet thickness of the underpainting of the bench (the load of the fill) in the window of the measure of a pass."""
     h_ = fill((128, 128, 128), load, px, how=how)
     w = ROWS_MM[0] * px
     return wet_thickness(h_, _stroke_window(px, w))
@@ -178,23 +189,23 @@ def _curves(px):
 
 
 def _low_stand(px):
-    """Самая тонкая сырая заливка стенда (ряды `ровно=1`, нагрузка 0,1)."""
+    """The thinnest wet fill of the bench (rows `even_const=1`, a load of 0.1)."""
     return _curves(px)[AS_FILL[0]][0][1]
 
 
 def _load_fill(thickness, px, uneven=False):
-    """(нагрузка заливки, как) под сырую толщину: до верха рядов `ровно=1` (0,75 при нагрузке 1) — ими (числа В-4 те
-    же), толще — рядами без `ровно` (до 1,05: обычный подмалёвок плоской 5 мм нагрузкой 1), ещё толще — двумя проходами
-    рядами (`КАК_ЗАЛИВКИ`)."""
+    """(the load of the fill, how) for a wet thickness: up to the top of the rows `even_const=1` (0.75 at a load of 1) — by
+    them (the numbers of V-4 are the same), thicker — by rows without `even_const` (up to 1.05: a usual underpainting of a
+    flat 5 mm at a load of 1), thicker still — by two passes with rows (`AS_FILL`)."""
     kr = _curves(px)
     low_side, top = kr[AS_FILL[0]][0][1], kr[AS_FILL[-1]][-1][1]
     if not (low_side - 1e-9 <= thickness <= top + 1e-9):
         near = float(np.clip(thickness, low_side, top))
-        raz = ', '.join(f'{k_} до {kr[k_][-1][1]:.3g}' for k_ in AS_FILL)
-        raise ValueError(f'смешение_для: сырая толщина лежащего {thickness:.3g} вне стенда — заливка даёт '
-                         f'{low_side:.3g}…{top:.3g} ({raz}; нагрузки {FILL_LOADS[0]:g}…{FILL_LOADS[-1]:g}); '
-                         f'ближайшее — {near:.3g}')
-    for how in AS_FILL[1:] if uneven else AS_FILL:      # В-4-3: слой бороздами — без `ровно`
+        raz = ', '.join(f'{k_} up to {kr[k_][-1][1]:.3g}' for k_ in AS_FILL)
+        raise ValueError(f'blend_for: the wet thickness of the lying paint {thickness:.3g} is outside the bench — the fill '
+                         f'gives {low_side:.3g}…{top:.3g} ({raz}; loads {FILL_LOADS[0]:g}…{FILL_LOADS[-1]:g}); the nearest — '
+                         f'{near:.3g}')
+    for how in AS_FILL[1:] if uneven else AS_FILL:      # V-4-3: a layer with grooves — without `even_const`
         hh = [h for _, h in kr[how]]
         if uneven and how == AS_FILL[1] and thickness < hh[0]:
             return float(np.interp(thickness, [h for _, h in kr[AS_FILL[0]]], [n_ for n_, _ in kr[AS_FILL[0]]])), AS_FILL[0]
@@ -203,14 +214,15 @@ def _load_fill(thickness, px, uneven=False):
 
 
 def _lab(h_, window):
-    """Средние по пикселям окна: (L серой шкалы, L, a, b OKLab)."""
+    """The means by the pixels of the window: (L of the grey scale, L, a, b OKLab)."""
     from .eye import _kind, _frame, oklab, _L
     lab = oklab(_kind(h_, _frame(h_, window), False)).reshape(-1, 3)
     return float(_L(lab[:, 0]).mean()), lab.mean(axis=0)
 
 
 def share_tone(lab_trace, lab_paint, lab_lies):
-    """Где цвет следа на отрезке «краска хода → лежащее» в OKLab: 0 — краска, 1 — лежащее (проекция, не обрезана)."""
+    """Where the colour of the track is on the segment 'the paint of the pass → the lying paint' in OKLab: 0 — the paint,
+    1 — the lying paint (a projection, not clipped)."""
     d = np.asarray(lab_lies, np.float64) - np.asarray(lab_paint, np.float64)
     n = float(d @ d)
     if n < 1e-10:
@@ -219,10 +231,11 @@ def share_tone(lab_trace, lab_paint, lab_lies):
 
 
 def zamer_hoda(h_, brush, paint, load, pressure, seed, thinner=None, even_const=None, px=PX, len_=LENGTH, layout='own'):
-    """Один ход стенда по холсту стенда `х` (кладёт на `х`!): {'L', 'lab', 'window', 'answer'} — мерка тела следа и
-    ответ мазка. Раскладка: 'own' — ход в слой заливки, 'below' — в слой над ней с `мешать_ниже=True`, 'on_top' — в
-    слой над ней без смешения, 'two' — в слой верхней заливки `заливка_два` с `мешать_ниже=True`. Им же меряется живое
-    в тесте пункта."""
+    """One pass of the bench over the canvas of the bench `h_` (it lays onto `h_`!): {'L', 'lab', 'window', 'response'} —
+    the measure of the body of the track and the answer of the pass. The layout: 'own' — the pass into the layer of the
+    fill, 'below' — into the layer above it with `mix_below=True`, 'over' — into the layer above it without blending,
+    'two' — into the layer of the upper fill (`fill_two`) with `mix_below=True`. It also measures the live one in the test
+    of the point."""
     from .path import path_with_pressure
     sh_ = float(brush.width)
     yc = HEIGHT_MM * px / 2
@@ -277,7 +290,7 @@ def _paint(color, kind):
     from .paint import Paint
     from . import calibration as cal
     if color is None:
-        raise ValueError('смешение_для: нужен цвет=… — краска хода: (r, g, b), `Краска` или `цвет(L, C, h)`')
+        raise ValueError('blend_for: color=… is needed — the paint of the pass: (r, g, b), `Paint` or `color(L, C, h)`')
     cal._color(color)
     return Paint(tuple(int(round(float(v))) for v in tuple(color)[:3]), cal._kind_paints(kind, color))
 
@@ -326,17 +339,17 @@ def _load(load):
     from .tool import LOADS as NAMES
     if isinstance(load, str):
         if load not in NAMES or load == 'dry':
-            raise ValueError(f'смешение_для: нагрузка {load!r} — числом или {", ".join(k_ for k_ in NAMES if k_ != "dry")}')
+            raise ValueError(f'blend_for: the load {load!r} — as a number or {", ".join(k_ for k_ in NAMES if k_ != "dry")}')
         return float(NAMES[load])
     n_ = float(load)
     if not (LOADS[0] - 1e-9 <= n_ <= LOADS[1] + 1e-9):
         near = min(max(n_, LOADS[0]), LOADS[1])
-        raise ValueError(f'смешение_для: нагрузка {n_:g} вне стенда — {LOADS[0]:g}…{LOADS[1]:g}; ближайшее — {near:g}')
+        raise ValueError(f'blend_for: the load {n_:g} is outside the bench — {LOADS[0]:g}…{LOADS[1]:g}; the nearest — {near:g}')
     return n_
 
 
 def _irregularity(h_, region, layer):
-    """В-4-3: σ/среднее сырой толщины слоя в области — борозды рядов (0 — ровный)."""
+    """V-4-3: σ/mean of the wet thickness of a layer in the region — the grooves of the rows (0 — even)."""
     where = h_._region(region)
     with_ = h_.layers[layer]
     h = np.asarray(with_.thickness[where], np.float64) * np.asarray(with_.wetness[where], np.float64)
@@ -344,7 +357,8 @@ def _irregularity(h_, region, layer):
 
 
 def _wet_of_layers(h_, region):
-    """Сырая толщина места по слоям: имя -> (сырая, вся толщина) — как `сырая_толщина`, слой за слоем."""
+    """The wet thickness of the place by layers: the name -> (wet, the whole thickness) — as `wet_thickness`, layer by
+    layer."""
     from .numbers import _GRIP
     where = h_._region(region)
     result = {}
@@ -356,8 +370,8 @@ def _wet_of_layers(h_, region):
 
 
 def _colors_of_layers(h_, spot, layer):
-    """В-4-3: (sRGB краски слоя `слой` в месте — среднее его цвета по покрытию, sRGB того, что под ним — грунт и слои
-    ниже, как их видит глаз без света), 0–255."""
+    """V-4-3: (sRGB of the paint of the layer `layer` at the place — the mean of its colour by coverage, sRGB of what is
+    under it — the ground and the layers below, as the eye sees them without light), 0–255."""
     from .paint import from_linear
     where = h_._region(spot)
     names = list(h_.layers)
@@ -377,15 +391,16 @@ def _colors_of_layers(h_, spot, layer):
 
 
 def _layout_canvas(h_, spot, layer, mix_below):
-    """Слои места против слоя хода — как их увидит `х.мазок(…, слой=слой, мешать_ниже=…)`: ход мешается с сырой краской
-    своего слоя, с `мешать_ниже` — и слоёв под ним. Ответ: (раскладка стенда, сырая толщина, с которой мешается
-    (или — для 'on_top' — сырая под ходом), {'stroke_t', 'mixes', 'does_not_mix', 'above'}, слово или None)."""
+    """The layers of the place against the layer of the pass — as `h.stroke(…, layer=layer, mix_below=…)` will see them:
+    the pass blends with the wet paint of its own layer, with `mix_below` — also with that of the layers under it. The
+    answer: (the layout of the bench, the wet thickness it blends with (or — for 'over' — the wet under the pass),
+    {'stroke_t', 'mix_below', 'mixes', 'not_mixes', 'above'}, a word or None)."""
     by = _wet_of_layers(h_, spot)
     names = list(by)
     if layer in names:
         below, above = names[:names.index(layer)], names[names.index(layer) + 1:]
     else:
-        below, above = names, []                     # слоя нет — мазок заведёт его наверху
+        below, above = names, []                     # there is no such layer — the pass will make it on top
     own = by.get(layer, (0.0, 0.0))[0]
     under = sum(by[and_][0] for and_ in below)
     layers = {'stroke_t': layer, 'mix_below': bool(mix_below),
@@ -394,47 +409,49 @@ def _layout_canvas(h_, spot, layer, mix_below):
             'above': [and_ for and_ in above if by[and_][1] > WET]}
     words = []
     if layers['above']:
-        words.append(f'над слоем {layer!r} в месте лежит краска слоёв {", ".join(map(repr, layers["above"]))} — на холсте '
-                     'след будет под ней (прогноз — цвет самого следа, без неё)')
+        words.append(f'above the layer {layer!r} paint of the layers {", ".join(map(repr, layers["above"]))} lies at the '
+                     'place — on the canvas the track will be under it (the forecast — the colour of the track itself, '
+                     'without it)')
     mixes = own + (under if mix_below else 0.0)
-    if mix_below and own > WET and under > WET:     # В-4-3: стенд в два слоя — лежащее своего над лежащим нижних
+    if mix_below and own > WET and under > WET:     # V-4-3: the bench in two layers — the lying paint of its own over that of the lower ones
         if len(layers['mixes']) > 2:
-            words.append(f'сырое в {len(layers["mixes"])} слоях — стенд кладёт два: свой и всё под ним одной заливкой '
-                         '(цвет — как видно под слоем хода)')
+            words.append(f'wet in {len(layers["mixes"])} layers — the bench lays two: its own and everything under it in one fill '
+                         '(the colour — as it shows under the layer of the pass)')
         return 'two', (own, under), layers, ('; '.join(words) or None)
     if mixes > WET:
         layout = 'own' if own >= (under if mix_below else 0.0) else 'below'
         return layout, mixes, layers, ('; '.join(words) or None)
     if under > WET:
-        words.insert(0, f'ход ляжет поверх: в слое {layer!r} сырого нет, а сырое под ним (слои '
-                        f'{", ".join(map(repr, layers["not_mixes"]))}) ход не берёт — нужно мешать_ниже=True '
-                        'или слой лежащего; доля — просвет и непокрытое, не смешение')
+        words.insert(0, f'the pass will lie on top: there is no wet in the layer {layer!r}, and the wet under it (the layers '
+                        f'{", ".join(map(repr, layers["not_mixes"]))}) the pass does not take — mix_below=True or the layer '
+                        'of the lying paint is needed; the share — the showing through and the uncovered, not blending')
         return 'over', under, layers, '; '.join(words)
-    raise ValueError(f'смешение_для: в месте {tuple(spot)} сырой краски нет (толщина × влажность ≈ 0) — по сухому '
-                     'смешения нет: след ляжет поверх (`нагрузка_для`, `о.цвет`)')
+    raise ValueError(f'blend_for: there is no wet paint at the place {tuple(spot)} (thickness × wetness ≈ 0) — over dry '
+                     'there is no blending: the track will lie on top (`load_for`, `r.color`)')
 
 
 def _lies(lies, canvas, thickness, underpainting, px, layer=None, mix_below=False, lies_in=None):
-    """(rgb лежащего, (нагрузка заливки стенда, как), раскладка, слои, слово)."""
+    """(rgb of the lying paint, (the load of the fill of the bench, how), the layout, the layers, the word)."""
     if (thickness is not None) and (underpainting is not None):
-        raise ValueError('смешение_для: толщина лежащего — одно из двух: толщина= (сырая, как `Слой.толщина`) или '
-                         'подмалёвок= (нагрузка заливки)')
+        raise ValueError('blend_for: the thickness of the lying paint — one of the two: thickness= (wet, as '
+                         '`Layer.thickness`) or underpainting= (the load of the fill)')
     try:
         t_ = tuple(float(v) for v in tuple(lies))
     except (TypeError, ValueError):
         t_ = ()
     sloi_h = 'base' if layer is None else str(layer)
-    if len(t_) == 4:                                  # место холста модели
+    if len(t_) == 4:                                  # a place of the canvas of the model
         if canvas is None:
-            raise ValueError('смешение_для: лежит=(x0, y0, x1, y1) — место холста: дай и холст=х')
+            raise ValueError('blend_for: lies=(x0, y0, x1, y1) — a place of the canvas: give canvas=h too')
         if lies_in is not None:
-            raise ValueError('смешение_для: лежит_в= — только без холста; с холст= слои места берутся с холста')
+            raise ValueError('blend_for: lies_in= — only without a canvas; with canvas= the layers of the place are taken from the canvas')
         rgb = tuple(canvas.mean(t_, light=False)['rgb'])
         layout, wet_amount, layers, word = _layout_canvas(canvas, t_, sloi_h, mix_below)
         if layout == 'two':
             if thickness is not None or underpainting is not None:
-                raise ValueError('смешение_для: сырое места в двух слоях (слой хода и под ним, мешать_ниже) — толщины '
-                                 'берутся с холста слой за слоем; толщина= и подмалёвок= не давай')
+                raise ValueError('blend_for: the wet of the place is in two layers (the layer of the pass and under it, mix_below) — '
+                                 'the thicknesses are taken from the canvas layer by layer; do not give thickness= or '
+                                 'underpainting=')
             low_side = _low_stand(px)
             if min(wet_amount) >= low_side:
                 own_rgb, under_rgb = _colors_of_layers(canvas, t_, sloi_h)
@@ -444,18 +461,19 @@ def _lies(lies, canvas, thickness, underpainting, px, layer=None, mix_below=Fals
                 nr_own = _irregularity(canvas, t_, sloi_h) > UNEVEN
                 if nr_under or nr_own:
                     word = '; '.join([with_ for with_ in (word,) if with_] + [
-                        f'прогноз мимо до 10 L: сырое в двух слоях бороздами (σ/среднее толщины > {UNEVEN:g}) — '
-                        'стенд кладёт оба своими рядами поперёк хода, борозды места не повторяет (на пробах — 1–10 L, '
-                        'больше у толстого слоя хода бороздами вдоль хода); по ровному сырому — в 2 L; точнее — х.проба'])
+                        f'the forecast is off by up to 10 L: the wet is in two layers with grooves (σ/mean of the thickness > {UNEVEN:g}) — '
+                        'the bench lays both with its own rows across the pass and does not repeat the grooves of the place '
+                        '(at the trials — 1–10 L, more at a thick layer of the pass with grooves along the course); over '
+                        'even wet — within 2 L; more exactly — h.test'])
                 layers['layout'] = layout
                 return rgb, ((under_rgb,) + _load_fill(wet_amount[1], px, nr_under),
                              (own_rgb,) + _load_fill(wet_amount[0], px, nr_own)), layout, layers, word
-            little = sloi_h if wet_amount[0] < low_side else 'под ним'
+            little = sloi_h if wet_amount[0] < low_side else 'under it'
             layout = 'own' if wet_amount[0] >= wet_amount[1] else 'below'
             word = '; '.join([with_ for with_ in (word,) if with_] + [
-                f'сырое в двух слоях, но {"в слое " + repr(little) if little == sloi_h else little} его мало '
-                f'({min(wet_amount):.3g} < {low_side:.3g} — тоньше заливки стенда): стенд кладёт всё ({sum(wet_amount):.3g}) одной '
-                'заливкой цвета места'])
+                f'the wet is in two layers, but {"in the layer " + repr(little) if little == sloi_h else little} there is little '
+                f'of it ({min(wet_amount):.3g} < {low_side:.3g} — thinner than the fill of the bench): the bench lays it all '
+                f'({sum(wet_amount):.3g}) in one fill of the colour of the place'])
             thickness = sum(wet_amount)
         elif thickness is None and underpainting is None:
             thickness = wet_amount
@@ -470,30 +488,32 @@ def _lies(lies, canvas, thickness, underpainting, px, layer=None, mix_below=Fals
             layout, word = 'below', None
         else:
             layout = 'over'
-            word = (f'ход ляжет поверх: лежащее в слое {lv!r}, ход — в {sloi_h!r} без мешать_ниже — с сырым под собой '
-                     'не мешается; доля — просвет и непокрытое, не смешение')
+            word = (f'the pass will lie on top: the lying paint in the layer {lv!r}, the pass — in {sloi_h!r} without mix_below — '
+                     'with the wet under it it does not blend; the share — the showing through and the uncovered, not '
+                     'blending')
         layers = {'stroke_t': sloi_h, 'mix_below': bool(mix_below), 'mixes': [] if layout == 'over' else [lv],
                 'not_mixes': [lv] if layout == 'over' else [], 'above': []}
     else:
-        raise ValueError(f'смешение_для: лежит={lies!r} — цвет сырой краски (r, g, b) или место холста (x0, y0, x1, y1) '
-                         'с холст=')
+        raise ValueError(f'blend_for: lies={lies!r} — the colour of the wet paint (r, g, b) or a place of the canvas (x0, y0, '
+                         'x1, y1) with canvas=')
     layers['layout'] = layout
     if underpainting is not None:
         n_ = float(underpainting)
         if not (FILL_LOADS[0] - 1e-9 <= n_ <= FILL_LOADS[-1] + 1e-9):
             near = min(max(n_, FILL_LOADS[0]), FILL_LOADS[-1])
-            raise ValueError(f'смешение_для: подмалёвок {n_:g} вне стенда — нагрузка заливки {FILL_LOADS[0]:g}…'
-                             f'{FILL_LOADS[-1]:g}; ближайшее — {near:g}')
+            raise ValueError(f'blend_for: the underpainting {n_:g} is outside the bench — the load of the fill {FILL_LOADS[0]:g}…'
+                             f'{FILL_LOADS[-1]:g}; the nearest — {near:g}')
         return rgb, (n_, 'even_const'), layout, layers, word
     if thickness is None:
-        raise ValueError('смешение_для: сколько лежит — толщина= (сырая толщина, как `Слой.толщина`; с места холста — '
-                         'сама) или подмалёвок= (нагрузка заливки рядами `плоская` 5 мм, `ровно=1`)')
+        raise ValueError('blend_for: how much lies — thickness= (a wet thickness, as `Layer.thickness`; from a place of the '
+                         'canvas — of itself) or underpainting= (the load of a fill with rows `flat` 5 mm, `even_const=1`)')
     return rgb, _load_fill(float(thickness), px), layout, layers, word
 
 
 def _clarify(forecast, target, n_, a, b, nj, step_count=4, exactly=0.02):
-    """Корень перебора (сиды `СИДЫ_ПОИСКА`) — всеми сидами `СИДЫ`: ложное положение внутри отрезка сетки [a, b] по log
-    нагрузки; в крутом месте 8 сидов и 24 расходятся на 0,05–0,1 доли. Ответ — прогноз в лучшей точке."""
+    """The root of the sweep (the seeds `SEEDS_SEARCH`) — with all the seeds `SEEDS`: a false position inside the segment
+    of the grid [a, b] by the log of the load; in a steep place 8 seeds and 24 diverge by 0.05–0.1 of a share. The
+    answer — the forecast at the best point."""
     def in_(x):
         p_ = forecast(round(float(x), 4))
         p_.update(load=round(float(x), 4), pressure=nj)
@@ -523,64 +543,70 @@ def _clarify(forecast, target, n_, a, b, nj, step_count=4, exactly=0.02):
 def blend_for(brush, lies, color=None, share=None, load=None, pressure=None, kind=None, thinner=None, even_const=None,
                  thickness=None, underpainting=None, length=None, canvas=None, px_on_mm=None, layer=None, mix_below=False,
                  lies_in=None):
-    """В-4: один ход по лежащей сырой краске числом — до кладки.
+    """V-4: one pass over paint lying wet in numbers — before laying down.
 
-    лежит — сырая краска под ходом: цвет (r, g, b) с толщиной (`толщина=` — сырая, единицы `Слой.толщина`, или
-    `подмалёвок=` — нагрузка заливки стенда 0,1–1) или место холста (x0, y0, x1, y1) с `холст=х`: цвет — `х.средний`
-    места без света, толщина — сырая краска места (сумма слоёв толщина × влажность × (1 − 0,85 × схват)), если не дана.
-    цвет — краска хода (sRGB, `Краска` — с неё и вид, `цвет(L, C, h)`), обязателен. Кисть — любая, как есть (копией). длина — ход, мм.
+    `lies` — the wet paint under the pass: a colour (r, g, b) with a thickness (`thickness=` — wet, the units of
+    `Layer.thickness`, or `underpainting=` — the load of the fill of the bench 0.1–1) or a place of the canvas (x0, y0, x1,
+    y1) with `canvas=h`: the colour — `h.mean` of the place without light, the thickness — the wet paint of the place (the
+    sum over the layers of thickness × wetness × (1 − 0.85 × grip)), if not given. `color` — the paint of the pass (sRGB,
+    `Paint` — the look comes with it, `color(L, C, h)`), required. The brush — any, as it is (by a copy). `length` — the
+    pass, mm.
 
-    С нагрузкой — прогноз: {'share' — доля тона лежащего в теле следа (0 — краска хода, 1 — лежащее; OKLab),
-    'L', 'C', 'h', 'rgb', 'hex' — цвет тела следа (как `х.средний` средней половины хода и ширины), 'разброс_L',
-    'разброс_доли' — по сиду (один ход гуляет на столько), 'answer' — среднее `о.цвет` и `о.сырое` хода, 'lies' —
-    цвет, L и сырая толщина подмалёвка стенда, 'load', 'pressure'}. С заказом `доля=` — нагрузка под неё (нажим дан —
-    при нём; нет — сперва 0,6, затем ближние 0,5, 0,65, 0,35, 0,8) и прогноз в этой точке; из нескольких нагрузок —
-    наибольшая (кроет плотнее). Недостижимое и вне стенда — `ValueError` с ближайшим.
+    With a load — a forecast: {'share' — the share of the tone of the lying paint in the body of the track (0 — the paint
+    of the pass, 1 — the lying paint; OKLab), 'L', 'C', 'h', 'rgb', 'hex' — the colour of the body of the track (as
+    `h.mean` of the middle half of the pass and of the width), 'spread_L', 'spread_shares' — by seed (one pass wanders that
+    much), 'response' — the mean of `r.color` and `r.wet_data` of the pass, 'lies' — the colour, L and the wet thickness of
+    the underpainting of the bench, 'load', 'pressure'}. With an order `share=` — the load for it (if the pressure is given
+    — at it; if not — first 0.6, then the nearest 0.5, 0.65, 0.35, 0.8) and the forecast at that point; of several loads —
+    the largest (it covers more densely). An unreachable one and one outside the bench — a `ValueError` with the nearest.
 
-    Слой (В-4-2) — как у `х.мазок`: `слой=` — слой хода (умолчание 'base', как у мазка), `мешать_ниже=` — мешать и с
-    сырым слоёв под ним. Ход берёт сырое только своего слоя (с `мешать_ниже` — и нижних). С `холст=` слои места
-    читаются с холста: толщина — сырое тех слоёв, с которыми ход смешается; стенд кладёт заливку в свой слой, ход —
-    в тот же слой ('own'), в слой над ней с `мешать_ниже` ('below') или без смешения ('on_top': сырое только под ходом,
-    а он его не берёт — прогноз цвета есть, но 'word' и предупреждение: «ход ляжет поверх»). Без холста лежащее —
-    в слое хода, иначе `лежит_в=` — имя его слоя (под слоем хода). В ответе 'layers': {'stroke_t', 'мешать_ниже', 'mixes',
-    'does_not_mix', 'above', 'раскладка'}; 'word' — когда прогноз не о смешении или над ходом лежит чужой слой.
+    The layer (V-4-2) — as at `h.stroke`: `layer=` — the layer of the pass (the default 'base', as at a pass),
+    `mix_below=` — to blend also with the wet of the layers under it. The pass takes the wet of its own layer only (with
+    `mix_below` — of the lower ones too). With `canvas=` the layers of the place are read from the canvas: the thickness —
+    the wet of those layers the pass will blend with; the bench lays the fill into its own layer, the pass — into the same
+    layer ('own'), into the layer above it with `mix_below` ('below') or without blending ('over': the wet is only under
+    the pass and it does not take it — the forecast of the colour is there, but 'word' and a warning: 'the pass will lie on
+    top'). Without a canvas the lying paint — in the layer of the pass, otherwise `lies_in=` — the name of its layer (under
+    the layer of the pass). In the answer 'layers': {'stroke_t', 'mix_below', 'mixes', 'not_mixes', 'above', 'layout'};
+    'word' — when the forecast is not about blending or a foreign layer lies above the pass.
 
-    Счёт — ход на своём стенде (`кисть/смешение.py`): гладкий грунт (166, 146, 129), подмалёвок — заливка рядами одной
-    кроющей краской (сырая толщина 0,07–0,75 — ряды `ровно=1`, до 1,05 — без `ровно`, толще — два прохода), ход прямо поперёк рядов длиной
-    `длина=` (мм, умолчание 45), 24 сида. Свой путь, зерно, прозрачный или многослойный подмалёвок,
-    лежащее пятнами — ближе к `х.проба`. Только счёт: холст модели, кисть и журнал не меняются."""
+    The count — the pass on its own bench (`brush/blending.py`): smooth ground (166, 146, 129), the underpainting — a fill
+    with rows in one covering paint (a wet thickness of 0.07–0.75 — rows `even_const=1`, up to 1.05 — without `even_const`,
+    thicker — two passes), the pass straight across the rows `length=` long (mm, the default 45), 24 seeds. Its own path,
+    grain, a transparent or a multilayer underpainting, the lying paint in spots — closer to `h.test`. The count only: the
+    canvas of the model, the brush and the journal are not changed."""
     px = float(canvas.px_on_mm) if (canvas is not None and canvas.px_on_mm) else float(px_on_mm or PX)
     paint = _paint(color, kind)
     len_ = LENGTH if length is None else float(length)
     if not (LENGTHS[0] <= len_ <= LENGTHS[1]):
         near = min(max(len_, LENGTHS[0]), LENGTHS[1])
-        raise ValueError(f'смешение_для: длина хода {len_:g} мм — стенд {LENGTHS[0]:g}…{LENGTHS[1]:g} мм; ближайшее — {near:g}')
+        raise ValueError(f'blend_for: the length of the pass {len_:g} mm — the bench {LENGTHS[0]:g}…{LENGTHS[1]:g} mm; the nearest — {near:g}')
     lies_rgb, nz, rk, layers, word = _lies(lies, canvas, thickness, underpainting, px, layer, mix_below, lies_in)
 
     def ready(p_):
         p_['layers'] = dict(layers)
         if word:
             p_['word'] = word
-            warnings.warn('смешение_для: ' + word, stacklevel=3)
+            warnings.warn('blend_for: ' + word, stacklevel=3)
         return p_
     if thinner is not None and not (0.0 <= float(thinner) <= 1.0):
-        raise ValueError(f'смешение_для: разбавитель {float(thinner):g} — от 0 до 1')
+        raise ValueError(f'blend_for: the thinner {float(thinner):g} — from 0 to 1')
     if pressure is not None and not (0.05 <= float(pressure) <= 1.0):
         near = min(max(float(pressure), 0.05), 1.0)
-        raise ValueError(f'смешение_для: нажим {float(pressure):g} — от 0,05 до 1; ближайшее — {near:g}')
+        raise ValueError(f'blend_for: the pressure {float(pressure):g} — from 0.05 to 1; the nearest — {near:g}')
     if share is None:
         if load is None:
-            raise ValueError('смешение_для: дай нагрузка= (прогноз) или доля= (заказ)')
+            raise ValueError('blend_for: give load= (a forecast) or share= (an order)')
         n_ = _load(load)
         nj = PRESSURE if pressure is None else float(pressure)
         p_ = _forecast(brush, paint, lies_rgb, nz, n_, nj, thinner, even_const, px, len_, layout=rk)
         p_.update(load=n_, pressure=nj)
         return ready(p_)
     if load is not None:
-        raise ValueError('смешение_для: с доля= нагрузку не давай — она и подбирается (нажим — можно)')
+        raise ValueError('blend_for: with share= do not give the load — it is what is being picked (the pressure — you may)')
     target = float(share)
     if not (0.0 < target < 1.0):
-        raise ValueError(f'смешение_для: доля {target:g} — от 0 до 1 (доля тона лежащего в следе)')
+        raise ValueError(f'blend_for: the share {target:g} — from 0 to 1 (the share of the tone of the lying paint in the track)')
     pressures = (float(pressure),) if pressure is not None else (PRESSURE,) + tuple(sorted(PRESSURES, key=lambda v: abs(v - PRESSURE)))
     grid = LOAD_GRID
     least, naib, where = 2.0, -1.0, None
@@ -592,7 +618,7 @@ def blend_for(brush, lies, color=None, share=None, load=None, pressure=None, kin
                 least = float(v.min() + target)
             if naib < v.max() + target:
                 naib = float(v.max() + target)
-        roots = []                                   # (нагрузка по сетке, отрезок сетки)
+        roots = []                                   # (the load by the grid, a segment of the grid)
         for i in range(len(grid) - 1):
             if v[i] == 0 or v[i] * v[i + 1] < 0:
                 a, b = math.log(grid[i]), math.log(grid[i + 1])
@@ -605,10 +631,12 @@ def blend_for(brush, lies, color=None, share=None, load=None, pressure=None, kin
             return ready(_clarify(lambda x: _forecast(brush, paint, lies_rgb, nz, x, nj, thinner, even_const, px, len_,
                                                        layout=rk), target, float(n_), a, b, nj))
     if naib < 0:
-        raise ValueError('смешение_для: у краски хода и лежащего один цвет — доли тона нет')
+        raise ValueError('blend_for: the paint of the pass and the lying paint are of one colour — there is no share of the tone')
     near = least if target < least else naib
-    than = f'нажим {pressures[0]:g}' if len(pressures) == 1 else f'нажимы {", ".join(f"{v:g}" for v in pressures)}'
-    raise ValueError(f'смешение_для: доля {target:g} недостижима ({than}, нагрузка {grid[0]:g}…{grid[-1]:g}): ход берёт '
-                     f'{least:.2f}…{naib:.2f} тона лежащего; ближайшее — {near:.2f}' +
-                     ('; меньше лежащего — гуще краска, легче рука, подсушить лежащее (`х.подсушить`)' if target < least
-                      else '; больше лежащего — тоньше краска и сильнее нажим, мягкая кисть или растушёвка вытертой'))
+    than = f'a pressure of {pressures[0]:g}' if len(pressures) == 1 else f'pressures {", ".join(f"{v:g}" for v in pressures)}'
+    raise ValueError(f'blend_for: the share {target:g} is unreachable ({than}, a load {grid[0]:g}…{grid[-1]:g}): the '
+                     f'pass takes {least:.2f}…{naib:.2f} of the tone of the lying paint; the nearest — {near:.2f}' +
+                     ('; less of the lying paint — thicker paint, a lighter hand, dry the lying paint (`h.dry`)'
+                      if target < least else
+                      '; more of the lying paint — thinner paint and a stronger pressure, a soft brush or the rubbing of a '
+                      'wiped one'))
