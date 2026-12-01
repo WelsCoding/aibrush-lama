@@ -17,11 +17,11 @@
                             (М-10 (б): С4 звучит на нём самом) — строка так и говорит;
     С5 «ответы»           — в объекте ≥ 10 мазков без следа, а ответ мазка прочитан меньше чем у 1 % ходов;
     С6 «первый мазок слоя» — первый мазок нового слоя: `закрыто` < 0,1; на своём мазке (на ядрах — на границе);
-    С8 «по одному месту»  — мягкая кисть с краской ≥ 20 раз прошла по сырому своего слоя (`о.сырое['по сырому']` ≥ 0,5)
+    С8 «по одному месту»  — мягкая кисть с краской ≥ 20 раз прошла по сырому своего слоя (`о.сырое['on_wet_']` ≥ 0,5)
                             через одну плитку 64 px (центр плитки — под следом кисти); раз на слой;
     С10 «толстый слой», С11 «валы по границам», С12 «пастозно» — (v4, М-2) счёт по слоям, `подсказки_рельеф.py`; только
                             на `х.сохранить` и `х.закрыть` (холст досчитан), только слои с новыми мазками;
-    С13 «грязь на кисти»  — (v4, М-4) кисть подобрала сырую краску чужого тона (`о.сырое['к положенному']` ≥ 0,1, тон
+    С13 «грязь на кисти»  — (v4, М-4) кисть подобрала сырую краску чужого тона (`о.сырое['to_applied']` ≥ 0,1, тон
                             следа того хода от названного — ΔL ≥ 8 или Δa, b ≥ 0,02) и за `ГРЯЗЬ_ХОДОВ` следующих ходов,
                             не вытертая, легла дальше `ГРЯЗЬ_ШИРИН` ширин от места подбора — в объекте ≥ `ПОРОГ_ГРЯЗИ`
                             таких ходов; в факт — сколько из ходов этой кисти в объекте и тон следа против названного;
@@ -77,7 +77,7 @@ stderr: в терминале строка одна; в конце процес�
 мазкам, которых в журнале больше нет, забываются (`забыть`; ключ остаётся — пара не звучит чаще прежнего).
 
 Выключатель: `Холст(…, подсказки=False)`, окружение `KIST_HINTS=0`, на ходу `х.подсказки.выключить()` или один вид
-`х.подсказки.выключить('серия')` (выключенное помнит файл листа); `warnings.filterwarnings('ignore', category=кисть.Подсказка)` в скрипте глушит только stderr (ключ
+`х.подсказки.выключить('series')` (выключенное помнит файл листа); `warnings.filterwarnings('ignore', category=кисть.Подсказка)` в скрипте глушит только stderr (ключ
 `-W ignore::кисть.Подсказка` Python отвергает: имя модуля не латиницей). Молчат всегда:
 `кисть.повтор`, `х.проба`, участки `варианты` и `перебор`.
 """
@@ -476,7 +476,7 @@ def function_taken(name):
 
 
 class Hints:
-    """`х.подсказки`: что сказано и что ждёт; `выключить()`, `выключить('серия')`. `print(х.подсказки)` — всё строками."""
+    """`х.подсказки`: что сказано и что ждёт; `выключить()`, `выключить('series')`. `print(х.подсказки)` — всё строками."""
 
     def __init__(self, canvas=None, on=True, journal=None, novyi=True):
         self._h_ = None if canvas is None else weakref.ref(canvas)
@@ -512,7 +512,7 @@ class Hints:
 
     # ------------------------------------------------------------ снаружи
     def disable(self, kind=None):
-        """Выключить все подсказки (вид None) или один вид: 'серия', 'пуск этапа', 'глаза', 'ответы', 'первый мазок
+        """Выключить все подсказки (вид None) или один вид: 'series', 'пуск этапа', 'глаза', 'ответы', 'первый мазок
         слоя', 'по одному месту', …, 'срезано ножом' (или 'С1'…'С18'). У холста с журналом выключенное помнит файл листа."""
         if kind is None:
             self.on = False
@@ -793,7 +793,7 @@ class Hints:
             t_mm = SPREAD_MM * h_.px_on_mm if h_.px_on_mm else 128.0
             c_ = t_.mean(axis=0)
             pl = resp_.setdefault('cveta', {}).setdefault(f'{int(c_[1] // t_mm)}:{int(c_[0] // t_mm)}', [0.0] * 7)
-            resp_['с краской'] = resp_.get('с краской', 0) + 1
+            resp_['with_paint'] = resp_.get('with_paint', 0) + 1
             for x, d_ in _cveta(paints):
                 pl[0] += d_
                 for i in range(3):
@@ -866,7 +866,7 @@ class Hints:
                 wet_amount = (d_.get('syroe') or {}).get('on_wet', 0.0)
                 tone = ('следа не видно' if color is None
                        else f'тон следа L {color["L"]:.0f} при названном {label["novyi"]:.0f}')
-                under = 'сырого под ним нет' if not wet_amount else f'по сырому {_ch_(wet_amount, 2)}'
+                under = 'there is no wet paint under it' if not wet_amount else f'по сырому {_ch_(wet_amount, 2)}'
                 self._add('S_6', 'S_6:' + layer, f'первый мазок слоя «{layer}» — закрыто {_ch_(closed, 2)}, {tone}, {under}',
                                ['h_.test', 'print(resp_)', 'х.перебор(мазки, нагрузка=[…])', f'х.взгляд(область, без=[{layer!r}])'])
                 if at_once:
@@ -950,7 +950,7 @@ class Hints:
         for p in picks:
             p[2] += 1
         picks[:] = [p for p in picks if p[2] < DIRT_STROKES]
-        if color is not None and (d_.get('syroe') or {}).get('к положенному', 0.0) >= GRYAZ_K_POLOZHENNOMU \
+        if color is not None and (d_.get('syroe') or {}).get('to_applied', 0.0) >= GRYAZ_K_POLOZHENNOMU \
                 and (dL >= DIRT_L or dab >= DIRT_AB):
             picks.append([cx, cy, 0])
 
@@ -1015,7 +1015,7 @@ class Hints:
             if in_ not in and_:
                 and_.append(in_)
         self._add('S_4', f'S_4:{stage}', f'{_mn(with_["после_глаз"], "stroke", "stroke", "stroke_count")} без взгляд, виды, обзор (png, картинка — не в '   # М-10 (б): что
-                       f'счёт); выведен целиком {_mn(with_["outputs"], "raz", "раза", "raz")}; за лист {count}', and_)   # в счёте — словами
+                       f'счёт); выведен целиком {_mn(with_["outputs"], "raz", "times_", "raz")}; за лист {count}', and_)   # в счёте — словами
         self._write()
         self._say()
 
@@ -1034,7 +1034,7 @@ class Hints:
         if any(k_.values()):
             self.sample_edges = k_
         try:
-            self.sample = [float(m_.canvas['цвет в пятне']['p50']), float(m_.sample['цвет в пятне']['p50'])]
+            self.sample = [float(m_.canvas['color_in_patch']['p50']), float(m_.sample['color_in_patch']['p50'])]
         except Exception:                                    # noqa: BLE001 — мерка без образца или без раздела
             return
 
@@ -1124,8 +1124,8 @@ class Hints:
                 continue
             said.add(z_)
             ko, ob = zones[z_], subjects[z_]
-            narrow_any = ([t_ for t_ in d_['узко по'] if t_[0] not in ('wiped', 'points')][:3]     # точки — своей подсказкой С17
-                    + [t_ for t_ in d_['узко по'] if t_[0] == 'wiped'])
+            narrow_any = ([t_ for t_ in d_['narrow_by'] if t_[0] not in ('wiped', 'points')][:3]     # точки — своей подсказкой С17
+                    + [t_ for t_ in d_['narrow_by'] if t_[0] == 'wiped'])
             self._add('S_14', 'S_14:' + ko, f'{self._name(ko)}, рамка {tuple(d_["frame"])}: {d_["stroke_count"]} ходов — '
                            + ', '.join(t_[2] for t_ in narrow_any) + f'; мест от {_ch_(O_.THRESHOLD_SPOTS)} — {ob["worst"]} из {ob["n_spots"]}',
                            ['c.uniformity(path=…)', f'h_.sameness({self._selection(ko)})', 'h_.vidy(region)'])
@@ -1229,7 +1229,7 @@ class Hints:
         return f', скотч по краю {mm:.0f} мм' if n else ''
 
     def tape_band(self, h_, name, mask):
-        """`х.скотч`: кромка ленты — клетками `КЛЕТКА` (номер бита — как у `о['места']`) и длиной, мм — в счёт С22."""
+        """`х.скотч`: кромка ленты — клетками `КЛЕТКА` (номер бита — как у `о['spots']`) и длиной, мм — в счёт С22."""
         if not self.on or self._pid != os.getpid() or 'S_22' in self.off:
             return
         m_ = np.asarray(mask, bool)
@@ -1288,7 +1288,7 @@ class Hints:
                     sector = 'без наклона' if s[2] < 0 else f'в секторе {s[2] * 30}°±15°'
                     cell_count = math.ceil(h_.full_width / CELL) * math.ceil(h_.full_height / CELL)
                     share = 100.0 * len(s[4]) / max(cell_count, 1)
-                    self._add('S_1', 'S_1:' + ko, f'{self._name(ko)} — {_mn(resp_["stroke_count"], "stroke_t", "хода", "stroke_count")}, из них {s[0]} '
+                    self._add('S_1', 'S_1:' + ko, f'{self._name(ko)} — {_mn(resp_["stroke_count"], "stroke_t", "of_stroke", "stroke_count")}, из них {s[0]} '
                                    f'одной кистью ({s[1]}), {sector}, {s[3]}; под ними {share:.0f} % холста',
                                    [f'h_.sameness({self._selection(ko)})', 'h_.vidy(region)', 'х.манера(область, образец=)'])   # 5г: строка до ~220 знаков
             r_ = _spread(resp_)
@@ -1296,7 +1296,7 @@ class Hints:
                 at_ = ''
                 if self.sample:
                     at_ = f'; цвет в пятне (х.манера): холст {_ch_(self.sample[0], 4)}, образец {_ch_(self.sample[1], 4)}'
-                self._add('S_9', 'S_9:' + ko, f'{self._name(ko)} — {_mn(resp_["с краской"], "stroke_t", "хода", "stroke_count")} с краской; '
+                self._add('S_9', 'S_9:' + ko, f'{self._name(ko)} — {_mn(resp_["with_paint"], "stroke_t", "of_stroke", "stroke_count")} с краской; '
                                f'σ названных цветов в плитке {SPREAD_MM:.0f} мм: a, b {_ch_(r_[1], 3)}, L {_ch_(r_[2])}{at_}',
                                ['х.манера(область, образец=)', 'measure(picture)', 'h_.difference(target)'])
             empty = sum(resp_['pustye'].values())
@@ -1310,7 +1310,7 @@ class Hints:
             if k_[0] >= THRESHOLD_DIRT:
                 name, ko = json.loads(key)
                 self._add('S_13', 'S_13:' + key, f'кисть «{name}», {self._name(ko)} — подобранное за {k_[4]:.0f} px отсюда '
-                               f'в {_mn(k_[0], "ходе", "ходах", "ходах")} из {k_[1]}; тон следа против названного — до ΔL {_ch_(k_[2])}, '
+                               f'в {_mn(k_[0], "ходе", "in_strokes", "in_strokes")} из {k_[1]}; тон следа против названного — до ΔL {_ch_(k_[2])}, '
                                f'Δa, b {_ch_(k_[3], 3)}', ['k_.wipe()', 'h_.view(region)', 'k_.with_()'])
         for layer, p_ in self.count['with_'].items():
             if not p_:
@@ -1320,7 +1320,7 @@ class Hints:
                 tx, ty = int(k_) % 100000, int(k_) // 100000
                 from2 = sum(1 for v in p_.values() if v[0] >= THRESHOLD_SPOTS)
                 self._add('S_8', 'S_8:' + layer, f'мягкая с краской по сырому слоя «{layer}» через одно место '     # 5г: строка до ~220 знаков
-                               f'(плитка {TILE} px у {tx * TILE}, {ty * TILE}) {_mn(z_[0], "raz", "раза", "raz")}, плиток от {THRESHOLD_SPOTS} — {from2}; '
+                               f'(плитка {TILE} px у {tx * TILE}, {ty * TILE}) {_mn(z_[0], "raz", "times_", "raz")}, плиток от {THRESHOLD_SPOTS} — {from2}; '
                                f'тон первого хода L {z_[1]:.0f}, последнего L {z_[2]:.0f}',
                                ['resp_.syroe', 'h_.transition(region)', 'х.подсушить(…, область=)'])
         self._write()
@@ -1332,7 +1332,7 @@ TOOLS_FORMULAS = ['х.палитра_с(область, образец, n)', 'х
 
 def fact_formulas(zone, stroke_count, ne_s_palitry, different):
     """С16 (М-1): факт «цвет формулой» — и подсказке, и зеркалу однообразия."""
-    return (f'{zone} — из первых {_mn(stroke_count, "хода", "stroke_count", "stroke_count")} с краской не с палитры {ne_s_palitry}, '
+    return (f'{zone} — из первых {_mn(stroke_count, "of_stroke", "stroke_count", "stroke_count")} с краской не с палитры {ne_s_palitry}, '
             f'цветов у них {different} разных: цвет формулой на каждый ход, не замесами')
 
 
@@ -1366,7 +1366,7 @@ def _cveta(paints):
 def _spread(resp_):
     """С9: σ названных цветов внутри плиток соседства, сведённая по всем плиткам: (ходов с краской, σ a, b, σ L) или None
     (ходов меньше порога, или соседей в плитках меньше четверти ходов — ходы врозь, счёт не о соседях)."""
-    n = resp_.get('с краской', 0)
+    n = resp_.get('with_paint', 0)
     if n < SPREAD_STROKES:
         return None
     ss, st = np.zeros(3), 0.0

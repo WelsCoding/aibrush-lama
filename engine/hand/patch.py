@@ -11,7 +11,7 @@
 Число — на весь журнал; `--сила-объекта имя=число` (можно несколько раз) — своя сила объекту (поле "object" строки
 или последней пометки). «Человек» (постоянное у руки: правша или левша, опора, уклон, размах, хват) и «зерно»
 (поток случая этого раза) без ключа берутся случайно, один раз, печатаются и пишутся в строку холста:
-    "arm": {"person": N, "seed": N, "strength": 0.15, "by_object": {…}, "who": "патч"}
+    "arm": {"person": N, "seed": N, "strength": 0.15, "by_object": {…}, "who": "patch"}
 Те же вход, сила, человек и зерно — тот же выход байт в байт.
 
 Строка хода по опорным точкам, которую провела рука: вместо "ctrl", "end", "entry", "pressure", "path_seed", "path_rng", "angle" — "core"
@@ -433,10 +433,10 @@ def _points(d):
 
 
 def vid_hoda(d):
-    """Как рука берёт строку мазка: ('цели', None) — ход по опорным точкам; ('ядро', None) — опорные точки с профилем
-    по ходу; ('сырые', None) — готовые точки; (None, почему) — как есть."""
+    """Как рука берёт строку мазка: ('target_', None) — ход по опорным точкам; ('core_', None) — опорные точки с профилем
+    по ходу; ('wet_list', None) — готовые точки; (None, почему) — как есть."""
     if 'lines' in d:
-        return None, 'набор линий'
+        return None, 'lines_set'
     if 'ctrl' in d:
         try:
             c = np.asarray(d['ctrl'], float)
@@ -596,24 +596,24 @@ def run_line(d, seed_stroke, hand, txt, interest, mark, shapes, px_mm, shared, b
         field = 'core' if 'core' in d else 'points'
         A = _points(d)
         if not wet_rows:
-            path, why = None, 'сырые выключены'
+            path, why = None, 'raw points off'
         elif A is None or A.shape[1] < 3 or not np.isfinite(A[:, :3]).all():
-            path, why = None, 'сырые точки без нажима'
+            path, why = None, 'raw points without pressure'
         elif len(A) < 2 or float(np.sum(np.hypot(*np.diff(A[:, :2], axis=0).T))) < SHORT_MM * px_mm:
-            path, why = None, 'jab' if len(A) < 2 else 'короткий ход'
+            path, why = None, 'jab' if len(A) < 2 else 'short stroke'
     if path is None:
         return None, why
     subject = d.get('object', txt['object'])
     with_ = (by.get(str(subject), shared) if subject is not None else shared) * MEASURE.get(than, 0.5)
     if with_ == 0:
-        return None, 'сила 0'
+        return None, 'force 0'
     if path == 'yadro':                               # профиль по ходу: точки ядра, как их кладёт повтор, дальше — как сырые
         try:
             A = yadro_dvizhka(d, seed_stroke)
         except ValueError:
             A = None
         if A is None or len(A) < 2:
-            return None, 'отрыв по ходу'
+            return None, 'break-off along the stroke'
     hand.force = with_
     idx = order = E = None
     if path == 'targets':
@@ -773,7 +773,7 @@ def _header(human, grain, shared, by, who, wet_rows, tape_band):
 def rewrite(journal_rows, force=FORCE, human=None, grain=None, force_subjects=None, who='patch', wet_rows=True, tape_band=False):
     """Строки журнала -> (строки нового журнала, счёт, рука). Строки — без перевода строки на конце. `сила` — число на
     весь журнал, `сила_объектов` — {объект: сила}. `человек`, `зерно` — None: случайные, один раз; выбранные — в
-    `счёт['человек']`, `счёт['зерно']` и в строке холста. Сила 0 везде — те же строки (журнал без руки — как есть).
+    `счёт['human']`, `счёт['grain']` и в строке холста. Сила 0 везде — те же строки (журнал без руки — как есть).
     `сырые=False` — строки с готовыми точками ("core", "points") как есть; `лента=True` — лента с ошибкой места и угла."""
     shared, by = _forces(force, force_subjects)
     journal_rows, was_patch = remove_hand([l.rstrip('\n') for l in journal_rows])
@@ -839,8 +839,8 @@ def rewrite_file(entry, output, force=FORCE, human=None, grain=None, force_subje
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python3 -m рука.патч', description='Рука патчем: журнал мазков -> журнал, где ходы проведены рукой (кисть и инструменты, опорные и сырые точки). Движок не трогается; выход кладёт обычный повтор.')
-    ap.add_argument('entry', help='журнал .jsonl')
-    ap.add_argument('output', help='новый журнал .jsonl (не тот же файл)')
+    ap.add_argument('entry', help='journal .jsonl')
+    ap.add_argument('output', help='a new journal .jsonl (not the same file)')
     ap.add_argument('--force', type=float, default=FORCE, help='0 — журнал как есть; 0.15 — по умолчанию; к 0.3 геометрия хода целиком от руки; выше — размашистее')
     ap.add_argument('--force-subject', action='append', default=[], metavar='NAME=NUMBER', help='своя сила объекту ("object" строки или пометки); можно несколько раз')
     ap.add_argument('--human', type=int, default=None, help='число руки (постоянное: правша/левша, опора, уклон, размах, хват); без ключа — случайное')
@@ -873,7 +873,7 @@ def main(argv=None):
           + (', по объектам ' + ', '.join(f'{k}={v:g}' for k, v in count['force_subjects'].items()) if count['force_subjects'] else ''))
     print(f'  рука: {hand.ch0.line()}')
     all_total = count['hand'] + count['as_is']
-    names = {'targets': 'по опорным точкам', 'wet_rows': 'по сырым точкам', 'yadro': 'с профилем по ходу'}
+    names = {'targets': 'by control points', 'wet_rows': 'by raw points', 'yadro': 'with a pressure profile'}
     print(f'  мазков рукой {count["hand"]} из {all_total} ({100 * count["hand"] / max(all_total, 1):.1f} %; строк {count["pieces"]}): '
           + ', '.join(f'{names[k]} {v}' for k, v in count['path_frac'].items()) + '; '
           + ', '.join(f'{k} {v}' for k, v in count['tools'].items()))

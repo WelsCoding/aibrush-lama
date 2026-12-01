@@ -3,25 +3,25 @@
 Всё, что меряется у образца, меряется по картинке, и тем же счётом — у холста. Картинка
 сначала приводится к рабочему масштабу `РАБОЧИЙ` px/мм (по px/мм картины), поэтому миллиметры у обоих — одни.
 
-- **палитра** — цвет, размытый на 0,5 мм, ступенями OKLab `СТУПЕНЬ` по L, a, b: `'замесов'` — сколько ступеней
-  покрывают 90 % площади, `'эфф'` — exp(энтропия) долей, `'главные'` — до 8 ступеней (доля, '#rrggbb');
+- **палитра** — цвет, размытый на 0,5 мм, ступенями OKLab `СТУПЕНЬ` по L, a, b: `'mixes'` — сколько ступеней
+  покрывают 90 % площади, `'eff'` — exp(энтропия) долей, `'главные'` — до 8 ступеней (доля, '#rrggbb');
 - **тон в пятне** — σ светлоты L (серая шкала 0–255) вокруг размытого на пятно `ПЯТНО` мм, по пикселю: p10, p50, p90;
   **цвет в пятне** — то же по a, b OKLab (длина отклонения);
-- **края** — L клетками 0,5 мм, перепад на 2 мм не меньше `ПОРОГ_КРАЯ` L (`глаз._края`): `'доля'` клеток-краёв,
+- **края** — L клетками 0,5 мм, перепад на 2 мм не меньше `ПОРОГ_КРАЯ` L (`глаз._края`): `'share'` клеток-краёв,
   `'жёстких'` — доля жёстких среди краёв (больше 60 % перепада на один шаг 0,5 мм), `'мягких'`;
 - **направления** — тензор структуры светлоты в окне `окно` мм (места шагом пол-окна): направление хода — поперёк
-  перепада, ° 0–180 (0 — вдоль x, 90 — вдоль y вниз), `'порядок'` — когерентность 0–1 (1 — все штрихи окна
-  параллельны), сектора по 30° с долями (вес — порядок), `'эфф'`, `'у соседей'` — медиана разности направлений
+  перепада, ° 0–180 (0 — вдоль x, 90 — вдоль y вниз), `'order'` — когерентность 0–1 (1 — все штрихи окна
+  параллельны), сектора по 30° с долями (вес — порядок), `'eff'`, `'at_neighbours'` — медиана разности направлений
   соседних мест, °;
 - **штрих** — длина и ширина штриха в каждом месте: на скольких мм корреляция фактуры (светлота минус размытая на
   пятно) вдоль направления места и поперёк падает до половины (сдвиги `ЛАГИ` 0,5–16 мм): p10, p50, p90 мм, σ/ср,
-  `'эфф'` — exp(энтропия) октав (ступени вдвое, как у `однообразие`), `'на полу'` — доля мест короче первого сдвига
+  `'eff'` — exp(энтропия) октав (ступени вдвое, как у `однообразие`), `'on_floor'` — доля мест короче первого сдвига
   0,5 мм: где их больше половины, штрих в разницу не идёт («уже 0,5 мм — не различается»);
 - **ширина мазка** — пятно-ход поперёк направления места: хорды между краями (перепад светлоты и цвета на ±1 мм от
   `ПОРОГ_КРАЯ`) по линиям через 2 мм поперёк хода; край, по обе стороны которого один замес (`ЗАМЕС`, `ЗАМЕС_L`),
   хорду не рвёт — ходы одного замеса внахлёст меряются одним пятном; хорда — мазок, если её края идут лентой вдоль
   хода (на соседней линии те же края ±0,5 мм) и внутри есть фактура мельче `ФАКТУРА` (не ровнее `ФОН` L: ровный
-  грунт, зазор между ходами или заливка — фон, не мазок); верно ~2–15 мм, шкала `ШИРИНА_МАЗКА` 1–20 мм: p10, p50, p90, σ/ср, `'эфф'` октав, `'хорд'`, `'шире'` — доля хорд шире 20 мм,
+  грунт, зазор между ходами или заливка — фон, не мазок); верно ~2–15 мм, шкала `ШИРИНА_МАЗКА` 1–20 мм: p10, p50, p90, σ/ср, `'eff'` октав, `'chords'`, `'шире'` — доля хорд шире 20 мм,
   `'фон'` — доля площади без фактуры. Мазки на штуки не разбираются;
 - **предел** — сколько мм занимают `разбор.ПРЕДЕЛ_PX` px снимка: признак мельче не различается и говорится словом, а не
   числом (растянутый до 4 px/мм снимок своего пикселя не прячет);
@@ -66,10 +66,10 @@ ON_HALF = 0.5             # доля мест на первом сдвиге, о
 
 
 class Measure:
-    """Мерка одной картинки: `сводка` — словарь разделов ('палитра', 'тон в пятне', 'цвет в пятне', 'края',
-    'направления', 'штрих', у холста ещё 'мазки'); `м['края']` — то же, что `м.сводка['края']`; `массивы` — карты
-    рабочего масштаба для листа; `слова` — строкой (print); `откуда` — {'угол' меренного куска в px картинки, 'сторона' px картины,
-    'предел', 'окно'}."""
+    """Мерка одной картинки: `сводка` — словарь разделов ('палитра', 'tone_in_patch', 'color_in_patch', 'edges',
+    'directions', 'штрих', у холста ещё 'stroke_list'); `м['edges']` — то же, что `м.сводка['edges']`; `массивы` — карты
+    рабочего масштаба для листа; `слова` — строкой (print); `откуда` — {'angle' меренного куска в px картинки, 'сторона' px картины,
+    'limit_', 'window'}."""
     __slots__ = ('summary', 'arrays', 'words', 'what', 'px_on_mm', 'size', 'from_where', 'file_name')
 
     def album(self, path=None, n_spots=None, cores=None):
@@ -82,7 +82,7 @@ class Measure:
 
     def stroke(self, x, y):
         """Форма мазка разбора в точке (x, y) px меренного куска (у образца с областью — от её угла): `разбор.форма` — словарь
-        с 'слово'; нет мазка — None."""
+        с 'word'; нет мазка — None."""
         r_ = self.arrays['analysis']
         S = r_['marks']
         j = int(S[int(y), int(x)]) if 0 <= y < S.shape[0] and 0 <= x < S.shape[1] else 0
@@ -93,7 +93,7 @@ class Measure:
 
 
 class _Arrays(dict):
-    """Карты мерки; 'картинка' и 'тон в пятне' мерки, прочитанной из файла, считаются из снимка, когда их спросят."""
+    """Карты мерки; 'картинка' и 'tone_in_patch' мерки, прочитанной из файла, считаются из снимка, когда их спросят."""
 
     def __missing__(self, key):
         if key == 'picture':
@@ -106,8 +106,8 @@ class _Arrays(dict):
 
 
 class Manner:
-    """Ответ `х.манера`: `холст`, `образец` — `Мерка` (образца может не быть), `разница` — {признак: {'холст',
-    'образец', 'во сколько'}}, `слова` — отчёт строкой; `сводка` — сводка холста (`м['направления']`); `лист` — PNG-массив
+    """Ответ `х.манера`: `холст`, `образец` — `Мерка` (образца может не быть), `разница` — {признак: {'canvas',
+    'sample', 'times'}}, `слова` — отчёт строкой; `сводка` — сводка холста (`м['directions']`); `лист` — PNG-массив
     «картинка | направления | края и хорды ширины мазка | мазки разбором» для холста и образца; `места` — с образцом: клетки холста, где
     он пестрее или однообразнее образца (`места_манеры`), худшие первыми; без образца — []; `перевод` — с образцом: мазок
     образца в долях его стороны, переведённый в мм этого холста, и кисти пресетов рядом (`перевод_манеры`)."""
@@ -221,7 +221,7 @@ def _directions(L, window_px, blurred=None):
     various = np.concatenate(various)
     summary = {'main': main, 'eff': round(_eff(weights), 2), 'poryadok': round(float(np.median(with_)), 3),
               'sigma': round(float(np.degrees(math.sqrt(max(-2 * math.log(max(R, 1e-12)), 0.0))) / 2), 1),
-              'у соседей': round(float(np.median(various)), 1) if various.size else None, 'n_spots': int(θ.size)}
+              'at_neighbours': round(float(np.median(various)), 1) if various.size else None, 'n_spots': int(θ.size)}
     return summary, θ, with_, step
 
 
@@ -383,8 +383,8 @@ def _int(r_):
 def _sizes(r_, px, side):
     """Обычный мазок разбора: длина, ширина, длина к ширине — процентилями по числу целых мазков (без полей) не у́же половины
     ширины, на которую приходится половина площади мазков: мельче — клочки, и сколько их, решает предел снимка, а не картина.
-    'в долях' — длина и ширина в долях длинной стороны картины (`сторона` px), 'в ширинах' — в ширинах кисти (p50 ширины):
-    от масштаба мм не зависят. 'размах' — на сколько медиана может стоять иначе из-за малого числа мазков (σ ранга медианы
+    'в долях' — длина и ширина в долях длинной стороны картины (`сторона` px), 'in_widths' — в ширинах кисти (p50 ширины):
+    от масштаба мм не зависят. 'range_' — на сколько медиана может стоять иначе из-за малого числа мазков (σ ранга медианы
     при их весах), доля. Мало мазков — None."""
     g_ = _int(r_)
     if g_ is None:
@@ -398,10 +398,10 @@ def _sizes(r_, px, side):
     W = _share(sh_, weight, 0.5)
     return {'length': _pc_v(d_ / px, weight), 'width': _pc_v(sh_ / px, weight), 'length_to_width': _pc_v(d_ / sh_, weight), 'span': span,
             'in_shares': {'length': _pc_v(d_ / side, weight, 5), 'width': _pc_v(sh_ / side, weight, 5)},
-            'в ширинах': {'length': _pc_v(d_ / W, weight), 'width': _pc_v(sh_ / W, weight)}}
+            'in_widths': {'length': _pc_v(d_ / W, weight), 'width': _pc_v(sh_ / W, weight)}}
 
 
-SIZES = ('length', 'width', 'length_to_width', 'in_shares', 'в ширинах')
+SIZES = ('length', 'width', 'length_to_width', 'in_shares', 'in_widths')
 SHAPE_CLOSE = 0.1        # ширины: p50 формы на снимке в √2 раз мельче — в этом или в `ПОДТВЕРЖДЕНО` доле: форма подтверждена
 
 
@@ -431,7 +431,7 @@ def _shape_diverged(a, b):
     """Что в форме на снимке мельче вышло другим: строка «сход 0,3 вместо 0,5 ширины» или ''."""
     no = []
     for and_, k_, word in (('entry', 'length', 'entry'), ('convergence', 'length', 'convergence'),
-                        ('entry', 'bluntness', 'тупость входа'), ('convergence', 'bluntness', 'тупость схода')):
+                        ('entry', 'bluntness', 'тупость входа'), ('convergence', 'bluntness', 'exit_bluntness')):
         v, w = a[and_][k_]['p50'], b[and_][k_]['p50']
         if abs(v - w) > max(SHAPE_CLOSE, CONFIRMED * v):
             no.append(f'{word} {_ch_(w, 2)} вместо {_ch_(v, 2)} ширины')
@@ -476,8 +476,8 @@ def _analysis(snapshot, px_on_mm, limit=None, side=None):
     weight = resp_['weight'] * r_['strokes']
     count = float(weight.sum())
     with_ = {'stroke_count': int(round(count)), 'limit': round(before, 3), 'word': None, 'side': round(side / px, 1),
-         'на дм²': round(count / (all_area / (px * 100.0) ** 2), 1),
-         'без мазков': round(float(np.clip(1.0 - (weight * resp_['area']).sum() / all_area, 0.0, 1.0)), 3),
+         'per_dm2': round(count / (all_area / (px * 100.0) ** 2), 1),
+         'no_strokes': round(float(np.clip(1.0 - (weight * resp_['area']).sum() / all_area, 0.0, 1.0)), 3),
          'fields': round(float(np.clip((resp_['weight'] * ~r_['strokes'] * resp_['area']).sum() / all_area, 0.0, 1.0)), 3)}
     prt = float(weight[resp_['kind'] == 'stretch'].sum())
     with_['shares'] = {'stretches': round(prt / max(count, 1e-9), 3), 'hits': round(1.0 - prt / max(count, 1e-9), 3)}
@@ -509,15 +509,15 @@ def _analysis(snapshot, px_on_mm, limit=None, side=None):
             with_['word'] = f'размер мазка не подтвердился: {_why(size_pre, size2, size_pre["span"], before)} — размеры не числом'
         else:
             with_.update({and_: size_pre[and_] for and_ in SIZES})
-    with_['слово формы'] = None
+    with_['shape_word'] = None
     if shape is None:
-        with_['слово формы'] = f'мазков с видными концами меньше {R_.LITTLE_STROKES}'
+        with_['shape_word'] = f'мазков с видными концами меньше {R_.LITTLE_STROKES}'
     else:
         c2 = _int(r2) if r2 is not None else None
         f2 = _shape(R_.shapes(r2, c2)) if c2 is not None else None
         diverged = 'мазков с видными концами мало' if f2 is None else _shape_diverged(shape, f2)
         if diverged:
-            with_['слово формы'] = f'не подтвердилась: на снимке в 1,4 раза мельче {diverged}'
+            with_['shape_word'] = f'не подтвердилась: на снимке в 1,4 раза мельче {diverged}'
         else:
             with_['shape'] = shape
     if before > R_.LIMIT_PX / px * (1 + 1e-6):                             # края — на снимке, уменьшенном до общего предела
@@ -560,7 +560,7 @@ def measure(picture, px_on_mm=None, window=8.0, what='picture', region=None, lig
     сколько px на мм картины (у холста — его, у картинки без него — 8 и слово об этом в отчёте), `область` — кусок
     (x0, y0, x1, y1) в px картины, `свет` — холст со светом рельефа (как на снимке картины), `окно` — мм, окно
     направлений и штриха; `предел` — мм: мазки разбором не мельче этого (сравнить два снимка разного разрешения —
-    с пределом грубого, `м['предел']`); `сторона` — px длинной стороны всей картины, если картинка — её вырезка
+    с пределом грубого, `м['limit_']`); `сторона` — px длинной стороны всей картины, если картинка — её вырезка
     (с `область` и у холста — сама): от неё доли мазка. Ответ — `Мерка`; годится в `х.манера(образец=…)` и `х.однообразие(образец=…)`.
     Мерка картинки, данной путём, пишется рядом с ней файлом и в другой раз читается из него (`мерка_файл`); `файлом=False` — нет."""
     from .canvas import Canvas
@@ -609,12 +609,12 @@ def measure(picture, px_on_mm=None, window=8.0, what='picture', region=None, lig
     for i in (1, 2):
         ab = ab + (_gauss(lab[..., i], 0.25 * WORKING) - _gauss(lab[..., i], sigmap)) ** 2
     ab = np.sqrt(np.maximum(_gauss(ab, sigmap), 0.0))
-    with_['цвет в пятне'] = {k_: v for k_, v in _pc(ab, 4).items() if k_ != 'sigma/mean'}
+    with_['color_in_patch'] = {k_: v for k_, v in _pc(ab, 4).items() if k_ != 'sigma/mean'}
     with_['edges'], hard, soft = _edges_spots(L, px_on_mm)
     with_['limit'] = round(limit_mm, 3)
     with_['directions'], θ, log, step = _directions(L, window_px, blurred)
     with_['hatchline'], len_, wid = _hatchline(L, θ, window_px, step, limit_mm, blurred)
-    with_['ширина мазка'], chords = _width_stroke(L, lab, θ, log, step, limit_mm, blurred)
+    with_['stroke_width'], chords = _width_stroke(L, lab, θ, log, step, limit_mm, blurred)
     with_['strokes_analysis'], with_['blot_edges'], analysis = _analysis(snapshot, px_on_mm, limit, side)
     m_ = Measure()
     m_.file_name = file_name
@@ -691,15 +691,15 @@ def _words_stroke(in_):
 
 def _words_analysis(r_, k_):
     d_, tr = r_['shares'], lambda v, n=1: f'{_ch_(v["p10"], n)}–{_ch_(v["p50"], n)}–{_ch_(v["p90"], n)}'
-    count = (f'не мельче {_ch_(r_["limit"])} мм — {r_["stroke_count"]}, на дм² {_ch_(r_["на дм²"], 0)}; протяжек {_ch_(100 * d_["stretches"], 0)} %, '
-            f'ударов {_ch_(100 * d_["hits"], 0)} %; без мазков {_ch_(100 * r_["без мазков"], 0)} % площади, из них поля (шире '
+    count = (f'не мельче {_ch_(r_["limit"])} мм — {r_["stroke_count"]}, на дм² {_ch_(r_["per_dm2"], 0)}; протяжек {_ch_(100 * d_["stretches"], 0)} %, '
+            f'ударов {_ch_(100 * d_["hits"], 0)} %; без мазков {_ch_(100 * r_["no_strokes"], 0)} % площади, из них поля (шире '
             f'{_ch_(R_.FIELD, 0)} ширин мазка) — {_ch_(100 * r_["fields"], 0)} %')
     if r_['word']:
         mz = f'мазки разбором: {r_["word"]}; {count}'
     else:
         mz = (f'мазки разбором: длина {tr(r_["length"])} мм, ширина {tr(r_["width"])} мм (p10–p50–p90), '
-              f'длина к ширине {_ch_(r_["length_to_width"]["p50"])}; в ширинах кисти (p50 ширины) длина {tr(r_["в ширинах"]["length"])}, ширина '
-              f'{tr(r_["в ширинах"]["width"], 2)}; от длинной стороны картины {_ch_(r_["side"], 0)} мм длина '
+              f'длина к ширине {_ch_(r_["length_to_width"]["p50"])}; в ширинах кисти (p50 ширины) длина {tr(r_["in_widths"]["length"])}, ширина '
+              f'{tr(r_["in_widths"]["width"], 2)}; от длинной стороны картины {_ch_(r_["side"], 0)} мм длина '
               f'{_ch_(100 * r_["in_shares"]["length"]["p50"], 2)} %, ширина {_ch_(100 * r_["in_shares"]["width"]["p50"], 2)} %; {count}')
     mz += f'; {_words_shapes(r_)}'
     if k_['of_straight'] is None:
@@ -712,7 +712,7 @@ def _words_analysis(r_, k_):
 def _words_shapes(r_):
     f_ = r_['shape']
     if f_ is None:
-        return f'форма мазка: {r_["слово формы"]}'
+        return f'форма мазка: {r_["shape_word"]}'
     t_ = []
     for and_ in ('entry', 'convergence'):
         k_ = f_[and_]
@@ -728,16 +728,16 @@ def _words_shapes(r_):
 
 def _words_measures(m_):
     with_ = m_.summary
-    p_, t_, c_, k_, n_, sh_ = (with_[k] for k in ('palette', 'tone_in_blot', 'цвет в пятне', 'edges', 'directions', 'hatchline'))
+    p_, t_, c_, k_, n_, sh_ = (with_[k] for k in ('palette', 'tone_in_blot', 'color_in_patch', 'edges', 'directions', 'hatchline'))
     parts = [f'{m_.what} {_ch_(m_.size[0], 0)}×{_ch_(m_.size[1], 0)} мм',
              f'замесов {p_["mix_count"]} (90 % площади; ступеней {p_["steps"]}, эфф {_ch_(p_["eff"])})',
              f'тон в пятне σ {_ch_(t_["p50"])} L (p10–p90 {_ch_(t_["p10"])}–{_ch_(t_["p90"])}), цвет в пятне {_ch_(c_["p50"], 3)}',
              f'края {_ch_(100 * k_["share"], 0)} % места, ' + (f'жёстких {_ch_(100 * k_["hard_share"], 0)} %' if k_['hard_share'] is not None else
                                                         f'жёсткие от мягких не различаются: снимок мельче {_ch_(STEP_EDGES)} мм не видит'),
              'направления ' + ', '.join(f'{g_}°±15 — {_ch_(100 * d_, 0)} %' for g_, d_ in n_['main'][:2])
-             + f' (эфф {_ch_(n_["eff"])}, порядок {_ch_(n_["poryadok"], 2)}, у соседей {_ch_(n_["у соседей"], 0)}°)',
+             + f' (эфф {_ch_(n_["eff"])}, порядок {_ch_(n_["poryadok"], 2)}, у соседей {_ch_(n_["at_neighbours"], 0)}°)',
              'штрих фактуры: ' + ', '.join(_words_hatchline(k_, sh_[k_]) for k_ in ('length', 'width')),
-             _words_analysis(with_['strokes_analysis'], with_['blot_edges']), _words_stroke(with_['ширина мазка'])]
+             _words_analysis(with_['strokes_analysis'], with_['blot_edges']), _words_stroke(with_['stroke_width'])]
     if 'strokes' in with_:
         mz = with_['strokes']
         if mz.get('stroke_count'):
@@ -750,31 +750,31 @@ def _words_measures(m_):
 # признак: (раздел, ключ, что больше — шире, единица, знаков)
 PRIZNAKI = {'mix_count': ('palette', 'mix_count', 'palette', '', 0),
             'tone_in_blot': ('tone_in_blot', 'p50', 'разброс тона в пятне', ' L', 1),
-            'цвет в пятне': ('цвет в пятне', 'p50', 'разброс цвета в пятне', '', 3),
+            'color_in_patch': ('color_in_patch', 'p50', 'разброс цвета в пятне', '', 3),
             'edges': ('edges', 'share', 'доля краёв', '', 3),
             'hard_share': ('edges', 'hard_share', 'доля жёстких краёв', '', 2),
             'tilt_val': ('directions', 'eff', 'разброс наклона (эфф секторов 30°)', '', 2),
-            'у соседей': ('directions', 'у соседей', 'расхождение наклона соседних мест', '°', 0),
+            'at_neighbours': ('directions', 'at_neighbours', 'расхождение наклона соседних мест', '°', 0),
             'poryadok': ('directions', 'poryadok', 'параллельность штрихов в окне', '', 2),
-            'длина штриха': ('hatchline', ('length', 'p50'), 'длина штриха', ' мм', 1),
+            'dash_length': ('hatchline', ('length', 'p50'), 'dash_length', ' mm', 1),
             'разброс длины': ('hatchline', ('length', 'sigma/mean'), 'разброс длины штриха (σ/ср)', '', 2),
             'варианты длины': ('hatchline', ('length', 'eff'), 'варианты длины штриха (эфф октав)', '', 2),
-            'ширина штриха': ('hatchline', ('width', 'p50'), 'ширина штриха', ' мм', 1),
-            'разброс ширины': ('hatchline', ('width', 'sigma/mean'), 'разброс ширины штриха (σ/ср)', '', 2),
-            'ширина мазка': ('ширина мазка', 'p50', 'ширина мазка (p50)', ' мм', 1),
-            'разброс ширины мазка': ('ширина мазка', 'sigma/mean', 'разброс ширины мазка (σ/ср)', '', 2),
-            'мазков на дм²': ('strokes_analysis', 'на дм²', 'мазков на дм²', '', 0),
-            'длина мазка разбором': ('strokes_analysis', ('length', 'p50'), 'длина мазка', ' мм', 1),
-            'ширина мазка разбором': ('strokes_analysis', ('width', 'p50'), 'ширина мазка разбором', ' мм', 1),
+            'dash_width': ('hatchline', ('width', 'p50'), 'dash_width', ' mm', 1),
+            'width_spread': ('hatchline', ('width', 'sigma/mean'), 'разброс ширины штриха (σ/ср)', '', 2),
+            'stroke_width': ('stroke_width', 'p50', 'ширина мазка (p50)', ' mm', 1),
+            'разброс ширины мазка': ('stroke_width', 'sigma/mean', 'разброс ширины мазка (σ/ср)', '', 2),
+            'мазков на дм²': ('strokes_analysis', 'per_dm2', 'мазков на дм²', '', 0),
+            'длина мазка разбором': ('strokes_analysis', ('length', 'p50'), 'stroke_length', ' mm', 1),
+            'stroke_width_parsed': ('strokes_analysis', ('width', 'p50'), 'stroke_width_parsed', ' mm', 1),
             'length_to_width': ('strokes_analysis', ('length_to_width', 'p50'), 'длина мазка к ширине', '', 1),
             'длина мазка в долях': ('strokes_analysis', ('in_shares', 'length', 'p50'), 'длина мазка от стороны картины', '', 4),
             'ширина мазка в долях': ('strokes_analysis', ('in_shares', 'width', 'p50'), 'ширина мазка от стороны картины', '', 4),
-            'сход мазка': ('strokes_analysis', ('shape', 'convergence', 'length', 'p50'), 'сход мазка', ' ширины', 2),
-            'тупость схода': ('strokes_analysis', ('shape', 'convergence', 'bluntness', 'p50'), 'тупость схода', '', 2),
+            'stroke_exit': ('strokes_analysis', ('shape', 'convergence', 'length', 'p50'), 'stroke_exit', ' ширины', 2),
+            'exit_bluntness': ('strokes_analysis', ('shape', 'convergence', 'bluntness', 'p50'), 'exit_bluntness', '', 2),
             'stretches': ('strokes_analysis', ('shares', 'stretches'), 'доля протяжек', '', 2),
-            'без мазков': ('strokes_analysis', 'без мазков', 'площадь без мазков', '', 2),
+            'no_strokes': ('strokes_analysis', 'no_strokes', 'площадь без мазков', '', 2),
             'прямых краёв': ('blot_edges', 'of_straight', 'доля прямых краёв пятен', '', 2),
-            'переход края': ('blot_edges', 'transition', 'переход края пятен', ' мм', 1)}
+            'переход края': ('blot_edges', 'transition', 'переход края пятен', ' mm', 1)}
 ON_COMMON = ('strokes_analysis', 'blot_edges')   # признаки, что сравниваются на общем разрешении двух картинок
 IN_HOW_MUCH = 1.5          # от этого отношения отчёт говорит «уже» или «шире»
 
@@ -801,8 +801,8 @@ def _shares_on_common(h_, resp_, commons, limit):
 
 
 def _difference(h_, resp_):
-    """Штрих, у которого на любой стороне больше `НА_ПОЛУ` мест на первом сдвиге, — 'во сколько' None и 'на полу';
-    ширина мазка, где у любой стороны хорд меньше `МАЛО_ХОРД`, — 'во сколько' None и 'хорд'. Мазки разбором и края пятен —
+    """Штрих, у которого на любой стороне больше `НА_ПОЛУ` мест на первом сдвиге, — 'times' None и 'on_floor';
+    ширина мазка, где у любой стороны хорд меньше `МАЛО_ХОРД`, — 'times' None и 'chords'. Мазки разбором и края пятен —
     на общем пределе (грубом из двух): картинка резче меряется уменьшенной, и её числа здесь другие, чем в её мерке."""
     r_ = {}
     limit = max(h_['limit'], resp_['limit'])
@@ -815,15 +815,15 @@ def _difference(h_, resp_):
         if 'in_shares' in key:
             a, b = (_take(d_, key) for d_ in shares)
         k = (b / a) if a not in (None, 0) and b is not None else None
-        r_[name] = {'canvas': a, 'sample': b, 'во сколько': round(k, 2) if k is not None else None}
-        if section == 'ширина мазка':
+        r_[name] = {'canvas': a, 'sample': b, 'times': round(k, 2) if k is not None else None}
+        if section == 'stroke_width':
             little = min(m_.summary[section]['chords'] for m_ in (h_, resp_))
             if little < LITTLE_CHORDS:
-                r_[name].update({'во сколько': None, 'chords': little})
+                r_[name].update({'times': None, 'chords': little})
         if section == 'hatchline':
             half = max(_take(m_.summary['hatchline'], (key[0], 'on_half')) or 0.0 for m_ in (h_, resp_))
             if half > ON_HALF:
-                r_[name].update({'во сколько': None, 'on_half': half})
+                r_[name].update({'times': None, 'on_half': half})
     return r_
 
 
@@ -831,7 +831,7 @@ def _slova_raznicy(r_):
     already, wider = [], []
     for name, (_, _, word, unit, n) in PRIZNAKI.items():
         v = r_[name]
-        k = v['во сколько']
+        k = v['times']
         if k is None:
             continue
         t = f'{word}: холст {_ch_(v["canvas"], n)}{unit}, образец {_ch_(v["sample"], n)}{unit}'
@@ -884,17 +884,17 @@ def _brushes():
 
 
 def translation_manner(mo, side_mm, px_on_mm):
-    """Мн-2: мазок образца (`Мерка` мо) на холсте с длинной стороной `сторона_мм`: 'длина' и 'ширина' мм p10–p50–p90 — те же
-    доли стороны, что у образца; 'ширина px' p50; 'кисти' — {пресет: {'мм' его ширина, 'ширин' — сколько его ширин в p50
-    ширины мазка}}. Только перевод чисел: кисть выбирает тот, кто пишет. Размер образца словом — {'слово'}."""
+    """Мн-2: мазок образца (`Мерка` мо) на холсте с длинной стороной `сторона_мм`: 'length' и 'width' мм p10–p50–p90 — те же
+    доли стороны, что у образца; 'width_px' p50; 'of_brush' — {пресет: {'mm' его ширина, 'ширин' — сколько его ширин в p50
+    ширины мазка}}. Только перевод чисел: кисть выбирает тот, кто пишет. Размер образца словом — {'word'}."""
     r_ = mo['strokes_analysis']
-    response = {'word': r_['word'], 'side': round(float(side_mm), 1), 'сторона образца': r_['side']}
+    response = {'word': r_['word'], 'side': round(float(side_mm), 1), 'sample_side': r_['side']}
     if r_['word'] is not None:
         return response
     for and_ in ('length', 'width'):
         response[and_] = {k_: round(v * side_mm, 2) for k_, v in r_['in_shares'][and_].items()}
     w = r_['in_shares']['width']['p50'] * side_mm
-    response['ширина px'] = round(w * px_on_mm, 1)
+    response['width_px'] = round(w * px_on_mm, 1)
     response['brushes'] = {k_: {'mm': round(mm, 2), 'widths': round(w / mm, 2)} for k_, mm in _brushes().items()}
     return response
 
@@ -904,8 +904,8 @@ def _words_translation(p_):
         return 'перевод в мм холста: размер мазка образца словом — переводить нечего (кроп образца с мазками или снимок крупнее)'
     tr = lambda v: f'{_ch_(v["p10"], 2)}–{_ch_(v["p50"], 2)}–{_ch_(v["p90"], 2)}'
     brushes = ', '.join(f'{k_} {_ch_(v["mm"], 2)} мм — {_ch_(v["widths"], 2)}' for k_, v in p_['brushes'].items())
-    return (f'мазок образца в долях стороны на этом холсте ({_ch_(p_["side"], 0)} мм; образец {_ch_(p_["сторона образца"], 0)} мм): ширина '
-            f'{tr(p_["width"])} мм, длина {tr(p_["length"])} мм; p50 ширины — {_ch_(p_["ширина px"])} px холста; в ширинах кистей '
+    return (f'мазок образца в долях стороны на этом холсте ({_ch_(p_["side"], 0)} мм; образец {_ch_(p_["sample_side"], 0)} мм): ширина '
+            f'{tr(p_["width"])} мм, длина {tr(p_["length"])} мм; p50 ширины — {_ch_(p_["width_px"])} px холста; в ширинах кистей '
             f'пресетов: {brushes}')
 
 
@@ -969,8 +969,8 @@ def _along_cells(m_, cell_mm):
 def spots_manner(mh, mo, frame, px_on_mm, cell=CELL_MANNER):
     """Холст по клеткам `клетка` мм против образца той же клеткой (медиана его клеток): разброс тона в пятне (p50 клетки)
     и замесы (90 % площади клетки). Место — клетка, где холст пестрее или однообразнее образца в `ВО_СКОЛЬКО` раз и
-    больше по любому из двух. Ответ — (места, слова): места — словари 'рамка' (px холста), 'тон в пятне' и 'замесов' —
-    (холст, образец), 'во сколько' — образец / холст по каждому, 'слово' ('однообразнее' / 'пестрее'); худшие первыми."""
+    больше по любому из двух. Ответ — (места, слова): места — словари 'frame' (px холста), 'tone_in_patch' и 'mixes' —
+    (холст, образец), 'times' — образец / холст по каждому, 'word' ('однообразнее' / 'пестрее'); худшие первыми."""
     kl = min(cell, mo.size[0], mo.size[1])
     resp_ = _along_cells(mo, kl)
     if not resp_:
@@ -989,7 +989,7 @@ def spots_manner(mh, mo, frame, px_on_mm, cell=CELL_MANNER):
         spots.append({'frame': (int(round(frame[0] + x0 * px_on_mm)), int(round(frame[1] + y0 * px_on_mm)),
                                 int(round(frame[0] + x1 * px_on_mm)), int(round(frame[1] + y1 * px_on_mm))),
                       'tone_in_blot': (round(tone, 2), round(ton_o, 2)), 'mix_count': (lock, round(zam_o, 1)),
-                      'во сколько': (round(kt, 2), round(kz, 2)), 'word': word, '_k_': k_})
+                      'times': (round(kt, 2), round(kz, 2)), 'word': word, '_k_': k_})
     spots.sort(key=lambda d_: -d_['_k_'])
     for d_ in spots:
         del d_['_k_']
@@ -998,7 +998,7 @@ def spots_manner(mh, mo, frame, px_on_mm, cell=CELL_MANNER):
     ch_ = [f'по клеткам {_ch_(kl, 0)} мм (образец — медиана своих клеток: тон в пятне {_ch_(ton_o)} L, замесов {_ch_(zam_o, 0)}): '
          f'однообразнее образца в {_ch_(IN_HOW_MUCH)} раза и больше — {n_o}, пестрее — {n_p}']
     for i, d_ in enumerate(spots[:SPOTS_MANNER], 1):
-        kt, kz = d_['во сколько']
+        kt, kz = d_['times']
         raz = lambda k: f'в {_ch_(1 / k)} раза больше' if k < 1 else f'в {_ch_(k)} раза меньше'
         ch_.append(f'  {i}. рамка {d_["frame"]}: {d_["word"]} — тон в пятне {_ch_(d_["tone_in_blot"][0])} L ({raz(kt)}), '
                  f'замесов {d_["mix_count"][0]} ({raz(kz)})')

@@ -1,4 +1,4 @@
-"""М-3: правка высохшей краски — `размочить` и `прижать` (в журнале — строка {"wet": …} и строка с "tool": "нож").
+"""М-3: правка высохшей краски — `размочить` и `прижать` (в журнале — строка {"wet": …} и строка с "tool": "knife").
 
 Высохшее ни кисть, ни нож без краски, ни тряпка не берут (Ф-3: сухое не мнётся). У живописца на это два приёма.
 
@@ -134,10 +134,10 @@ def press(canvas, points, width, layer=None, depth=None):
     ширина — длина кромки, px; слой — имя (режется только он и только там, где над ним нет краски другого слоя) или None (сверху вниз все); глубина — мм, не глубже
     стольких под самой высокой точкой под ножом за ход (None — предела нет, глубину ведёт нажим). Ответ — `Прижато`."""
     if not width > 0:
-        raise ValueError('прижать: ширина ножа — больше нуля')
+        raise ValueError('press: the knife width must be above zero')
     depth_mm = _PRESS[0] if depth is None else float(depth)
     if depth_mm is not None and not depth_mm > 0:
-        raise ValueError('прижать: глубина — мм, больше нуля')
+        raise ValueError('press: the depth is mm, above zero')
     pm = float(canvas.px_on_mm or 8.0)
     path, d = _step(points, 0.5)
     x, y, p = path[:, 0] - canvas.x0, path[:, 1] - canvas.y0, path[:, 2]
@@ -149,15 +149,15 @@ def press(canvas, points, width, layer=None, depth=None):
     empty = lambda why: Pressed(rectangle=(bx0 + canvas.x0, by0 + canvas.y0, bx1 + canvas.x0, by1 + canvas.y0), under_knife=0, cut=0,   # noqa: E731
                                    on_knife=0.0, mm3=0.0, share=0.0, deeper=0.0, wet=0.0, why=why)
     if bx1 <= bx0 or by1 <= by0:
-        return empty('ход мимо холста')
+        return empty('stroke past the canvas')
     if not (p >= _PRESS[4]).any():
-        return empty('нож холста не коснулся (нажим 0)')
+        return empty('the knife never touched the canvas (pressure 0)')
     where = (slice(by0, by1), slice(bx0, bx1))
     bh, bw = by1 - by0, bx1 - bx0
     names = list(canvas.layers)
     cuts = [name for name in names if layer is None or name == layer]
     if not cuts:
-        return empty(f'слоя {layer!r} нет' if layer is not None else 'краски на холсте нет')
+        return empty(f'слоя {layer!r} нет' if layer is not None else 'there is no paint on the canvas')
     surface = np.asarray(canvas.relief(by0, by1, bx0, bx1, full_level=True), np.float64)
     # --- кромка по шагам: какие пиксели под ней и на какой высоте она идёт
     nu = max(2, int(np.ceil(W / 0.5)))
@@ -178,7 +178,7 @@ def press(canvas, points, width, layer=None, depth=None):
     excess = np.where(np.isfinite(Z), np.maximum(surface - Z, 0.0), 0.0)
     if not (excess > 1e-9).any():
         resp_ = empty('нож едет по вершинам: выше плоскости лезвия ничего нет (нажим от 0,3 сажает лезвие ниже; '
-                  'ровное место срезать нечем)' if excess.size and under.any() else 'под ножом пусто')
+                  'ровное место срезать нечем)' if excess.size and under.any() else 'nothing under the knife')
         resp_.under_knife = int(under.sum())
         return resp_
     # --- срез: сверху вниз по слоям, не больше толщины слоя

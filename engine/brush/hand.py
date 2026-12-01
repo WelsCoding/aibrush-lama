@@ -257,10 +257,10 @@ def _on_paint(yx, out, axes, norm, step, u, inwards, W):
 
 def measure(but_, width):
     """Форма следа: `а` — доля краски 0–1 (или маска), `ширина` — примерная ширина, px. Ответ — словарь: 'W' px,
-    'длина к ширине', 'вход', 'сход' — {'длина', 'тупость', 'рваность', 'скос', 'пряди', 'сплошность',
+    'длина к ширине', 'entry_', 'сход' — {'length', 'тупость', 'tornness', 'скос', 'пряди', 'solidity',
     'полнота' — средняя ширина последней W хода,
-    'краски' — краска на последних `ЗОНА_ВХОДА`, W²}, 'разброс ширины',
-    'сплошность', 'изгиб', 'поворот'. Меньше 12 px краски — None."""
+    'краски' — краска на последних `ЗОНА_ВХОДА`, W²}, 'width_spread',
+    'solidity', 'bend', 'поворот'. Меньше 12 px краски — None."""
     but_ = np.asarray(but_, np.float64)
     but_ = _piece(np.pad(but_, 1))
     if (but_ > 0.5).sum() < 12:
@@ -337,7 +337,7 @@ def measure(but_, width):
     len_ = max(float(np.linalg.norm(h_)), 1e-9)
     ends_px = (u0, u1) if straight else (u1, u0)
     return {'W': W * step, 'length_to_width': n / W, 'entry': a if straight else b, 'convergence': b if straight else a,
-            'разброс ширины': float(np.std(wid[t_]) / W), 'solidity': float(all_[t_].mean()),
+            'width_spread': float(np.std(wid[t_]) / W), 'solidity': float(all_[t_].mean()),
             'curvature': float(np.abs((tch - tch[0]) @ np.array([-h_[1], h_[0]]) / len_).max() / len_),
             'rotation': float(np.degrees(np.arccos(np.clip(norm[u0] @ norm[u1], -1.0, 1.0)))),
             'end_points': [_on_paint(yx_, out, axes, norm, step, u, 1 if u == u0 else -1, W) for u in ends_px]}
@@ -360,7 +360,7 @@ def narrowed(k_):
 
 
 def end_face(k_, W):
-    """Имя конца: 'рваный', 'сужен' (клином или со скошенными углами), 'круглый', 'прямой'; у мазка у́же `ВИДНО_ТОРЕЦ` px — только 'сужен' или 'тупой'; у́же
+    """Имя конца: 'torn', 'narrowed' (клином или со скошенными углами), 'круглый', 'прямой'; у мазка у́же `ВИДНО_ТОРЕЦ` px — только 'narrowed' или 'тупой'; у́же
     `ВИДНО` — None."""
     if W < VISIBLE:
         return None

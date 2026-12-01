@@ -368,7 +368,7 @@ def _even(marks, L, whom):
 
 def _regions(marks, L_wet, brush, bands=None):
     """Свойства областей массивом: длина, ширина, ось, вид — по моментам и сечениям поперёк длинной оси. `полосы` —
-    ширины (от, до) px: у областей заведомо у́же — только 'у края' (лестница их не берёт), 'ровное' ищется среди полос такой
+    ширины (от, до) px: у областей заведомо у́же — только 'at_edge' (лестница их не берёт), 'ровное' ищется среди полос такой
     ширины. Ответ — (области, (номера областей, px) посчитанного)."""
     V_, SH_ = marks.shape
     all_total = N = int(marks.max()) + 1
@@ -627,16 +627,16 @@ def parse(rgb, limit_px=None):
     слившийся на грубом уровне) — снимается. Принятое, от которого на следующем уровне не осталось того же целого (пересечение
     к объединению меньше `ТО_ЖЕ`), снимается тоже: мазок держится на двух соседних уровнях, слившаяся масса распадается.
     Тонкое вдоль хода обычной ширины (`ПРОСВЕТ`, `ВДОЛЬ`) — борозда, блик или просвет грунта, на поле — мазок. Мелкие уровни большой картинки считаются по плиткам (`_окна`): у их мазков
-    `'вес'` > 1 — скольких мазков снимка стоит один найденный (площадь снимка к площади, где такой мазок мог лечь в плитку
+    `'weight'` > 1 — скольких мазков снимка стоит один найденный (площадь снимка к площади, где такой мазок мог лечь в плитку
     целиком); у мазка, обрезанного краем плитки, вес 0, краем снимка — 1.
 
     Ответ: 'метки' — номер мазка + 1 в px снимка (0 — не мазок; мелкие уровни — только в плитках); 'области' — массивы по
-    мазкам: 'длина', 'ширина', 'x', 'y', 'площадь' (px снимка), 'угол', 'вид', 'у края', 'уровень', 'вес'; 'уровни'."""
+    мазкам: 'length', 'width', 'x', 'y', 'area' (px снимка), 'angle', 'вид', 'at_edge', 'уровень', 'weight'; 'уровни'."""
     a = np.clip(np.round(rgb), 0, 255).astype(np.uint8)
     V_, SH_ = a.shape[:2]
     metki_s = np.zeros((V_, SH_), np.int64)
     okolo_s = np.zeros((V_, SH_), np.int64)                          # то же с запасом в рабочий px уровня: край принятого
-    fields = ('length', 'width', 'x', 'y', 'angle', 'area', 'at_edge', 'level', 'weight', 'paint', 'threshold', 'просвет в')
+    fields = ('length', 'width', 'x', 'y', 'angle', 'area', 'at_edge', 'level', 'weight', 'paint', 'threshold', 'gap_in')
     result = {and_: [] for and_ in fields}
     live, levels = [], []
     waits = np.zeros(1, bool)                                      # принятые прошлым уровнем: распадутся ли на этом
@@ -740,7 +740,7 @@ def parse(rgb, limit_px=None):
                          ('area', resp_['area'][take_mask] * k * k), ('angle', resp_['angle'][take_mask]),
                          ('at_edge', resp_['at_edge'][take_mask]), ('level', np.full(n, k)), ('weight', weight),
                          ('paint', resp_['paint'][take_mask]), ('threshold', resp_['threshold'][take_mask]),
-                         ('просвет в', np.where(gap_map, owner, 0)[take_mask])):
+                         ('gap_in', np.where(gap_map, owner, 0)[take_mask])):
                 result[and_].append(v)
         waits = np.zeros(len(live) + 1, bool)
         waits[s_etogo + 1:] = True
@@ -760,7 +760,7 @@ def parse(rgb, limit_px=None):
     resp_ = {and_: (np.concatenate(v) if v else np.zeros((0, 3) if and_ == 'paint' else 0))[live] for and_, v in result.items()}
     resp_['at_edge'] = resp_['at_edge'].astype(bool)
     # тонкое вдоль принятого: в ходе обычной ширины и поштучно — борозда или просвет, на поле — мазок поверх него
-    v_kom = fresh[resp_.pop('просвет в').astype(np.int64)]
+    v_kom = fresh[resp_.pop('gap_in').astype(np.int64)]
     ne_pole = np.r_[False, normal_width(resp_)[1]]
     how_much = np.bincount(v_kom, minlength=len(ne_pole))          # мазков хватает на свой размер — это мазки на массе
     owner_of = np.where((v_kom > 0) & ne_pole[v_kom] & (how_much < LITTLE_STROKES)[v_kom], v_kom - 1, np.arange(len(v_kom)))
@@ -777,8 +777,8 @@ def parse(rgb, limit_px=None):
 # ---------------------------------------------------------------- форма одного мазка (Мн-2)
 
 def shape(r_, j, cut=None):
-    """Форма мазка `j` разбора `р` в ширинах его кисти (`рука.замер`) с местом: 'номер', 'x', 'y', 'концы' — (y, x) кончиков
-    входа и схода, 'слово'; px снимка. Краску мазка от соседей отделяет снимок, а не ступенька рабочего px. None — мазка не видно."""
+    """Форма мазка `j` разбора `р` в ширинах его кисти (`рука.замер`) с местом: 'number', 'x', 'y', 'концы' — (y, x) кончиков
+    входа и схода, 'word'; px снимка. Краску мазка от соседей отделяет снимок, а не ступенька рабочего px. None — мазка не видно."""
     from . import hand
     S, resp_ = r_['marks'], r_['areas']
     if cut is None:

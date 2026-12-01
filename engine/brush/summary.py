@@ -28,8 +28,8 @@ class Summary(str):
 
 
 def novyi():
-    return {'stroke_count': 0, 'read_back': 0, 'traces': 0, 'без замера': 0, 'без следа': {}, 'broken': 0, 'край рваный': 0,
-            'tufts': 0, 'просветы худший': None, 'с цветом': 0, 'ushlo': 0, 'ушло дальше': None, 'invisible': 0, 'covered': {},
+    return {'stroke_count': 0, 'read_back': 0, 'traces': 0, 'no_measure': 0, 'no_trace': {}, 'broken': 0, 'edge_torn': 0,
+            'tufts': 0, 'tufts_worst': None, 'with_color': 0, 'ushlo': 0, 'went_further': None, 'invisible': 0, 'covered': {},
             'said': 0}
 
 
@@ -39,11 +39,11 @@ def account(eh, meas, tone, kind):
     eh['stroke_count'] += 1
     if meas is None:
         if kind is not None:
-            eh['без следа'][kind] = eh['без следа'].get(kind, 0) + 1
+            eh['no_trace'][kind] = eh['no_trace'].get(kind, 0) + 1
         return
     d_ = getattr(meas, '__dict__', {})
     if 'closed' not in d_:
-        eh['без замера'] += 1
+        eh['no_measure'] += 1
         return
     frame = [int(v) for v in meas]
     r_ = d_.pop('_sv', d_)                # развёртка следа, сочтённая с мазком (`Холст._положить`)
@@ -56,22 +56,22 @@ def account(eh, meas, tone, kind):
         return
     eh['traces'] += 1
     eh['broken'] += bool(r_.get('breaks'))
-    eh['край рваный'] += (r_.get('edge') or {}).get('word') == 'torn'
+    eh['edge_torn'] += (r_.get('edge') or {}).get('word') == 'torn'
     p_ = float(r_.get('tufts', 0.0))
     if p_ >= GAPS:
         eh['tufts'] += 1
-        if eh['просветы худший'] is None or p_ > eh['просветы худший'][0]:
-            eh['просветы худший'] = [p_, frame]
+        if eh['tufts_worst'] is None or p_ > eh['tufts_worst'][0]:
+            eh['tufts_worst'] = [p_, frame]
     if tone is None or d_.get('visible', 1.0) < N_.CLOSED:      # невидимый: тон его места — чужой краски сверху
         return
-    eh['с цветом'] += 1
+    eh['with_color'] += 1
     C, h = float(color['C']), math.radians(float(color['h']))
     dL, dab = float(color['L']) - tone[0], math.hypot(C * math.cos(h) - tone[1], C * math.sin(h) - tone[2])
     if abs(dL) >= ΔL or dab >= ΔAB:
         eh['ushlo'] += 1
         measure_kind = max(abs(dL) / ΔL, dab / ΔAB)
-        if eh['ушло дальше'] is None or measure_kind > eh['ушло дальше'][0]:
-            eh['ушло дальше'] = [measure_kind, dL, dab, frame]
+        if eh['went_further'] is None or measure_kind > eh['went_further'][0]:
+            eh['went_further'] = [measure_kind, dL, dab, frame]
 
 
 def _spot(p_, stage):
@@ -87,7 +87,7 @@ def _spot(p_, stage):
         return None
     d_ = spots[0]
     return {'frame': tuple(d_['frame']), 'stroke_count': d_['stroke_count'], 'score': float(d_['score']),
-            'narrow_any': [t_[2] for t_ in d_['узко по'] if t_[0] != 'wiped'][:3]}
+            'narrow_any': [t_[2] for t_ in d_['narrow_by'] if t_[0] != 'wiped'][:3]}
 
 
 def assemble(p_, stage):
@@ -96,31 +96,31 @@ def assemble(p_, stage):
     eh = p_.count.get('eh', {}).get(stage)
     if eh is None or not eh['stroke_count']:
         return Summary()
-    empty = sum(eh['без следа'].values())
+    empty = sum(eh['no_trace'].values())
     spot, wait = _spot(p_, stage), p_.unanswered()
-    ch_ = {k_: eh[k_] for k_ in ('stroke_count', 'read_back', 'traces', 'без замера', 'broken', 'край рваный', 'tufts', 'с цветом', 'ushlo',
+    ch_ = {k_: eh[k_] for k_ in ('stroke_count', 'read_back', 'traces', 'no_measure', 'broken', 'edge_torn', 'tufts', 'with_color', 'ushlo',
                            'invisible')}
-    ch_.update({'stage': stage or None, 'без следа': empty, 'spot': spot, 'unanswered': [h_['kind'] for h_ in wait]})
+    ch_.update({'stage': stage or None, 'no_trace': empty, 'spot': spot, 'unanswered': [h_['kind'] for h_ in wait]})
     t_ = [f'сводка этапа «{stage}»' if stage else 'сводка (этапа нет)']
     t_[0] += f': {_mn(eh["stroke_count"], "stroke", "stroke", "stroke_count")}, ответов прочитано {eh["read_back"]} из {eh["stroke_count"] - empty}'
-    if eh['без замера']:
-        t_[0] += f', без замера {eh["без замера"]}'
+    if eh['no_measure']:
+        t_[0] += f', без замера {eh["no_measure"]}'
     if eh['traces']:
-        t_.append(f'рваные: порван ход у {eh["broken"]}, рваный край у {eh["край рваный"]} из {eh["traces"]}')
-        h_ = eh['просветы худший']
+        t_.append(f'рваные: порван ход у {eh["broken"]}, рваный край у {eh["edge_torn"]} из {eh["traces"]}')
+        h_ = eh['tufts_worst']
         t_.append(f'просветы от {_ch_(GAPS, 2)}: {eh["tufts"]} из {eh["traces"]}'
                  + (f', больше всех {_ch_(h_[0], 2)} — рамка {tuple(h_[1])}' if h_ else ''))
-    if eh['с цветом']:
-        h_ = eh['ушло дальше']
-        t_.append(f'тон следа от названного (ΔL от {_ch_(ΔL, 0)} или Δa, b от {_ch_(ΔAB, 2)}): {eh["ushlo"]} из {eh["с цветом"]}'
+    if eh['with_color']:
+        h_ = eh['went_further']
+        t_.append(f'тон следа от названного (ΔL от {_ch_(ΔL, 0)} или Δa, b от {_ch_(ΔAB, 2)}): {eh["ushlo"]} из {eh["with_color"]}'
                  + (f', дальше всех ΔL {"+" if h_[1] > 0 else "−"}{_ch_(abs(h_[1]), 0)}, Δa, b {_ch_(h_[2], 3)} — рамка {tuple(h_[3])}' if h_ else ''))
     layers = sorted(eh['covered'].items(), key=lambda q: (-q[1], q[0]))
     t_.append(f'невидимые (видно меньше {_ch_(N_.CLOSED, 2)}, под верхним слоем): {eh["invisible"]}'
              + (' — закрыл ' + ', '.join(f'«{and_}» {n}' for and_, n in layers[:3]) if layers else ''))
     t_.append(f'без следа: {empty}' + (' — ' + ', '.join(
-        f'{in_[:40]} {n}' for in_, n in sorted(eh['без следа'].items(), key=lambda q: (-q[1], q[0]))[:2]) if empty else ''))
+        f'{in_[:40]} {n}' for in_, n in sorted(eh['no_trace'].items(), key=lambda q: (-q[1], q[0]))[:2]) if empty else ''))
     if spot is not None:
-        t_.append(f'самое однообразное место: рамка {spot["frame"]}, {_mn(spot["stroke_count"], "stroke_t", "хода", "stroke_count")}, оценка '
+        t_.append(f'самое однообразное место: рамка {spot["frame"]}, {_mn(spot["stroke_count"], "stroke_t", "of_stroke", "stroke_count")}, оценка '
                  f'{_ch_(spot["score"], 2)}' + (' — ' + ', '.join(spot['narrow_any']) if spot['narrow_any'] else ''))
     if wait:
         names = {}

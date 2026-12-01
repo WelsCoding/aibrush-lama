@@ -29,9 +29,9 @@ FONT, STR = 12, 6      # px и строк подписи под кропом
 
 
 class Album:
-    """Ответ `мерка(…).альбом()` и `х.манера(…).альбом()`: `лист` — PNG-массив (В, Ш, 3); `места` — словари 'адрес' (x0, y0, x1, y1)
-    в px картинки, 'мерка' — числа места (`_место`: 'мазки разбором', 'края пятен', 'тон в пятне', 'края', 'направления'), с
-    холстом — 'холст': {'адрес' в px холста, 'мерка'}; `слова` — то же строкой (print)."""
+    """Ответ `мерка(…).альбом()` и `х.манера(…).альбом()`: `лист` — PNG-массив (В, Ш, 3); `места` — словари 'address' (x0, y0, x1, y1)
+    в px картинки, 'measure_' — числа места (`_место`: 'мазки разбором', 'края пятен', 'tone_in_patch', 'edges', 'directions'), с
+    холстом — 'canvas': {'address' в px холста, 'measure_'}; `слова` — то же строкой (print)."""
     __slots__ = ('sheet', 'spots', 'words')
 
     def __repr__(self):
@@ -180,8 +180,8 @@ def _signature(num, address, ch_, px_on_mm):
     x0, y0, x1, y1 = address
     percent = lambda v: f'{_ch_(100 * v, 0)} %'
     with_ = [f'{num}. x {x0}–{x1}, y {y0}–{y1} · {_ch_((x1 - x0) / px_on_mm, 0)}×{_ch_((y1 - y0) / px_on_mm, 0)} мм',
-         f'мазков {r_["stroke_count"]}, на дм² {_ch_(r_["на дм²"], 0)}; протяжек {percent(r_["shares"]["stretches"])}' if r_['stroke_count'] else 'мазков не видно',
-         f'без мазков {_ch_(100 * r_["без мазков"], 0)} %; края {_ch_(100 * k_["share"], 0)} %'
+         f'мазков {r_["stroke_count"]}, на дм² {_ch_(r_["per_dm2"], 0)}; протяжек {percent(r_["shares"]["stretches"])}' if r_['stroke_count'] else 'мазков не видно',
+         f'без мазков {_ch_(100 * r_["no_strokes"], 0)} %; края {_ch_(100 * k_["share"], 0)} %'
          + (f', жёстких {_ch_(100 * k_["hard_share"], 0)} %' if k_['hard_share'] is not None else '')]
     if r_['word'] is None:
         with_.append(f'ширина {tr(r_["width"])}, длина {tr(r_["length"])} мм')
@@ -193,7 +193,7 @@ def _signature(num, address, ch_, px_on_mm):
         with_.append(f'вход {_ch_(f_["entry"]["length"]["p50"])}, сход {_ch_(f_["convergence"]["length"]["p50"])} шир., сужен '
                  f'{_ch_(100 * f_["entry"]["narrowed"], 0)} и {_ch_(100 * f_["convergence"]["narrowed"], 0)} %')
     else:
-        with_.append('форма не числом: ' + (f'концов видно меньше {R_.LITTLE_STROKES}' if r_['слово формы'].startswith('stroke_count') else
+        with_.append('форма не числом: ' + (f'концов видно меньше {R_.LITTLE_STROKES}' if r_['shape_word'].startswith('stroke_count') else
                                        'на снимке мельче другая'))
     with_.append(f'тон в пятне {_ch_(t_["p10"])}–{_ch_(t_["p50"])}–{_ch_(t_["p90"])} L')
     if n_ is not None and n_['main']:

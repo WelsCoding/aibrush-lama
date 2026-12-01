@@ -50,7 +50,7 @@ def write_sheet(h_, m_, load, spread, even_const=None):
         resp_['fill'].append(h_.stroke(gesture([[-80 * m_, y * m_], [SH_ / 2, (y + 3) * m_], [SH_ + 80 * m_, y * m_]], 100 * m_, 'stop', seed=10 + i, pressure=0.65),
                                     DARK, k_, layer='fill', seed=10 + i, load=load, even_const=even_const))
 
-    h_.mark('шкала нажима', stage=2, subject='palette_scale')
+    h_.mark('pressure scale', stage=2, subject='palette_scale')
     k_ = Brush.from_file('presets/round.json', width=32 * m_)
     for i, press in enumerate(PRESSURES):
         x = (20 + 156 * i) * m_
@@ -58,7 +58,7 @@ def write_sheet(h_, m_, load, spread, even_const=None):
                                   LIGHT, k_, layer='palette_scale', seed=20 + i, load=0.6))
         k_.wipe()
 
-    h_.mark('сырое в сырое', stage=3, subject='syroe')
+    h_.mark('wet into wet', stage=3, subject='syroe')
     k_ = Brush.from_file('presets/flat.json', width=64 * m_)
     for i, x0 in enumerate((20, 340)):                      # две тёмные полосы в одном слое; правая — досуха
         h_.stroke(gesture([[x0 * m_, 290 * m_], [(x0 + 280) * m_, 290 * m_]], 64 * m_, 'stop', seed=30 + i, pressure=0.65),
@@ -94,11 +94,11 @@ def crop(h_, dest, name):
 def measure(h_, resp_, m_):
     """Числа проб — из ответов мазков `о` (`писать_лист`) и мерки холста: заливка (просветы хода %, борозды σ L), шкала
     (ширина следа и L по нажиму), сырое (L хода, доля подобранного сырого), край (кайма, px)."""
-    z_ = {'заливка грунт %': round(100 * max(but_.tufts for but_ in resp_['fill']), 2),
+    z_ = {'fill ground %': round(100 * max(but_.tufts for but_ in resp_['fill']), 2),
          'заливка фактура σ L': round(h_.borozdy((int(20 * m_), int(20 * m_), h_.width - int(20 * m_), int(140 * m_)), width=12 * m_)['sigma'], 1)}
     for press, but_ in zip(PRESSURES, resp_['palette_scale']):
         z_[f'шкала {press}: ширина px, L'] = (round(but_.width / m_), round(but_.color['L']))
-    for name, but_ in zip(('on_wet', 'по сухому'), resp_['syroe']):
+    for name, but_ in zip(('on_wet', 'onto_dry'), resp_['syroe']):
         z_[f'сырое: L хода {name}'] = but_.color['L']
         z_[f'сырое: подобрано {name}'] = but_.syroe['picked']
     for press, but_ in zip((0.35, 0.85), resp_['edge']):
@@ -108,7 +108,7 @@ def measure(h_, resp_, m_):
 
 # Попытки листа: каждая следующая дописана после взгляда на кроп прошлой — что увидел и что меняю.
 ATTEMPTS = [
-    {'spread': 1.0, 'even_const': None, 'saw': '', 'changing': 'кисть как есть'},
+    {'spread': 1.0, 'even_const': None, 'saw': '', 'changing': 'brush as it is'},
     {'spread': 1.0, 'even_const': 0.4, 'saw': 'цикл_1.png: в заливке борозды, по ним нитями светит грунт',
      'changing': 'заливка ровнее: ровно 0.4'},
 ]   # цикл_2.png: борозды ушли, грунта нет; шкала, сырое и край — как в первой: правка тронула только заливку
