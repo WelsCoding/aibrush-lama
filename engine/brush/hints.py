@@ -851,7 +851,7 @@ class Hints:
                 different = len(f_[2])
                 if f_[1] >= FORMULA_SHARE * f_[0] and different >= FORMULA_SHARE * f_[1]:
                     self._add('S_16', 'S_16:' + ko, fact_formulas(self._name(ko), f_[0], f_[1], different),
-                                   TOOLS_FORMULAS + [f'h_.sameness({self._selection(ko)})'])
+                                   TOOLS_FORMULAS + [f'c.sameness({self._selection(ko)})'])
                     label['formula'] = 1
                 resp_['formula'] = 0                               # once per subject: the first hundred is counted
         if h_.px_on_mm is not None and float(h_.px_on_mm) != M_.NATIVE and 'S_15:canvas' not in self._keys():   # M-9
@@ -903,7 +903,7 @@ class Hints:
                        else f'the tone of the trace L {color["L"]:.0f} against the named one {label["fresh"]:.0f}')
                 under = 'there is no wet paint under it' if not wet_amount else f'onto wet {_ch_(wet_amount, 2)}'
                 self._add('S_6', 'S_6:' + layer, f'the first stroke of the layer "{layer}" — closed {_ch_(closed, 2)}, {tone}, {under}',
-                               ['h_.test', 'print(resp_)', 'c.sweep(strokes, load=[…])', f'c.view(region, without=[{layer!r}])'])
+                               ['c.test', 'print(resp_)', 'c.sweep(strokes, load=[…])', f'c.view(region, without=[{layer!r}])'])
                 if at_once:
                     self._write()
                     self._say()
@@ -935,7 +935,7 @@ class Hints:
                            ['blend_for(b, spot, canvas=c)', 'c.dry(…, region=)', 'c.stroke(…, layer=)'])
         if 'grey' in d_:
             self._add('S_20', 'S_20:' + label['stage'], f'layer "{label["layer"]}" — {_z_(V_.word_grey(d_["grey"], d_["color"]["L"]))}',
-                           ['load_for(b, coverage=)', 'c.dry(…, region=)', 'h_.test'])
+                           ['load_for(b, coverage=)', 'c.dry(…, region=)', 'c.test'])
         if d_.get('closed_flag') is not None:
             from . import under_top as N_
             if d_['visible'] < N_.CLOSED:
@@ -956,7 +956,7 @@ class Hints:
                        f'canvas {ch_(p)} px/mm, the physics at {M_.NATIVE:.0f}: px hold at a narrow width already below {ch_(M_.NARROW_PX / p)} mm '
                        f'({M_.NARROW_PX:.0f} px; at {M_.NATIVE:.0f} px/mm — already below {ch_(M_.NARROW_PX / M_.NATIVE)} mm), a soft, dry brush, '
                        f'the rim of the opaque; "{name}" {ch_(sh_ / p)} mm = {sh_:.0f} px: {", ".join(what)}',
-                       ['c.test(points, brush=b)', 'c.view(region, scale=4)', 'h_.gap_map(region)'])
+                       ['c.test(points, brush=b)', 'c.view(region, scale=4)', 'c.gap_map(region)'])
 
     def _dirt(self, label, d_):
         """C13: the picking of a foreign tone by the brush and the passes that landed far after it (by the fields of the response: `wet_data`, `color`)."""
@@ -1165,7 +1165,7 @@ class Hints:
                     + [t_ for t_ in d_['narrow_by'] if t_[0] == 'wiped'])
             self._add('S_14', 'S_14:' + ko, f'{self._name(ko)}, frame {tuple(d_["frame"])}: {d_["stroke_count"]} passes — '
                            + ', '.join(t_[2] for t_ in narrow_any) + f'; spots from {_ch_(O_.THRESHOLD_SPOTS)} — {ob["worst"]} of {ob["n_spots"]}',
-                           ['c.sameness(path=…)', f'h_.sameness({self._selection(ko)})', 'c.views(region)'])
+                           ['c.sameness(path=…)', f'c.sameness({self._selection(ko)})', 'c.views(region)'])
             if any(p_['key'] == 'S_1:' + ko for p_ in self.said + self.wait):      # C1 speaks about the series already: the address —
                 p_ = next((p_ for p_ in self.wait if p_['key'] == 'S_14:' + ko), None)   # by the field `hints` and in
                 if p_ is not None:                                                    # `c.hints`, without a second
@@ -1193,7 +1193,7 @@ class Hints:
             ko = zones[z_]
             self._add('S_17', 'S_17:' + ko, f'{self._name(ko)} — {O_.word_points(share)} ({len(mm)} in all), '
                            f'length/width p50 {_ch_(h_["length/width"][1], 2)}',
-                           [f'h_.sameness({self._selection(ko)})', 'c.sameness(path=…)', 'c.manner(region, sample=)'])
+                           [f'c.sameness({self._selection(ko)})', 'c.sameness(path=…)', 'c.manner(region, sample=)'])
 
     def _straightness(self, O_, strokes, zones):
         """C22: a zone (a kind, a name) → the key of the count; for a zone with from `STRAIGHTNESS_STROKES` passes longer than
@@ -1330,7 +1330,7 @@ class Hints:
                     share = 100.0 * len(s[4]) / max(cell_count, 1)
                     self._add('S_1', 'S_1:' + ko, f'{self._name(ko)} — {_mn(resp_["stroke_count"], "stroke", "strokes", "strokes")}, of them {s[0]} '
                                    f'with one brush ({s[1]}), {sector}, {s[3]}; under them {share:.0f} % of the canvas',
-                                   [f'h_.sameness({self._selection(ko)})', 'c.views(region)', 'c.manner(region, sample=)'])   # 5d: the line up to ~220 characters
+                                   [f'c.sameness({self._selection(ko)})', 'c.views(region)', 'c.manner(region, sample=)'])   # 5d: the line up to ~220 characters
             r_ = _spread(resp_)
             if r_ is not None and r_[1] <= SPREAD_AB and r_[2] <= SPREAD_L:
                 at_ = ''
