@@ -68,7 +68,7 @@ def _signs(m_, cells):
     ksh = np.log(np.maximum(resp_['length'][take] / np.maximum(resp_['width'][take], 1e-6), 1.0))
     rows = []
     snapshot = a['snapshot']
-    hard, soft, tone, θ, with_, step = (a[and_] for and_ in ('hard', 'soft', 'tone_in_blot', 'direction', 'poryadok', 'step'))
+    hard, soft, tone, θ, with_, step = (a[and_] for and_ in ('hard', 'soft', 'tone_in_blot', 'direction', 'order_', 'step'))
     kk = tone.shape[0] / hard.shape[0]
 
     def cut(b, x0, y0, x1, y1, m0):

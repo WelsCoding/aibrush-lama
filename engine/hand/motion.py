@@ -258,12 +258,12 @@ class Hand:
         pressure = ch_.pressure * (1 + ch_.heaviness * np.cos(stroke_t_angle - ch_.k_sebe) * goes)
         pressure *= 1 - ch_.lightness * np.clip(speed_smooth / (2.5 * vref), 0, 1) * 0.8
         pressure *= accent
-        yadro = np.exp(-0.5 * (np.arange(-30, 31) * DT / 0.012) ** 2)
-        pressure = np.convolve(pressure, yadro / yadro.sum(), 'same')
+        kernel = np.exp(-0.5 * (np.arange(-30, 31) * DT / 0.012) ** 2)
+        pressure = np.convolve(pressure, kernel / kernel.sum(), 'same')
         pressure = np.clip(pressure * touches_flag, 0, 1)
         # направление хода, сглаженное и без скачков там, где рука почти стоит
-        ux = np.convolve(v[:, 0], yadro / yadro.sum(), 'same')
-        uy = np.convolve(v[:, 1], yadro / yadro.sum(), 'same')
+        ux = np.convolve(v[:, 0], kernel / kernel.sum(), 'same')
+        uy = np.convolve(v[:, 1], kernel / kernel.sum(), 'same')
         # кисть в касании: к началу хода рука ставит её по ходу (со своей ошибкой); пряди тянутся за ходом с
         # отставанием; плоскую кисть руки доворачивает за ходом лишь частью — на повороте лента сужается или ширится
         dir_ = np.arctan2(uy, ux)

@@ -444,9 +444,9 @@ def save_state(path, state):
     сотых, и две строки с размерами 19,191 и 19,199 пишут одной кистью — шириной первой). Кисти — по порядку ключей:
     журнал целиком и журнал в два захода дают один файл."""
     brushes, arrays = [], {}
-    def poryadok(kk):
+    def order_(kk):
         return ('' if kk[0][0] is None else '!' + str(kk[0][0]),) + tuple(kk[0][1:])
-    for key, k_ in sorted(state['cache'].items(), key=poryadok):
+    for key, k_ in sorted(state['cache'].items(), key=order_):
         j = len(brushes)
         if k_._left is not None:
             arrays[f'k{j}'], arrays[f'd{j}'] = (np.asarray(a, dtype=np.float64) for a in k_._left)
@@ -680,8 +680,8 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
                 raise ValueError(f'журнал, строка {number}: {e}') from None
             continue
         wet_rows = 'points' in z_                                   # К2: сырые точки пути вместо "ctrl"
-        yadro = 'core' in z_
-        if 'ctrl' not in z_ and not wet_rows and not yadro:
+        has_core = 'core' in z_
+        if 'ctrl' not in z_ and not wet_rows and not has_core:
             region = z_.get('area')
             if region is not None and scale != 1.0:          # 11ж: прямоугольник — в координатах журнала
                 region = [float(v) * scale for v in region]
@@ -700,7 +700,7 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
         if 'set' in z_:
             h_.grab(float(z_['set']))
         size = float(z_.get('size', 12.0)) * scale
-        if yadro:                                                # А-1: точки ядра как легли в Python, без пересчёта пути
+        if has_core:                                                # А-1: точки ядра как легли в Python, без пересчёта пути
             excess = [field for field in NE_S_YADROM if field in z_]
             if excess:
                 raise ValueError(f'журнал, строка {number}: при "core" нет полей ' + ', '.join(f'"{p_}"' for p_ in excess)

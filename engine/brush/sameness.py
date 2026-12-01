@@ -473,7 +473,7 @@ def regularity_strokes(strokes):
     S = _area(c)
     R = avg_d / (0.5 * math.sqrt(S / n)) if S > 1e-9 else 0.0
     φ = np.arctan2(k_sosedu[:, 1], k_sosedu[:, 0])
-    poryadok = max(float(abs(np.exp(1j * m * φ).mean())) for m in (2, 4, 6))
+    order_ = max(float(abs(np.exp(1j * m * φ).mean())) for m in (2, 4, 6))
     step = np.diff(c, axis=0)
     dsh = np.hypot(*step.T)
     step_neighbour = float(np.median(dsh) / avg_d) if avg_d > 1e-9 else 0.0
@@ -484,7 +484,7 @@ def regularity_strokes(strokes):
     if avg_d < 1e-9:                           # все в одной точке: сетка вырождена
         grid = 1.0
     else:
-        grid = max(step_repeated, float(np.mean([np.clip((0.35 - cv) / 0.25, 0, 1), np.clip((poryadok - 0.3) / 0.5, 0, 1)])))
+        grid = max(step_repeated, float(np.mean([np.clip((0.35 - cv) / 0.25, 0, 1), np.clip((order_ - 0.3) / 0.5, 0, 1)])))
     case = float(np.mean([1.0 - np.clip(abs(R - 1.0) / 0.35, 0, 1), np.clip((step_neighbour - 2.0) / 4.0, 0, 1),
                             (evenness['x'] + evenness['y']) / 2, (evenness['tilt'] + evenness['lengths']) / 2]))
     result = max(grid, case)
@@ -492,13 +492,13 @@ def regularity_strokes(strokes):
         word = 'места не сетка и не равномерный случай'
     elif grid >= case:
         why = (f'шаг к следующему повторяет прошлый у {_ch_(100 * step_repeated, 0)} % — ряды' if step_repeated >= 0.5
-                  else f'соседи на ровных расстояниях (σ/ср {_ch_(cv)}), порядок {_ch_(poryadok)}')
+                  else f'соседи на ровных расстояниях (σ/ср {_ch_(cv)}), порядок {_ch_(order_)}')
         word = f'места похожи на сетку с дрожанием ({_ch_(grid)}): {why}'
     else:
         word = (f'места похожи на равномерный случай ({_ch_(case)}): R {_ch_(R)}, шаг к следующему — '
                  f'{_ch_(step_neighbour, 1)} расстояния до соседа (прыжки)')
     return {'stroke_count': n, 'grid': round(grid, 3), 'case': round(case, 3), 'result': round(result, 3), 'word': word,
-            'сосед ср': round(avg_d, 2), 'сосед σ/ср': round(cv, 3), 'R': round(R, 3), 'poryadok': round(poryadok, 3),
+            'сосед ср': round(avg_d, 2), 'сосед σ/ср': round(cv, 3), 'R': round(R, 3), 'order_': round(order_, 3),
             'step/neighbour': round(step_neighbour, 3), 'шаг повторён': round(step_repeated, 3),
             **{f'ровность {k_}': round(v, 3) for k_, v in evenness.items()}}
 

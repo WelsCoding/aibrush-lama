@@ -139,7 +139,7 @@ def measure_circle(h_, center, r_max=None, light=False):
     sek2 = np.array([L[ring & (a2 == k)].mean() for k in range(144)])
     F = np.abs(np.fft.rfft(sek2 - sek2.mean())) / len(sek2) * np.sqrt(2)
     sek5 = np.array([L[ring & (ai == k)].mean() for k in range(72)])
-    return {'yadro': round(but_, 1), 'background': round(b_, 1), 'r_90': i90, 'r_10': i10, 'falloff': i10 - i90, 'middle': with_,
+    return {'core': round(but_, 1), 'background': round(b_, 1), 'r_90': i90, 'r_10': i10, 'falloff': i10 - i90, 'middle': with_,
             'grade': round(float(d[st]), 2), 'where': st + 4, 'σ по углу': round(float(sek5.std()), 2),
             'sigma_coarse': round(float(np.sqrt((F[1:7] ** 2).sum())), 2),
             'sigma_fine': round(float(np.sqrt((F[7:] ** 2).sum())), 2), 'profile': prof}
@@ -165,7 +165,7 @@ if __name__ == '__main__':
     os.makedirs(dest, exist_ok=True)
     h_, until, after = sheet(technique, m_, journal=os.path.join(dest, 'blot_by_circle.jsonl'))
     for name, z_ in (('disk', until), (technique, after)):
-        print(f"{name}: L {z_['yadro']} → {z_['background']}, спад 10–90 % {z_['falloff']} px (r {z_['r_90']}–{z_['r_10']}), "
+        print(f"{name}: L {z_['core']} → {z_['background']}, спад 10–90 % {z_['falloff']} px (r {z_['r_90']}–{z_['r_10']}), "
               f"ступень {z_['grade']} L у r {z_['where']}, σ по углу {z_['σ по углу']} L (мелкая {z_['sigma_fine']}, "
               f"крупная {z_['sigma_coarse']})")
     h_.view(path=os.path.join(dest, 'blot_in_circle.png'))

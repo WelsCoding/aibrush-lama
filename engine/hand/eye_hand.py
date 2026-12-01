@@ -49,7 +49,7 @@ def path_intentions(d, seed):
     from .patch import vid_hoda, path_engine, _points
     kind, _ = vid_hoda(d)
     try:
-        if kind in ('targets', 'yadro'):
+        if kind in ('targets', 'core'):
             return np.asarray(path_engine(d, seed), float)[:, :2]
         if kind == 'wet_rows':
             A = _points(d)

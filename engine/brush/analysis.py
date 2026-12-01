@@ -77,10 +77,10 @@ def _grain(lab0, little=-1.0):
     """Зерно снимка в каждом пикселе, единицы разбора: σ остатка лапласиана (Иммеркер) в окнах 9 px, по ступеням светлоты
     (у OKLab зерно тёмного крупнее) — 20-й процентиль окон ступени: самые ровные места, фактура краски в него не входит.
     Везде не больше `мало` — 0.0: порогу места оно безразлично."""
-    yadro = np.array([[1, -2, 1], [-2, 4, -2], [1, -2, 1]], np.float64) / 6.0
+    kernel = np.array([[1, -2, 1], [-2, 4, -2], [1, -2, 1]], np.float64) / 6.0
     eh = 0.0
     for k in range(3):
-        eh = eh + ndimage.convolve(lab0[k], yadro, mode='reflect') ** 2
+        eh = eh + ndimage.convolve(lab0[k], kernel, mode='reflect') ** 2
     σ = np.sqrt(np.maximum(ndimage.uniform_filter(eh, 9, mode='reflect'), 0.0))
     st = np.clip(np.floor(lab0[0] / STEP_GRAIN), 0, 11).astype(np.int64)
     # 20-й процентиль ступени не больше `мало`, если таких окон хватает на оба числа, между которыми он стоит

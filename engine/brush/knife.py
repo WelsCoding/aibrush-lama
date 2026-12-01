@@ -154,8 +154,8 @@ def _stroke_t(path, W, H, clean, mt, paints, touch, hard_low, ho, wo, conv, Co, 
     np.minimum.at(first_idx, q, step)
     px = np.nonzero(first_idx < N)[0]
     ryad_p = first_idx[px] // 2
-    poryadok = np.argsort(ryad_p, kind='stable')
-    px, ryad_p = px[poryadok], ryad_p[poryadok]
+    order_ = np.argsort(ryad_p, kind='stable')
+    px, ryad_p = px[order_], ryad_p[order_]
     mp_ = first_idx[px]                                           # доля пикселя под кромкой: у бока хода — часть (по месту его центра поперёк кромки)
     u_c = (px % bw + 0.5 + bx0 - x[mp_]) * ax[mp_] + (px // bw + 0.5 + by0 - y[mp_]) * ay[mp_]
     covered = clamp(We / 2 - np.abs(u_c) + 0.5, 0.0, 1.0)
@@ -236,8 +236,8 @@ def _stroke_t(path, W, H, clean, mt, paints, touch, hard_low, ho, wo, conv, Co, 
         z_support[shift:] = np.maximum(z_support[shift:], z_row[:-shift])
         z_support[:-shift] = np.maximum(z_support[:-shift], z_row[shift:])
     if len(z_support) > 2:                                        # на опору нож всходит и сходит с неё полого — на той же длине
-        yadro = np.ones(2 * halfsole + 1) / (2 * halfsole + 1)
-        z_support = np.convolve(np.pad(z_support, halfsole, mode='edge'), yadro, mode='valid')
+        kernel = np.ones(2 * halfsole + 1) / (2 * halfsole + 1)
+        z_support = np.convolve(np.pad(z_support, halfsole, mode='edge'), kernel, mode='valid')
     n_r = -1
     for b, i0, i1 in zip(rows, start, end_points):
         m = min(2 * int(b), N - 1)

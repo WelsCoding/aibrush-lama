@@ -444,7 +444,7 @@ def vid_hoda(d):
             return None, 'jab'
         if not (c.ndim == 2 and c.shape[1] >= 2 and len(c) >= 2 and bool((np.hypot(*np.diff(c[:, :2], axis=0).T) > 1e-6).any())):
             return None, 'jab'
-        return ('yadro' if any(d.get(k) is not None for k in ALONG_STROKE) else 'targets'), None
+        return ('core' if any(d.get(k) is not None for k in ALONG_STROKE) else 'targets'), None
     return 'wet_rows', None
 
 
@@ -607,7 +607,7 @@ def run_line(d, seed_stroke, hand, txt, interest, mark, shapes, px_mm, shared, b
     with_ = (by.get(str(subject), shared) if subject is not None else shared) * MEASURE.get(than, 0.5)
     if with_ == 0:
         return None, 'force 0'
-    if path == 'yadro':                               # профиль по ходу: точки ядра, как их кладёт повтор, дальше — как сырые
+    if path == 'core':                               # профиль по ходу: точки ядра, как их кладёт повтор, дальше — как сырые
         try:
             A = engine_core(d, seed_stroke)
         except ValueError:
@@ -668,7 +668,7 @@ def run_line(d, seed_stroke, hand, txt, interest, mark, shapes, px_mm, shared, b
         B = lead(A, idx, stroke_t, pieces, with_, px_mm, lead_away, tempo_hand(hand, rec), hand.drag)
         if not np.isfinite(B).all():
             return None, 'рука не провела'
-        if path == 'yadro':
+        if path == 'core':
             remove = REMOVE + V_YADRO
             n_ = {k: v for k, v in d.items() if k not in remove}
             n_['core'] = [[round(v, 3) for v in p] for p in B.tolist()]
@@ -873,7 +873,7 @@ def main(argv=None):
           + (', по объектам ' + ', '.join(f'{k}={v:g}' for k, v in count['force_subjects'].items()) if count['force_subjects'] else ''))
     print(f'  рука: {hand.ch0.line()}')
     all_total = count['hand'] + count['as_is']
-    names = {'targets': 'by control points', 'wet_rows': 'by raw points', 'yadro': 'with a pressure profile'}
+    names = {'targets': 'by control points', 'wet_rows': 'by raw points', 'core': 'with a pressure profile'}
     print(f'  мазков рукой {count["hand"]} из {all_total} ({100 * count["hand"] / max(all_total, 1):.1f} %; строк {count["pieces"]}): '
           + ', '.join(f'{names[k]} {v}' for k, v in count['path_frac'].items()) + '; '
           + ', '.join(f'{k} {v}' for k, v in count['tools'].items()))

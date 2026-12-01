@@ -187,12 +187,12 @@ def _palette(rgb, lab):
     n = np.bincount(ref)
     exists = np.flatnonzero(n)
     n = n[exists]
-    poryadok = np.argsort(-n, kind='stable')
-    shares = n[poryadok] / n.sum()
+    order_ = np.argsort(-n, kind='stable')
+    shares = n[order_] / n.sum()
     mix_count = int(np.searchsorted(np.cumsum(shares), 0.9) + 1)
     main = []
     sums = [np.bincount(ref, rgb[..., i].ravel())[exists] for i in range(3)]      # целые: порядок суммы не важен
-    for j in poryadok[:8]:
+    for j in order_[:8]:
         main.append((round(float(n[j] / n.sum()), 3), eye.hex_(np.array([with_[j] for with_ in sums]) / n[j])))
     return {'mix_count': mix_count, 'steps': int(len(n)), 'eff': round(_eff(n), 1), 'main': main}
 
@@ -219,7 +219,7 @@ def _directions(L, window_px, blurred=None):
         d = np.minimum(d, 180.0 - d)
         various.append(d[(ca > PORYADOK) & (cb > PORYADOK)])
     various = np.concatenate(various)
-    summary = {'main': main, 'eff': round(_eff(weights), 2), 'poryadok': round(float(np.median(with_)), 3),
+    summary = {'main': main, 'eff': round(_eff(weights), 2), 'order_': round(float(np.median(with_)), 3),
               'sigma': round(float(np.degrees(math.sqrt(max(-2 * math.log(max(R, 1e-12)), 0.0))) / 2), 1),
               'at_neighbours': round(float(np.median(various)), 1) if various.size else None, 'n_spots': int(θ.size)}
     return summary, θ, with_, step
@@ -620,7 +620,7 @@ def measure(picture, px_on_mm=None, window=8.0, what='picture', region=None, lig
     m_.file_name = file_name
     m_.summary, m_.what, m_.px_on_mm, m_.size = with_, what, float(px_on_mm), (rgb.shape[1] / WORKING, rgb.shape[0] / WORKING)
     m_.from_where = {'angle': tuple(int(v) for v in angle), 'side': float(side), 'limit': limit, 'window': float(window)}
-    m_.arrays = _Arrays({'picture': rgb, 'direction': θ, 'poryadok': log, 'step': step, 'hard': hard, 'soft': soft,
+    m_.arrays = _Arrays({'picture': rgb, 'direction': θ, 'order_': log, 'step': step, 'hard': hard, 'soft': soft,
                  'tone_in_blot': tone, 'length': len_, 'width': wid, 'chords': chords, 'snapshot': snapshot, 'analysis': analysis, 'px_on_mm': float(px_on_mm)})
     if file_name:
         self = ('picture', 'tone_in_blot', 'snapshot', 'px_on_mm', 'chords', 'analysis')
@@ -735,7 +735,7 @@ def _words_measures(m_):
              f'края {_ch_(100 * k_["share"], 0)} % места, ' + (f'жёстких {_ch_(100 * k_["hard_share"], 0)} %' if k_['hard_share'] is not None else
                                                         f'жёсткие от мягких не различаются: снимок мельче {_ch_(STEP_EDGES)} мм не видит'),
              'направления ' + ', '.join(f'{g_}°±15 — {_ch_(100 * d_, 0)} %' for g_, d_ in n_['main'][:2])
-             + f' (эфф {_ch_(n_["eff"])}, порядок {_ch_(n_["poryadok"], 2)}, у соседей {_ch_(n_["at_neighbours"], 0)}°)',
+             + f' (эфф {_ch_(n_["eff"])}, порядок {_ch_(n_["order_"], 2)}, у соседей {_ch_(n_["at_neighbours"], 0)}°)',
              'штрих фактуры: ' + ', '.join(_words_hatchline(k_, sh_[k_]) for k_ in ('length', 'width')),
              _words_analysis(with_['strokes_analysis'], with_['blot_edges']), _words_stroke(with_['stroke_width'])]
     if 'strokes' in with_:
@@ -755,7 +755,7 @@ PRIZNAKI = {'mix_count': ('palette', 'mix_count', 'palette', '', 0),
             'hard_share': ('edges', 'hard_share', 'доля жёстких краёв', '', 2),
             'tilt_val': ('directions', 'eff', 'разброс наклона (эфф секторов 30°)', '', 2),
             'at_neighbours': ('directions', 'at_neighbours', 'расхождение наклона соседних мест', '°', 0),
-            'poryadok': ('directions', 'poryadok', 'параллельность штрихов в окне', '', 2),
+            'order_': ('directions', 'order_', 'параллельность штрихов в окне', '', 2),
             'dash_length': ('hatchline', ('length', 'p50'), 'dash_length', ' mm', 1),
             'разброс длины': ('hatchline', ('length', 'sigma/mean'), 'разброс длины штриха (σ/ср)', '', 2),
             'варианты длины': ('hatchline', ('length', 'eff'), 'варианты длины штриха (эфф октав)', '', 2),
@@ -1031,7 +1031,7 @@ def _sheet(measures, path):
         signatures.append(f'{m_.what}: картинка')
         shadow, _ = _fit(a['picture'] * 0.35 + 80)
         d_ = ImageDraw.Draw(shadow)
-        θ, with_, step = a['direction'], a['poryadok'], a['step']
+        θ, with_, step = a['direction'], a['order_'], a['step']
         r_ = max(1, math.ceil(max(θ.shape) / 32))                        # не гуще 32 штрихов по длинной стороне
         for i in range(0, θ.shape[0], r_):
             for j in range(0, θ.shape[1], r_):

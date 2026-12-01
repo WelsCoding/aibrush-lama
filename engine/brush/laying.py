@@ -8,7 +8,7 @@ from .numbers import (
     _A_PRESSURE, _LIFT_GR, _JAB_TUFT, _BOR_RASTEK, _SIDE, _SIDE_PICK, _SIDE_ONE, _SIDE_SHIFT, _LENGTHS_FLAT, _SHARES, _DRIFT, _BREATHES, _BEHIND_EDGE, _TIP,
     _BASKETS, _EDGE_ONE, _EDGE_NARROW, _RIM, _CIRCLE2, _SOFT_RUB, _SOFTNESS, _FERRULE, _LAG_GR, _OVERLOAD,
     _FLAT, _PAD, _PAD_0, _PAD_STROKE_T, _FIELD, _THRESHOLD_RUB, _LAYER_PRESSURE, _GRIP, _TAU, _TONE_STROKE_T, _ANGLE,
-    _STROKE_T_RUB, _SHK, _HATCHLINE, _HATCHLINE_ONE, _CORE)
+    _STROKE_T_RUB, _TAPE_STEP, _HATCHLINE, _HATCHLINE_ONE, _CORE)
 from . import numbers as CH_
 from .tool import scale_thickness
 from .path import _path, supply_fringe
@@ -718,7 +718,7 @@ def _knife(layer, path, k_, W, H, clean, mt, tau, paints, touch, grain, under, t
 def _narrow(W):
     """П. 10: во сколько раз кисть уже 16 px (`_ОСТРАЯ[0]`) (1 — не уже): на столько мельче её кромка по сырому — иначе
     кисть 3–6 px вся «кромка» и своей краски по сырому не даёт."""
-    return min(W / CH_._OSTRAYA[0], 1.0)
+    return min(W / CH_._SHARP[0], 1.0)
 
 
 def _noise_field(rng, a, b, step):
@@ -750,7 +750,7 @@ def _threshold_tuft(with_, k_, path, W, sharp, ss):
     from scipy.special import ndtr
     rng = np.random.default_rng(np.random.SeedSequence(ss.entropy, spawn_key=tuple(ss.spawn_key) + (0x4E2,)))
     resp_ = _pointed(W, sharp)
-    A_ = _A_PRESSURE * (1.0 - CH_._OSTRAYA[5] * resp_)
+    A_ = _A_PRESSURE * (1.0 - CH_._SHARP[5] * resp_)
     pressure = float(path['p'].max())
     reaches = min(max((pressure - 0.04) / A_, 0.0) ** (1.0 / 1.15), 1.0)
     L = max(float(path['L']), 1e-6) / supply_fringe(W)   # длина круга пучка (`путь._отпечаток_пучка`: путь с запасом на бахрому)
@@ -921,7 +921,7 @@ def _short_stroke_t(path, W):
 def _pointed(W, sharp=1.0):
     """П. 10: насколько кисть — узкая с острым кончиком: 1 до 12 px, к 16 px сходит на нет (шире — как было).
     П. 12: `остр` — свойство кисти `Кисть.остриё`: 0 — щетина в обойме, и узкая лежит плашмя всей шириной."""
-    return float(clamp((CH_._OSTRAYA[0] - W) / CH_._OSTRAYA[1], 0.0, 1.0)) * sharp
+    return float(clamp((CH_._SHARP[0] - W) / CH_._SHARP[1], 0.0, 1.0)) * sharp
 
 
 def _belly(W, round_, p_r=None):
@@ -983,14 +983,14 @@ def _point(with_, W, p_r, dist, palette_knife, alive=False, round_=False, sharp=
     avg = np.bincount(with_.strand, weights=with_.threshold, minlength=with_.ns) / np.maximum(np.bincount(with_.strand, minlength=with_.ns), 1)
     if resp_ <= 0:      # п. 16: текучая краска слепила пряди кисти на ребре (`_ось_подъёма`) — короткая прядь не отходит раньше соседей
         return _A_PRESSURE * dist ** 1.15 + (with_.threshold - merged * (avg - avg.min())[with_.strand])[None, :], 1.0
-    z = clamp(p_r / CH_._OSTRAYA[3], 0.0, 1.0)
+    z = clamp(p_r / CH_._SHARP[3], 0.0, 1.0)
     convergence = (1.0 - z) ** 2
     if alive:
         # кисть в одну краску: остриё мягкое, след ширится с нажимом на всём ходе, а не только у самого схода —
         # ширина травинки идёт за рукой (иначе тело следа — лента по линейке, «проволока»)
         convergence = (1.0 - clamp(p_r / _belly(W, round_), 0.0, 1.0)) ** CH_._TREMOR[3]
-    return (_A_PRESSURE * (1.0 - resp_ * CH_._OSTRAYA[5]) * dist ** 1.15 + (with_.threshold - resp_ * CH_._OSTRAYA[2] * avg[with_.strand])[None, :],
-            1.0 - resp_ * (1.0 - CH_._OSTRAYA[4]) * convergence)
+    return (_A_PRESSURE * (1.0 - resp_ * CH_._SHARP[5]) * dist ** 1.15 + (with_.threshold - resp_ * CH_._SHARP[2] * avg[with_.strand])[None, :],
+            1.0 - resp_ * (1.0 - CH_._SHARP[4]) * convergence)
 
 
 def _tremor(rng, p, W, ds, thick, no, sharp=1.0):
@@ -1079,16 +1079,16 @@ def _strands_paints(paints, layout, with_, Nc, step_k, rng, W):
     Ответ: доли красок на гребнях (Nc, nr, n), в сумме 1; порядок красок поперёк кисти — как у `_раскладка`."""
     n = len(paints)
     shares = np.array([d_ for _, d_ in paints])
-    poryadok = rng.permutation(n) if layout == 'bands' else np.arange(n)[::-1]
+    order_ = rng.permutation(n) if layout == 'bands' else np.arange(n)[::-1]
     T_ = CH_._THREE_NAR
-    borders = np.cumsum(shares[poryadok])[:-1][None, :] + T_[0] * _noise(rng, Nc, n - 1, max(T_[1] * W, T_[2]) / step_k) \
+    borders = np.cumsum(shares[order_])[:-1][None, :] + T_[0] * _noise(rng, Nc, n - 1, max(T_[1] * W, T_[2]) / step_k) \
         + T_[3] * rng.standard_normal(n - 1)[None, :]
     borders = np.sort(clamp(borders, 0.0, 1.0), axis=1)
     edges = np.concatenate([np.zeros((Nc, 1)), borders, np.ones((Nc, 1))], axis=1)            # (Nc, n + 1)
     lev, is_right = (with_.center - with_.halfwidth) / W + 0.5, (with_.center + with_.halfwidth) / W + 0.5
     common_arr = clamp(np.minimum(is_right[None, :, None], edges[:, None, 1:]) - np.maximum(lev[None, :, None], edges[:, None, :-1]), 0.0, None)
     weight = np.zeros((Nc, with_.nr, n))
-    weight[:, :, poryadok] = common_arr / np.maximum(common_arr.sum(axis=2, keepdims=True), 1e-9)
+    weight[:, :, order_] = common_arr / np.maximum(common_arr.sum(axis=2, keepdims=True), 1e-9)
     return weight
 
 
@@ -1285,7 +1285,7 @@ def _comes_off(k_, with_, palette_knife, clean, W, p, share, fast, merged, sharp
     Сорванная кисть (`быстро`) и текучая краска, слепившая пряди (`слита`), — как было. Ответ: (добавка к порогу
     (N, nr), пол порога (N,), мягкость (N,)) или None — не щетина плоской кисти, кисть уже `_ОСТРАЯ[0]` px, вытертая; не зовётся
     для мягкой кисти и не кроющей краски (она оплывает сама) — их концы как были."""
-    if palette_knife or clean or k_.shape != 'flat' or W < CH_._OSTRAYA[0]:
+    if palette_knife or clean or k_.shape != 'flat' or W < CH_._SHARP[0]:
         return None
     force = 1.0 - merged
     if force <= 0:
@@ -1357,7 +1357,7 @@ def _holds(k_, p, W, flat, speed_smooth, share, torn, even_const, no):
     кисть не встаёт на кончик и не сужает след углами (`пряди._посадка`), она кладёт всё более тонкую плёнку
     (`_Плёнка`). Вставшая (`_ТОРЕЦ`), сорванная, текучая (`ровно`), узкая с острым кончиком, а с `нет` — мастихин,
     вытертая, сухая, скупо набранная, мягкая и не кроющая — как были."""
-    if no or flat <= 0 or even_const > 0 or k_.shape != 'flat' or W < CH_._OSTRAYA[0] or _pointed(W, k_.point) >= 1.0:
+    if no or flat <= 0 or even_const > 0 or k_.shape != 'flat' or W < CH_._SHARP[0] or _pointed(W, k_.point) >= 1.0:
         return None
     convergence = np.arange(len(p)) > int(np.argmax(p))
     # п. 18г: сорванная и смахнутая кисть хвоста плашмя не кладёт вовсе — ворс за рукой распрямиться не успевает. Жест
@@ -1588,10 +1588,10 @@ def _as_blot(mask, out, spot_mask, spot_mask0, s, W):
     return mask * spot_mask
 
 
-def _along_oval(naplyv, as_oval):
+def _along_oval(bulge, as_oval):
     """Д1, строка 5: краска наплыва по местам на кисти (N, nm) — столько, сколько её при ровном овале остановки
     (`овалом`, (N, nm) или None): пряди врозь двигают кромку, а не убавляют наплыв."""
-    return naplyv if as_oval is None else naplyv * (as_oval.sum(axis=0) / np.maximum(naplyv.sum(axis=0), 1e-300))[None, :] * (naplyv.sum(axis=0) > 0)
+    return bulge if as_oval is None else bulge * (as_oval.sum(axis=0) / np.maximum(bulge.sum(axis=0), 1e-300))[None, :] * (bulge.sum(axis=0) > 0)
 
 
 def _along(offset, drags, ferrule, limit):
@@ -1684,7 +1684,7 @@ def _roller_sides(D, with_, k_, p, width_share, Out, Hg, uneven, i0, i1, f0, f1,
     rim = np.argmax(D[:, :m] > threshold, axis=1), with_.nm - 1 - np.argmax(D[:, :with_.nm - m - 1:-1] > threshold, axis=1)
     step = (W / with_.nm) * width_share                                                              # px между выборками (N,)
     n = max(int(round(V_[3] * W / ds)), 1)
-    yadro = np.hanning(n + 2)[1:-1]; yadro = yadro / yadro.sum()
+    kernel = np.hanning(n + 2)[1:-1]; kernel = kernel / kernel.sum()
     body = 0.25 * float(np.median((row / np.maximum(np.count_nonzero(D, axis=1), 1))[live]))               # Д1, строка 4: кромка для замыкания — где краски не меньше четверти средней по телу хода: тающий ряд (скруглённая остановка, сход) наружу её не выносит
     kromka_t, full_level = (np.argmax(D[:, :m] > body, axis=1), with_.nm - 1 - np.argmax(D[:, :with_.nm - m - 1:-1] > body, axis=1)), ((D[:, :m] > body).any(axis=1), (D[:, with_.nm - m:] > body).any(axis=1))
     okno_kr = max(int(round(0.5 * V_[10] * W / ds)), 1) if V_[10] > 0 else None                                   # Д1, строка 4: полуокно замыкания кромки, в шагах пути
@@ -1697,12 +1697,12 @@ def _roller_sides(D, with_, k_, p, width_share, Out, Hg, uneven, i0, i1, f0, f1,
         supply = clamp(supply[i0] * f0[:, 0] + supply[i1] * f1[:, 0], 0.0, 2.0) ** V_[4]
         part = 0.5 * force * presses * supply * live                                         # доля краски ряда — в этот бок: сколько легло в гребень, столько не легло под ворсом
         share += part
-        lay = np.convolve(part * row, yadro)                                            # выдавленное ложится позади, на длине памяти гребня
+        lay = np.convolve(part * row, kernel)                                            # выдавленное ложится позади, на длине памяти гребня
         lay, behind_end = lay[:len(p)][zh_], float(lay[len(p):].sum())
         lay[-min(len(zh_), n):] += behind_end / min(len(zh_), n)                             # что кисть не успела оставить, остаётся у конца следа
         # гребень — валик краски вдоль бока: за каждым зубцом рваной кромки он не прыгает, идёт по ней плавно
         e_ = rim[flank] if okno_kr is None else _shut(np.where(live & full_level[flank], kromka_t[flank], m if flank == 0 else with_.nm - 1 - m), okno_kr, flank)
-        kr = (np.convolve(e_ * live, yadro, 'same') / np.maximum(np.convolve(live * 1.0, yadro, 'same'), 1e-9))[zh_]
+        kr = (np.convolve(e_ * live, kernel, 'same') / np.maximum(np.convolve(live * 1.0, kernel, 'same'), 1e-9))[zh_]
         jj = (np.floor(kr).astype(np.intp)[:, None] + k) if flank == 0 else (np.ceil(kr).astype(np.intp)[:, None] - k)   # выборки от кромки внутрь (ж, K)
         d = ((jj - kr[:, None]) if flank == 0 else (kr[:, None] - jj)) * step[zh_, None] - spot
         good = (jj >= 0) & (jj < with_.nm)
@@ -1947,22 +1947,22 @@ def _settled(V, color, W, zone, one=False):
     return V0, cvet0
 
 
-def _ridge_end(naplyv, end_points, with_, s, vd, wid, ds, W):
+def _ridge_end(bulge, end_points, with_, s, vd, wid, ds, W):
     """П. 19: наплыв на остановке читается светом. Краски в наплыве столько же (`_наплыв`), но лежит она не пологой
     горкой на полширины кисти, а валом поперёк хода у кромки остановки: кисть гнала валик перед собой и оставила его
     там, где встала. `наплыв` — краска наплыва по выборкам профиля, как она легла бы горкой, (N, nm). У каждого места на
     кисти вся его краска собирается к кромке пятна касания (`_пятно`: кромка — овал, вал идёт по нему): гребень в
     `_ВАЛ_КОНЦА[0]` ширины от кромки, наружу — круто (`[2]` этой длины), к телу — полого. Объём по каждому месту на кисти тот же."""
     end = [q for q in (end_points or []) if q[0] == 1]
-    if not end or not naplyv.any():
-        return naplyv
+    if not end or not bulge.any():
+        return bulge
     _, s0, _, along_spot = end[0][:4]
     l = max(CH_._RIDGE_END[0] * W, CH_._RIDGE_END[1])
-    zh_ = np.nonzero(naplyv.any(axis=1))[0]                                                    # ряды пути, где наплыв есть
+    zh_ = np.nonzero(bulge.any(axis=1))[0]                                                    # ряды пути, где наплыв есть
     d = ((s0 - s[zh_])[:, None] - vd[zh_][:, with_.ridge_center] - along_spot[None, :]) / l - 1.0           # от гребня вала внутрь, в его длинах
-    weight = np.exp(-(d / np.where(d < 0, CH_._RIDGE_END[2], 1.0)) ** 2) * (naplyv[zh_] > 0)
-    ridge = np.zeros(naplyv.shape)
-    ridge[zh_] = weight * (naplyv.sum(axis=0) / np.maximum(weight.sum(axis=0), 1e-9))[None, :]
+    weight = np.exp(-(d / np.where(d < 0, CH_._RIDGE_END[2], 1.0)) ** 2) * (bulge[zh_] > 0)
+    ridge = np.zeros(bulge.shape)
+    ridge[zh_] = weight * (bulge.sum(axis=0) / np.maximum(weight.sum(axis=0), 1e-9))[None, :]
     return ridge
 
 
@@ -2407,9 +2407,9 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
     est_syroe = bool(wet_h.max() > 1e-4)
 
     # --- перенос краски по гребням, шаг 2 px
-    ic = np.arange(0, N, _SHK)
+    ic = np.arange(0, N, _TAPE_STEP)
     Nc = len(ic)
-    step_k = _SHK * ds
+    step_k = _TAPE_STEP * ds
     v0 = 2.0
     from_speed = ((1.0 + 1.0 / v0) / (1.0 + speed_smooth[ic] / v0)) ** (0.35 + 0.5 * k_.viscosity)
     stands = clamp(0.25 / speed_smooth[ic] - 0.5, 0.0, 6.0)          # кисть почти стоит: краска стекает на место
@@ -2557,11 +2557,11 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
             # кончик идёт по подушке своей краски: до лежащей достаёт, когда нажим её продавил
             # подушка считается от набранного и от пути в ширинах, а не от капли: капля узкой и широкой
             # кисти пустеет по-разному (у узкой почти все гребни крайние), и порог уходил за шириной
-            pad = Hg * fuller * (_PAD_0 - _PAD_STROKE_T * clamp(along_canvas / (5.0 * max(W, CH_._OSTRAYA[0])), 0.0, 1.0)) / (0.9 * mt)
+            pad = Hg * fuller * (_PAD_0 - _PAD_STROKE_T * clamp(along_canvas / (5.0 * max(W, CH_._SHARP[0])), 0.0, 1.0)) / (0.9 * mt)
             # волоски держит одна обойма: кисть лежит на своей краске вся, бедная прядь — на подушке соседей
             shared = float((pad * k).sum() / max(k.sum(), 1e-6))
             pad = clamp((0.25 * pad + 0.75 * shared) * u_kraya_vt, 0.0, 1.2)
-            porog_vt = M_.rubs(soft_n, _THRESHOLD_RUB + _PAD * pad - _STROKE_T_RUB * clamp(along_wet / (10.0 * max(W, CH_._OSTRAYA[0])), 0.0, 1.0), _PAD * pad, wet_film[c] / mt)   # п. 10: подушку узкой кисти ход выдавливает за те же px, что у кисти 16; 4в: полная мягкая кисть ложится своей краской в лежащий сырой слой и под лёгкой рукой
+            porog_vt = M_.rubs(soft_n, _THRESHOLD_RUB + _PAD * pad - _STROKE_T_RUB * clamp(along_wet / (10.0 * max(W, CH_._SHARP[0])), 0.0, 1.0), _PAD * pad, wet_film[c] / mt)   # п. 10: подушку узкой кисти ход выдавливает за те же px, что у кисти 16; 4в: полная мягкая кисть ложится своей краской в лежащий сырой слой и под лёгкой рукой
             vt = clamp((nazhim_vt[c] - porog_vt) / _SOFT_RUB, 0.0, 1.0)
             vt = vt * vt * (3.0 - 2.0 * vt)
             Rub[c] = vt
@@ -2645,7 +2645,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
 
     if zhk is not None: k_._consumption = _into_load(mesto_g, charge / np.maximum(charge0, 1e-12), drop / np.maximum(zhk[1], 1e-12), with_.exists)   # Д-1: с этим начнётся следующий ход; Д-1-2: убыль ворса — объём, пришедший на кончик
     # --- с шага переноса на шаг пути (линейно) и на выборку профиля
-    if_ = np.arange(N) / _SHK
+    if_ = np.arange(N) / _TAPE_STEP
     i0 = np.minimum(if_.astype(np.intp), Nc - 1)
     i1 = np.minimum(i0 + 1, Nc - 1)
     f1 = (if_ - i0)[:, None]
@@ -2711,8 +2711,8 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
         D = D * (1.0 - (sides[:, :1] / (yakor_l + with_.half_width)) * (with_.u < yakor_l)[None, :]
                  - (sides[:, 1:] / (with_.half_width - yakor_p)) * (with_.u > yakor_p)[None, :])
     D = _roller_sides(gap_map.open_seam(D, with_, wid, tau * ds, None if rvet is None else rvet.touched_flag), with_, k_, p, width_share, Out, Hg, uneven, i0, i1, f0, f1, ds, W, thick, soft_n is not None or clean or sparingly is not None or _dry(k_, load) or turbidity < 1.0)   # п. 19: валик по бокам (текучая краска его ровняет сама, `_текучая`)
-    clot = Clot[i0][:, g_] * (wid / _SHK) * (1.0 if spot_mask is None else spot_mask)                       # сгусток — на шаги своего отрезка поровну
-    if Napl is not None and Napl.any(): clot = clot + _ridge_end(_along_oval(Napl[i0][:, g_] * (wid / _SHK) * spot_mask, None if spot_mask0 is None else Napl0[i0][:, g_] * (wid / _SHK) * spot_mask0), end_points, with_, path['s'], _along(offset, vdol_k * drags, ferrule, limit), wid, ds, W)   # п. 19: наплыв — валом у кромки остановки
+    clot = Clot[i0][:, g_] * (wid / _TAPE_STEP) * (1.0 if spot_mask is None else spot_mask)                       # сгусток — на шаги своего отрезка поровну
+    if Napl is not None and Napl.any(): clot = clot + _ridge_end(_along_oval(Napl[i0][:, g_] * (wid / _TAPE_STEP) * spot_mask, None if spot_mask0 is None else Napl0[i0][:, g_] * (wid / _TAPE_STEP) * spot_mask0), end_points, with_, path['s'], _along(offset, vdol_k * drags, ferrule, limit), wid, ds, W)   # п. 19: наплыв — валом у кромки остановки
     if clot.any():
         D += M_.release_val(soft_n, clot) * (0.6 + 0.4 * with_.profile)[None, :]   # К5: сгусток и наплыв сходят с кисти той же отдачей
     Xl, Yl = X - bx0, Y - by0

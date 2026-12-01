@@ -5,7 +5,7 @@ import numpy as np
 
 from .fast import clamp, cover
 
-from .numbers import _STEP_PATH, _SHK, _JAB, _JAB_CONSUMPTION, _JAB_CIRCLE, _JAB_TUFT, _JAB_SHARP, _A_PRESSURE, _SHORT, _OSTRAYA
+from .numbers import _STEP_PATH, _TAPE_STEP, _JAB, _JAB_CONSUMPTION, _JAB_CIRCLE, _JAB_TUFT, _JAB_SHARP, _A_PRESSURE, _SHORT, _SHARP
 
 
 # ------------------------------------------------------- компактная строка (А-3)
@@ -387,13 +387,13 @@ def _imprint_tuft(point, k_, along):
     расстоянии от оси пучка в круге сечения (Н-2, `укладка._порог_пучка`); длина — ширина следа при этом нажиме
     (`укладка._расп`: распластывание кисти). Ответ — точки ядра (n, столбцов как у точки), нажим на концах 0."""
     W, pressure = float(k_.width), float(clamp(point[2], 0.0, 1.0))
-    sharp = float(clamp((_OSTRAYA[0] - W) / _OSTRAYA[1], 0.0, 1.0)) * float(getattr(k_, 'point', 1.0))   # как `укладка._острая`: узкая кисть с острым кончиком
+    sharp = float(clamp((_SHARP[0] - W) / _SHARP[1], 0.0, 1.0)) * float(getattr(k_, 'point', 1.0))   # как `укладка._острая`: узкая кисть с острым кончиком
     if k_.shape == 'round_':
         spread = float(getattr(k_, 'flattening', 0.4))
         wider = spread + (1.0 - spread) * (pressure / 0.85) ** 0.6 * (1.0 + 0.9 * float(clamp(pressure - 0.85, 0.0, 0.15)))
         # касание-2: у узкой кисти с острым кончиком порог крайних гребней ниже (`укладка._остриё`, `_ОСТРАЯ[5]`) — нажим по
         # хорде считается от него же, иначе все гребни вставали на всей длине отпечатка и пятно выходило бруском
-        A_ = _A_PRESSURE * (1.0 - _OSTRAYA[5] * sharp)
+        A_ = _A_PRESSURE * (1.0 - _SHARP[5] * sharp)
         reaches = min(max((pressure - 0.04) / A_, 0.0) ** (1.0 / 1.15), 1.0)
         length = max(_JAB_CIRCLE[0] * reaches * wider * W, 1.6) * supply_fringe(W)   # Н-2: с запасом на бахрому — круг пучка не режет конец пути
     else:
@@ -456,7 +456,7 @@ def _path(points, k_, rng):
     S = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(Q, axis=0).T))])
     L = float(S[-1])
     N = max(3, int(np.ceil(L / _STEP_PATH - 1e-6)) + 1)       # 1e-6: длина ровно в шаг не должна зависеть от округления
-    N += (-(N - 1)) % _SHK                                    # число шагов кратно шагу переноса
+    N += (-(N - 1)) % _TAPE_STEP                                    # число шагов кратно шагу переноса
     s = np.linspace(0.0, L, N)
     ds = L / (N - 1)
     x = np.interp(s, S, Q[:, 0])

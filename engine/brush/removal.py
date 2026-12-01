@@ -394,9 +394,9 @@ def scraper(canvas, points, width, seed, layers):
             if V <= 0 or total <= 0:
                 continue
             # полосы: доля объёма валика от внешнего края внутрь — по порядку порций
-            poryadok = np.argsort(-t, axis=None)
+            order_ = np.argsort(-t, axis=None)
             accum = np.empty(shape.size)
-            accum[poryadok] = np.cumsum(shape.ravel()[poryadok]) / total
+            accum[order_] = np.cumsum(shape.ravel()[order_]) / total
             accum = accum.reshape(shape.shape)
             border = 0.0
             for volume, ks in portions:

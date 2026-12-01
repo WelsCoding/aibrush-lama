@@ -84,13 +84,13 @@ def _layout(paints, layout, with_, Nc, ds_k, rng, thick=0.0, width_bands=None):
                 until += max(width_bands * n * shares[q] / shares.sum() * float(np.exp(0.35 * rng.standard_normal())), 1.0)
             indexes[k] = q
         return np.broadcast_to(indexes, (Nc, nr))
-    poryadok = rng.permutation(n) if layout == 'bands' else np.arange(n)[::-1]
-    borders = np.cumsum(shares[poryadok])[:-1]
+    order_ = rng.permutation(n) if layout == 'bands' else np.arange(n)[::-1]
+    borders = np.cumsum(shares[order_])[:-1]
     borders = borders[None, :] + _noise(rng, Nc, n - 1, 110.0 / ds_k) * (0.05 * (1.0 - thick)) \
         + 0.03 * rng.standard_normal(n - 1)[None, :]
     spot = with_.center / W + 0.5 + 0.02 * rng.standard_normal(nr)
     band = (spot[None, :, None] > borders[:, None, :]).sum(axis=2)
-    return poryadok[band]
+    return order_[band]
 
 
 def _convergence_along(sc, a, b, rim):

@@ -43,16 +43,16 @@ def _tables():
     from .canvas import Row
     try:
         from numpy._core import multiarray as M_, numeric as CH_
-        yadro = ('numpy._core', 'numpy.core')
+        core_paths = ('numpy._core', 'numpy.core')
     except ImportError:                              # numpy 1.x
         from numpy.core import multiarray as M_, numeric as CH_
-        yadro = ('numpy.core', 'numpy._core')
+        core_paths = ('numpy.core', 'numpy._core')
     # классы-данные движка: объект — через __new__ и состояние, конструктор не зовётся
     classes = (Brush, Loaded, _Paints, Sameness, Response, Tiles)
     arrays = (np.ndarray, Stroke_t, Row)                 # собираются только через `_reconstruct`
     names = {(k_.__module__, k_.__qualname__): k_ for k_ in classes + arrays + (Paint, Mix)}
     names[('numpy', 'dtype')] = np.dtype
-    for p_ in yadro:                                   # файл мог писать другой numpy: имя модуля ядра у 1.x и 2.x разное
+    for p_ in core_paths:                                   # файл мог писать другой numpy: имя модуля ядра у 1.x и 2.x разное
         names[(p_ + '.multiarray', '_reconstruct')] = M_._reconstruct
         names[(p_ + '.multiarray', 'scalar')] = M_.scalar
         if hasattr(CH_, '_frombuffer'):

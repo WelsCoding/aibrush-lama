@@ -8,7 +8,7 @@ from .fast import clamp, cover, along_counts, along_ridge, between_steps, along_
 
 from .paint import from_ks, v_ks, BANDS
 from . import numbers as CH_
-from .numbers import _SHK
+from .numbers import _TAPE_STEP
 from .strands import _noise
 
 
@@ -307,7 +307,7 @@ class Edge:
         self.threshold = 0.2 + m_ * (flank[0] - 0.2 + (flank[1] - flank[0]) * clamp(0.5 + 0.6 * _noise(rng, N, 2, max(0.5 * W, 8.0) / ds), 0.0, 1.0))   # (N, 2)
         # п. 13 (хвост 11ж): у кисти уже 16 px бок мельче вместе с шириной (как кромка по сырому, `укладка._узко`): иначе кисть
         # 6 px — вся «бок», в три гребня клала нить в 2 px, а в два гребня (без струй и краёв) — брусок, по сиду
-        self.carries = CH_.carry_at_edge((with_.half_width - np.abs(with_.u)) / min(W / CH_._OSTRAYA[0], 1.0))    # (nm,)
+        self.carries = CH_.carry_at_edge((with_.half_width - np.abs(with_.u)) / min(W / CH_._SHARP[0], 1.0))    # (nm,)
         self.st = (with_.u > 0).astype(np.intp)
         self.wet_amount = wet_amount
         self.thin_factor = thin_factor
@@ -487,7 +487,7 @@ class Ridge:
         st = np.repeat([0, 1], n)
         edge = np.where(st == 0, 0, with_.nr - 1)
         X, Y = on_canvas(u, with_.strand[edge], lag[edge], np.zeros(2 * n))
-        d = self.volume[i0][:, st] * (np.tile(weight, 2) / _SHK)[None, :]     # объём шага переноса — на его шаги пути поровну
+        d = self.volume[i0][:, st] * (np.tile(weight, 2) / _TAPE_STEP)[None, :]     # объём шага переноса — на его шаги пути поровну
         ii, jj = np.nonzero(d > 0.0)
         d = along_counts(d, ii, jj)
         c_ = from_ks(self.ks)[i0[ii], st[jj]]

@@ -391,10 +391,10 @@ def palette_from(sample, n=12, path=None):
     for y0 in range(0, a.shape[0], 256):                # ближайший замес каждому пикселю образца — кусками
         j[y0:y0 + 256] = ((_to_points(a[y0:y0 + 256])[..., None, :] - t_c) ** 2).sum(-1).argmin(-1)
     shares = np.bincount(j.ravel(), minlength=len(rgb)) / j.size
-    poryadok = sorted(range(len(rgb)), key=lambda i: -float(oklab(rgb[i].astype(np.float64))[0]))
+    order_ = sorted(range(len(rgb)), key=lambda i: -float(oklab(rgb[i].astype(np.float64))[0]))
     ch_ = Draft()
     ch_.shares = {}
-    for i in poryadok:
+    for i in order_:
         if shares[i] <= 0 and len(ch_) >= 1:
             continue
         name = imya_cveta(rgb[i])
