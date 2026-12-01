@@ -1,23 +1,27 @@
-"""К-12, Б-9: зеркало однообразия — что у серии мазков одинаково и насколько их места похожи на сетку или случай.
+"""K-12, B-9: the mirror of sameness — what is alike in a series of passes and how much their places look like a grid or
+like chance.
 
-Только читает журнал (`Холст(…, журнал=)` или файл .jsonl): холст, сиды и журнал не меняются, случайных чисел нет.
-Зона — мазки журнала с этим "object", "stage" (от пометки выше, как у `кисть.повтор --object`), "layer", центром в
-области или перечнем: номерами строк журнала или самими строками (словари). Мазки слоя, убранного "layer_drop", не
-считаются; снятия ("tool") — тоже.
+It only reads the journal (`Canvas(…, journal=)` or a .jsonl file): the canvas, the seeds and the journal are not changed,
+there are no random numbers. The zone — the passes of the journal with this "object", "stage" (from the mark above, as at
+`brush.replay --object`), "layer", a centre in the region or a list: by the numbers of the rows of the journal or by the
+rows themselves (dicts). The passes of a layer removed by "layer_drop" are not counted; removals ("tool") — neither.
 
-Что меряется у каждого мазка (по строке журнала): длина пути (ломаная по точкам строки "ctrl" / "points" / "core"),
-наклон хорды начало → конец (° 0–180: 0 — вдоль x, 90 — вдоль y вниз), изгиб (длина / хорда), ширина ("size" или
-кисти), профиль нажима ("pressure", "end", "entry" строки или нажим точек "core" пятью отсчётами), кисть (поля кисти
-без имени и ширины: кисти, заведённые заново с теми же полями, — одна), цвет, нагрузка ("load"), центр (середина
-пути). Узость признака — 1 − ln(n_эфф) / ln(min(6, мазков)), где n_эфф = exp(энтропия) — сколько вариантов у признака
-на деле: длина и ширина — ступенями вдвое, наклон — по 30°, нагрузка — по 0,1, остальное — как есть. «Один приём с
-дрожанием» — среднее узости длины, наклона, ширины, нажима и кисти, 0–1. Это зеркало, не запрет: что делать с цифрой,
-решает модель.
+What is measured at every pass (by the row of the journal): the length of the path (a polyline by the points of the row
+"ctrl" / "points" / "core"), the tilt of the chord start → end (° 0–180: 0 — along x, 90 — along y downwards), the bend
+(the length / the chord), the width ("size" or of the brush), the profile of the pressure ("pressure", "end", "entry" of
+the row or the pressure of the points "core" by five readings), the brush (the fields of the brush without the name and the
+width: brushes made anew with the same fields — one), the colour, the load ("load"), the centre (the middle of the path).
+The narrowness of a feature — 1 − ln(n_eff) / ln(min(6, the passes)), where n_eff = exp(entropy) — how many variants a
+feature really has: the length and the width — in steps of two, the tilt — by 30°, the load — by 0.1, the rest — as it is.
+'One manner with a tremble' — the mean of the narrowness of the length, the tilt, the width, the pressure and the brush,
+0–1. This is a mirror, not a ban: what to do with the number the model decides.
 
-Раскраска точками (М-12): у каждого хода — длина пути / ширина и площадь следа (длина × ширина + круг ширины: след
-касания без пути — круг); в сводке `'stroke_t'` — p10/p50/p90 длины/ширины, доля ходов короче `КОРОТКИЙ` своей ширины,
-площадь p50 (мм² по px/мм журнала, px²). От доли `ДОЛЯ_ТОЧЕК` в словах — «N % ходов короче 1,5 своей ширины — похоже на
-раскраску точками, а не мазки», у мест — в `'narrow'`. В оценку «один приём» не идёт.
+Colouring in points (M-12): at every pass — the length of the path / the width and the area of the track (the length ×
+the width + a circle of the width: a track of a touch without a path — a circle); in the summary `'stroke_t'` — p10/p50/p90
+of the length/width, the share of the passes shorter than `SHORT` of their width, the area p50 (mm² by the px/mm of the
+journal, px²). From the share `SHARE_POINTS` in the words — 'N % of the passes are shorter than 1.5 of their
+width — it looks like colouring in points and not passes', at the places — in `'narrow'`. It does not go into the score
+'one manner'.
 """
 import json
 import math
@@ -25,15 +29,15 @@ import os
 
 import numpy as np
 
-VARIANTS = 6               # n_эфф, при котором признак разнообразен (узость 0)
-THRESHOLD = 0.5                 # от этой оценки отчёт говорит «похоже на один приём» / «похоже на сетку»
-PRIZNAKI = ('length', 'tilt_val', 'width', 'pressure', 'brush')      # из них оценка
-_WITHOUT = ('name', 'width', 'width_mm')                            # поля кисти, что не делают её другой
-SHORT = 1.5              # М-12: ход короче стольких своих ширин — «точка»
-SHARE_POINTS = 0.3            # М-12: от такой доли точек — в словах и у места (журналы «Бара»: точками 52 %, письмо 3 %)
+VARIANTS = 6               # the n_eff at which a feature is diverse (the narrowness 0)
+THRESHOLD = 0.5                 # from this score the report says 'it looks like one manner' / 'it looks like a grid'
+PRIZNAKI = ('length', 'tilt_val', 'width', 'pressure', 'brush')      # the score is out of them
+_WITHOUT = ('name', 'width', 'width_mm')                            # the fields of a brush that do not make it another one
+SHORT = 1.5              # M-12: a pass shorter than this many of its widths — a 'point'
+SHARE_POINTS = 0.3            # M-12: from such a share of points — in the words and at a place (the journals of the bar: 52 % in points, 3 % writing)
 
 
-# ---------------------------------------------------------------- журнал -> мазки
+# ---------------------------------------------------------------- the journal -> the passes
 
 def _lines(journal):
     if isinstance(journal, (str, os.PathLike)):
@@ -46,15 +50,15 @@ def _lines(journal):
 
 
 class _Reader:
-    """Разбор журнала по строкам с памятью (кисти, набранное, пометка, вытертые) — `мазки_журнала` разом, `Дочитка`
-    — по мере роста файла."""
+    """The parsing of the journal by rows with memory (the brushes, what is picked, the mark, the wiped ones) —
+    `strokes_journal` at once, `Readthrough` — as the file grows."""
 
     def __init__(self, brushes=None, meta=None):
         self.brushes = {} if brushes is None else brushes
         self.meta = {} if meta is None else meta
         self.picked, self.strokes, self.px_mm, self.clean = {}, [], None, set()
-        self.mixes, self.mix_brushes = {}, {}      # М-1: палитра по строкам "palette" и замес, набранный кистью
-        self.line_pick = {}                      # долг 2 Нт-5: строка набора кисти и поле цвета в ней — для 'намешано'
+        self.mixes, self.mix_brushes = {}, {}      # M-1: the palette by the rows "palette" and the mix picked by the brush
+        self.line_pick = {}                      # debt 2 of Nt-5: the row of the picking of the brush and the field of the colour in it — for 'mixed_in'
         self.txt = {'stage': None, 'object': None}
 
     def journal_rows(self, pairs):
@@ -84,7 +88,7 @@ class _Reader:
                 picked[z_['brush']] = z_['pick']
                 self.mix_brushes[z_['brush']] = z_.get('swatch')
                 self.line_pick[z_['brush']] = (z_, 'pick')
-            if isinstance(z_.get('load_brush'), str):          # Д-1: набор живой краски — как "pick"
+            if isinstance(z_.get('load_brush'), str):          # D-1: the picking of live paint — as "pick"
                 picked[z_['load_brush']] = z_.get('color', z_.get('colors'))
                 self.mix_brushes[z_['load_brush']] = z_.get('swatch')
                 self.line_pick[z_['load_brush']] = (z_, 'color')
@@ -103,11 +107,11 @@ class _Reader:
                 mix = self.mix_brushes.get(name)
                 from_where = self.line_pick.get(name)
             if isinstance(mix, str) and self.mixes.get(mix) is not None:
-                c_ = self.mixes[mix]                   # правленый замес: цвет — из строки палитры, как у повтора
+                c_ = self.mixes[mix]                   # an edited mix: the colour — out of the row of the palette, as at a replay
             elif z_.get('layout') == MIXED_IN and from_where is not None and c_ is not None:
-                c_ = _color_mixed_in(*from_where) or c_         # долг 2 Нт-5: краски слиты на кисти — цвет хода их смесь, не первая
+                c_ = _color_mixed_in(*from_where) or c_         # debt 2 of Nt-5: the paints are merged on the brush — the colour of the pass is their mixture, not the first one
             if isinstance(mix, list) and any(and_ is None for and_ in mix):
-                mix = None                             # набор, где не всё с палитры, — не с палитры
+                mix = None                             # a picking where not everything is from the palette — not from the palette
             if c_ is not None and len(c_) and isinstance(c_[0], (list, tuple)):
                 c_ = c_[0]
             wiped = name in clean or bool(z_.get('wipe'))
@@ -122,9 +126,10 @@ class _Reader:
 
 
 def _color_mixed_in(z_, field):
-    """Долг 2 Нт-5: цвет хода с раскладкой 'mixed_in' — смесь набора строки `з` (поле "color" / "colors" или "pick",
-    вид — "paint") тем же счётом, что у холста: `инструмент.разобрать_цвет`, затем `набор.намешать` (медиум разбавляет,
-    не белит), sRGB 0–255. Одна краска — None (цвет хода — она сама)."""
+    """Debt 2 of Nt-5: the colour of a pass with the layout 'mixed_in' — the mixture of the picking of the row `z_` (the
+    field "color" / "colors" or "pick", the look — "paint") with the same count as at the canvas: `tool.parse_color`, then
+    `pick.mix_in` (a medium dilutes and does not whiten), sRGB 0–255. One paint — None (the colour of the pass — it
+    itself)."""
     from .replay import _color
     from .tool import parse_color
     from .paint import to_linear, from_linear
@@ -140,21 +145,22 @@ def _color_mixed_in(z_, field):
 
 
 def strokes_journal(journal, brushes=None, meta=None):
-    """Мазки журнала (путь, строки или байты) — список словарей: 'number' (строка журнала), 'record' (сама строка),
-    'stage', 'subject', 'layer', 'brush' (ключ полей кисти), 'brush_name', 'width', 'color' (sRGB первой краски набора или
-    None; у раскладки 'mixed_in' — смеси набора, как её кладёт холст),
-    'wiped' (кисть вытерта или заведена между прошлым своим ходом и этим). кисти — {имя: (ключ, ширина px)} из начала
-    журнала (для куска, чьи кисти заведены раньше); дополняется. мета — словарь: в него 'canvas' (ширина, высота) и
-    'px_на_мм' из строки "canvas"."""
+    """The passes of a journal (a path, rows or bytes) — a list of dicts: 'number' (the row of the journal), 'record' (the
+    row itself), 'stage', 'subject', 'layer', 'brush' (the key of the fields of the brush), 'brush_name', 'width', 'color'
+    (sRGB of the first paint of the picking or None; at the layout 'mixed_in' — of the mixture of the picking, as the canvas
+    lays it), 'wiped' (the brush was wiped or made between its previous own pass and this one). `brushes` — {name: (the
+    key, the width in px)} from the start of the journal (for a piece whose brushes were made earlier); it is filled up.
+    `meta` — a dict: into it 'canvas' (the width, the height) and 'px_on_mm' out of the row "canvas"."""
     if isinstance(journal, (bytes, bytearray)):
         journal = bytes(journal).decode('utf-8').splitlines()
     return _Reader(brushes, meta).journal_rows(_lines(journal))
 
 
 class Readthrough:
-    """Журнал листа, что растёт по ходу письма (подсказка С14): каждый `мазки()` дочитывает только новые полные строки.
-    Файл переписан (перезапуск с сохранения обрезал его, лист с начала) — последняя прочитанная строка не на месте, —
-    читается с начала. Признаки мазков (`_признаки_мазка`) считаются раз."""
+    """The journal of a sheet that grows as the writing goes (the hint C14): every `strokes()` reads through only the new
+    complete rows. The file was rewritten (a restart from a save cut it short, the sheet from the beginning) — the last row
+    read is not in place — it is read from the beginning. The features of the passes (`_stroke_features`) are counted
+    once."""
 
     def __init__(self, path):
         self.path = os.fspath(path)
@@ -187,8 +193,8 @@ class Readthrough:
 
 
 def select(strokes, subject=None, stage=None, layer=None, region=None, indexes=None):
-    """Мазки зоны: "object", "stage", "layer" (сравнение строкой; список — любой из), центр в области (x0, y0, x1,
-    y1), номера строк журнала."""
+    """The passes of a zone: "object", "stage", "layer" (compared as a string; a list — any of), a centre in the region
+    (x0, y0, x1, y1), the numbers of the rows of the journal."""
     def yes(v, needed):
         if needed is None:
             return True
@@ -232,16 +238,16 @@ def _stroke_features(m_):
     if 'core' in z_ and 'ctrl' not in z_ and a.shape[1] >= 3 and len(a) > 1:
         d = np.concatenate([[0.0], np.cumsum(seg)])
         np_ = np.interp(np.linspace(0, d[-1], 5), d, a[:, 2])
-        pressure = 'точки ' + ' '.join(f'{v:.1f}' for v in np_)
+        pressure = 'points ' + ' '.join(f'{v:.1f}' for v in np_)
     else:
         r_ = z_.get('pressure')
         pressure = (f'{float(r_):.2f}' if isinstance(r_, (int, float)) else ('along' if r_ is not None else '—'))
         pressure += f' «{z_["end"]}»' if z_.get('end') else ''
-        pressure += f' вход {z_["entry"]}' if z_.get('entry') is not None else ''
+        pressure += f' entry {z_["entry"]}' if z_.get('entry') is not None else ''
     r_ = m_['width'] / 2.0
     frame = ((float(t_[:, 0].min()) - r_, float(t_[:, 1].min()) - r_, float(t_[:, 0].max()) + r_, float(t_[:, 1].max()) + r_)
              if len(t_) else (0.0, 0.0, 0.0, 0.0))
-    lines = z_.get('lines') or None                   # К-14б: ход кистью из пучков — линии пучков [[длина px, ширина px, нажим], …]
+    lines = z_.get('lines') or None                   # K-14b: a pass of a brush of tufts — the lines of the tufts [[the length px, the width px, the pressure], …]
     p_ = {'lines': None if lines is None else np.asarray(lines, np.float64).reshape(len(lines), -1),
          'length': len_, 'tilt_val': tilt_val, 'curvature': len_ / h_dl if h_dl > 1e-6 else math.nan, 'width': m_['width'], 'frame': frame,
          'pressure': pressure, 'load': float(z_['load']) if isinstance(z_.get('load'), (int, float)) else math.nan,
@@ -251,8 +257,9 @@ def _stroke_features(m_):
 
 
 def _along_lines(p_, field):
-    """К-14б: значения признака серии — у хода кистью из пучков (`Кисть.просветы`, строка с "lines") по одному на линию
-    пучка (длина касания, ширина пучка), у остальных — одно на ход. поле — 'length' или 'width'."""
+    """K-14b: the values of a feature of a series — at a pass of a brush of tufts (`Brush.tufts`, a row with "lines") one
+    per line of a tuft (the length of the touch, the width of the tuft), at the rest — one per pass. `field` — 'length' or
+    'width'."""
     k = {'length': 0, 'width': 1}[field]
     v = []
     for q in p_:
@@ -264,20 +271,21 @@ def _along_lines(p_, field):
 
 
 def _pressure_along_lines(p_):
-    """К-14б: профили нажима серии; у линии пучка — профиль хода и её нажим сверх порога касания пучка ступенями 0,1."""
+    """K-14b: the profiles of the pressure of a series; at a line of a tuft — the profile of the pass and its pressure above
+    the threshold of the touch of the tuft in steps of 0.1."""
     v = []
     for q in p_:
         if q['lines'] is None:
             v.append(q['pressure'])
         else:
-            v.extend(f'{q["pressure"]} · пучок {n_:.1f}' for n_ in q['lines'][:, 2])
+            v.extend(f'{q["pressure"]} · a tuft {n_:.1f}' for n_ in q['lines'][:, 2])
     return v
 
 
-# ---------------------------------------------------------------- статистика
+# ---------------------------------------------------------------- the statistics
 
 def _eff(marks):
-    """exp(энтропия) меток: сколько вариантов на деле."""
+    """exp(entropy) of the marks: how many variants there really are."""
     _, n = np.unique(np.asarray(marks), return_counts=True)
     p = n / n.sum()
     return float(math.exp(-(p * np.log(p)).sum()))
@@ -311,7 +319,7 @@ def _angular(v):
     avg = float(np.degrees(np.angle(z)) / 2 % 180.0)
     R = float(abs(z))
     σ = float(np.degrees(math.sqrt(max(-2 * math.log(max(R, 1e-12)), 0.0))) / 2)
-    k_ = np.floor(((v + 15.0) % 180.0) / 30.0).astype(int)              # 6 корзин по 30°, 0° — в середине первой
+    k_ = np.floor(((v + 15.0) % 180.0) / 30.0).astype(int)              # 6 baskets of 30°, 0° — in the middle of the first
     _, n = np.unique(k_, return_counts=True)
     main = sorted(((int(c), int(m)) for c, m in zip(*np.unique(k_, return_counts=True))), key=lambda t: -t[1])
     return {'avg': round(avg, 1), 'sigma': round(σ, 1), 'R': round(R, 3), 'eff': round(_eff(k_), 2), 'n': int(v.size),
@@ -319,8 +327,9 @@ def _angular(v):
 
 
 def _categories(v):
-    # М-11: счёт словарём, не массивом строк numpy (ширина — по длиннейшей строке ×4 байта: ключи кистей на 210 тыс.
-    # ходов — 1,3 ГБ); порядок значений — тот же, что у np.unique (по кодам), счёт и argsort — те же
+    # M-11: the count by a dict and not by an array of numpy strings (the width — by the longest string ×4 bytes: the keys
+    # of the brushes at 210 thousand passes — 1.3 GB); the order of the values — the same as at np.unique (by the codes),
+    # the count and the argsort — the same
     count = {}
     for x in v:
         x = str(x)
@@ -329,15 +338,16 @@ def _categories(v):
     n = np.asarray([count[x] for x in val])
     i = np.argsort(-n)
     p = n / n.sum()
-    return {'different': int(len(val)), 'frequent': str(val[i[0]]), 'доля частого': round(float(n[i[0]] / n.sum()), 3),
+    return {'different': int(len(val)), 'frequent': str(val[i[0]]), 'share_frequent': round(float(n[i[0]] / n.sum()), 3),
             'eff': round(float(math.exp(-(p * np.log(p)).sum())), 2), 'n': int(n.sum()),
             'main': [(str(val[j]), round(float(n[j] / n.sum()), 3)) for j in i[:3]]}
 
 
 def _mixes(strokes):
-    """М-1: замесы зоны — сколько разных имён замесов у ходов с краской, доля ходов не с палитры (цвет без имени
-    замеса), сколько таких и разных цветов у них; 'first' — (ходов, не с палитры, разных) первых `подсказки.ФОРМУЛА_ХОДОВ`
-    ходов с краской, если по ним звучит подсказка «цвет формулой» (С16), иначе None."""
+    """M-1: the mixes of a zone — how many different names of mixes at the passes with paint, the share of the passes not
+    from the palette (a colour without the name of a mix), how many such ones and how many different colours they have;
+    'first_rows' — (the passes, not from the palette, different) of the first `hints.FORMULA_STROKES` passes with paint, if
+    the hint 'a colour by a formula' (C16) sounds over them, otherwise None."""
     from .hints import FORMULA_STROKES, FORMULA_SHARE
     s_kraskoi = [m_ for m_ in strokes if m_['color'] is not None]
     if not s_kraskoi:
@@ -355,7 +365,7 @@ def _mixes(strokes):
         if len(pb) >= FORMULA_SHARE * len(p_) and r_ >= FORMULA_SHARE * len(pb):
             first_rows = (len(p_), len(pb), r_)
     return {'mix_count': len(names), 'not_from_palette': round(len(without) / len(s_kraskoi), 3), 'without_name': len(without),
-            'разных без имени': len({m_['color'] for m_ in without}), 'n': len(s_kraskoi), 'first_rows': first_rows}
+            'different_without_name': len({m_['color'] for m_ in without}), 'n': len(s_kraskoi), 'first_rows': first_rows}
 
 
 def _cveta(cveta):
@@ -366,20 +376,21 @@ def _cveta(cveta):
     a = np.asarray(exists, np.float64)
     even_const = len({tuple(np.round(c, 2)) for c in a})
     lab = oklab(a)
-    on_eye = len({tuple(q) for q in np.floor(lab / (0.02, 0.02, 0.02)).astype(int)})    # ступень ~2 L, ΔE OKLab 0,02
+    on_eye = len({tuple(q) for q in np.floor(lab / (0.02, 0.02, 0.02)).astype(int)})    # a step of ~2 L, ΔE OKLab 0.02
     return {'different': even_const, 'by_eye': on_eye, 'n': len(exists)}
 
 
-# ---------------------------------------------------------------- Б-9 регулярность
+# ---------------------------------------------------------------- B-9 the regularity
 
-NEIGHBOURS = 8             # М-11: сколько ближайших брать у дерева разом; равных дальше — шаром
+NEIGHBOURS = 8             # M-11: how many nearest to take from the tree at once; the equal ones further — by a ball
 
 
 def _neighbours(c):
-    """Расстояние до ближайшего соседа и вектор к нему — точно как полный перебор (np.hypot, из равных — меньший
-    номер), но деревом (scipy cKDTree): n·log n и память на n, а не n² (М-11: журнал 590 тыс. строк перебором кусками
-    просил 11 ГБ). Дерево даёт кандидатов, расстояние пересчитывается тем же np.hypot; если у кандидатов последний не
-    дальше ближайшего (равных больше, чем взято), — все в шаре этого радиуса."""
+    """The distance to the nearest neighbour and the vector to it — exactly as a full search (np.hypot, of the equal ones —
+    the smaller number), but by a tree (scipy cKDTree): n·log n and the memory for n and not n² (M-11: a journal of 590
+    thousand rows asked for 11 GB when searched in pieces). The tree gives candidates, the distance is recounted by the same
+    np.hypot; if at the candidates the last one is not further than the nearest (there are more equal ones than were
+    taken), — all of them in a ball of that radius."""
     from scipy.spatial import cKDTree
     n = len(c)
     if n < 2:
@@ -394,10 +405,10 @@ def _neighbours(c):
     if k < n:
         little = np.flatnonzero(h[np.arange(n), (np.where(np.isfinite(h), h, -1.0)).argmax(1)] <= d * (1 + 1e-9) + 1e-12)
         zero = little[d[little] == 0]
-        if zero.size:                                     # центры в одной точке: сосед — меньший номер той же точки
+        if zero.size:                                     # the centres at one point: the neighbour — the smaller number of the same point
             _, gr = np.unique(c, axis=0, return_inverse=True)
             gr = gr.ravel()
-            p_ = np.lexsort((np.arange(n), gr))           # по группе, внутри — по номеру
+            p_ = np.lexsort((np.arange(n), gr))           # by the group, inside — by the number
             start_idx = np.r_[0, np.flatnonzero(np.diff(gr[p_])) + 1]
             first_idx = np.empty(n, int)
             second = np.full(n, n)
@@ -406,7 +417,7 @@ def _neighbours(c):
             second[gr[p_[more]]] = p_[more + 1]
             j[zero] = np.where(first_idx[gr[zero]] == zero, second[gr[zero]], first_idx[gr[zero]])
             little = little[d[little] > 0]
-        if little.size:                                     # равных ближайшему больше, чем взято: шаром
+        if little.size:                                     # there are more equal to the nearest than were taken: by a ball
             spheres = cKDTree(c).query_ball_point(c[little], d[little] * (1 + 1e-9) + 1e-9)
             for i, sh_ in zip(little, spheres):
                 sh_ = np.asarray([q for q in sh_ if q != i], int)
@@ -417,7 +428,7 @@ def _neighbours(c):
 
 
 def _area(c):
-    """Площадь выпуклой оболочки точек (монотонная цепь)."""
+    """The area of the convex hull of the points (a monotone chain)."""
     p = sorted(set(map(tuple, np.round(c, 6))))
     if len(p) < 3:
         return 0.0
@@ -437,8 +448,8 @@ def _area(c):
 
 
 def _evenness(v):
-    """Насколько значения равномерны на своём размахе, 0–1: D — Колмогоров против равномерного; сверх шума выборки
-    (0,87/√n — столько даёт сам равномерный случай) каждые 0,25 D снимают единицу."""
+    """How evenly the values are spread over their range, 0–1: D — Kolmogorov against the uniform one; beyond the noise of
+    the sample (0.87/√n — that much the uniform case gives by itself) every 0.25 of D takes off a unit."""
     v = np.sort(np.asarray(v, np.float64)[np.isfinite(v)])
     n = len(v)
     if n < 5 or v[-1] - v[0] < 1e-9:
@@ -450,21 +461,27 @@ def _evenness(v):
 
 
 def regularity_strokes(strokes):
-    """Б-9: по центрам, наклонам, длинам и шагу (порядок журнала) — похоже ли на сетку с дрожанием или на равномерный
-    случай. Ответ — словарь: 'grid', 'chance' 0–1, 'total' — большее из них, 'word', и из чего они:
-      'сосед σ/ср' — разброс расстояний до ближайшего соседа (сетка ~0,1–0,3, случай ~0,5, рука по форме — выше);
-      'grid' — большее из 'шаг повторён' и среднего двух: соседи на равных расстояниях (σ/ср от 0,35 к 0,1) и
-          порядок (от 0,3 к 0,8) — рука, что кроет место ровно, даёт σ/ср ~0,4 и порядок ~0,3; 'chance' — среднее
-          (R около 1, прыжки шага, ровность мест x, y, ровность наклона и длины);
-      'R' — Кларк–Эванс: ср. расстояние до соседа / 0,5·√(площадь оболочки / n) (сетка 1,4–2, случай ~1, кучно < 1);
-      'order' — |⟨e^{imφ}⟩| векторов к соседу, наибольший по m = 2, 4, 6 (ряд, квадрат, соты — 1);
-      'шаг/сосед' — медиана шага от мазка к следующему по журналу / ср. расстояние до соседа (рука и ряд ~1–2, случай —
-          прыжки через всю зону); 'шаг повторён' — доля шагов, что повторяют прошлый вектор с точностью 25 %;
-      'ровность x', 'ровность y', 'ровность наклона', 'ровность длины' — 1, когда значения ровно размазаны по размаху
-          (так даёт равномерный случай), 0 — когда сбиты к местам."""
+    """B-9: by the centres, the tilts, the lengths and the step (the order of the journal) — whether it looks like a grid
+    with a tremble or like a uniform chance. The answer — a dict: 'grid', 'case' 0–1, 'result' — the larger of them,
+    'word', and what they are made of:
+      'neighbour_sigma_mean' — the scatter of the distances to the nearest neighbour (a grid ~0.1–0.3, chance ~0.5, a
+          hand by the shape — higher);
+      'grid' — the larger of 'step_repeated' and the mean of two: neighbours at even distances (sigma/mean from 0.35 to
+          0.1) and the order (from 0.3 to 0.8) — a hand that covers a place evenly gives sigma/mean ~0.4 and an order
+          ~0.3; 'case' — the mean (R about 1, the jumps of the step, the evenness of the places x, y, the evenness of the
+          tilt and of the length);
+      'R' — Clark–Evans: the mean distance to a neighbour / 0.5·√(the area of the hull / n) (a grid 1.4–2, chance ~1,
+          crowded < 1);
+      'order_' — |⟨e^{imφ}⟩| of the vectors to the neighbour, the largest by m = 2, 4, 6 (a row, a square, a honeycomb —
+          1);
+      'step/neighbour' — the median of the step from a pass to the next one by the journal / the mean distance to a
+          neighbour (a hand and a row ~1–2, chance — jumps across the whole zone); 'step_repeated' — the share of the
+          steps that repeat the previous vector to within 25 %;
+      'evenness_x', 'evenness_y', 'evenness_tilt', 'evenness_lengths' — 1 when the values are spread evenly over the
+          range (so the uniform chance gives), 0 — when they are knocked together at places."""
     n = len(strokes)
     if n < 5:
-        return {'stroke_count': n, 'grid': 0.0, 'case': 0.0, 'result': 0.0, 'word': f'мазков {n} — мало для мерки (от 5)'}
+        return {'stroke_count': n, 'grid': 0.0, 'case': 0.0, 'result': 0.0, 'word': f'{n} passes — too few for the measure (from 5)'}
     p_ = [_stroke_features(m_) for m_ in strokes]
     c = np.asarray([q['center'] for q in p_])
     d, k_sosedu = _neighbours(c)
@@ -481,7 +498,7 @@ def regularity_strokes(strokes):
     step_repeated = float(replay.mean()) if len(replay) else 0.0
     evenness = {'x': _evenness(c[:, 0]), 'y': _evenness(c[:, 1]),
             'tilt': _evenness([q['tilt_val'] for q in p_]), 'lengths': _evenness([q['length'] for q in p_])}
-    if avg_d < 1e-9:                           # все в одной точке: сетка вырождена
+    if avg_d < 1e-9:                           # all at one point: the grid is degenerate
         grid = 1.0
     else:
         grid = max(step_repeated, float(np.mean([np.clip((0.35 - cv) / 0.25, 0, 1), np.clip((order_ - 0.3) / 0.5, 0, 1)])))
@@ -489,31 +506,32 @@ def regularity_strokes(strokes):
                             (evenness['x'] + evenness['y']) / 2, (evenness['tilt'] + evenness['lengths']) / 2]))
     result = max(grid, case)
     if result < THRESHOLD:
-        word = 'места не сетка и не равномерный случай'
+        word = 'the places are neither a grid nor a uniform chance'
     elif grid >= case:
-        why = (f'шаг к следующему повторяет прошлый у {_ch_(100 * step_repeated, 0)} % — ряды' if step_repeated >= 0.5
-                  else f'соседи на ровных расстояниях (σ/ср {_ch_(cv)}), порядок {_ch_(order_)}')
-        word = f'места похожи на сетку с дрожанием ({_ch_(grid)}): {why}'
+        why = (f'the step to the next one repeats the previous one at {_ch_(100 * step_repeated, 0)} % — rows'
+                  if step_repeated >= 0.5 else f'neighbours at even distances (sigma/mean {_ch_(cv)}), the order '
+                  f'{_ch_(order_)}')
+        word = f'the places look like a grid with a tremble ({_ch_(grid)}): {why}'
     else:
-        word = (f'места похожи на равномерный случай ({_ch_(case)}): R {_ch_(R)}, шаг к следующему — '
-                 f'{_ch_(step_neighbour, 1)} расстояния до соседа (прыжки)')
+        word = (f'the places look like a uniform chance ({_ch_(case)}): R {_ch_(R)}, the step to the next one — '
+                 f'{_ch_(step_neighbour, 1)} of the distance to a neighbour (jumps)')
     return {'stroke_count': n, 'grid': round(grid, 3), 'case': round(case, 3), 'result': round(result, 3), 'word': word,
-            'сосед ср': round(avg_d, 2), 'сосед σ/ср': round(cv, 3), 'R': round(R, 3), 'order_': round(order_, 3),
-            'step/neighbour': round(step_neighbour, 3), 'шаг повторён': round(step_repeated, 3),
-            **{f'ровность {k_}': round(v, 3) for k_, v in evenness.items()}}
+            'neighbour_mean': round(avg_d, 2), 'neighbour_sigma_mean': round(cv, 3), 'R': round(R, 3), 'order_': round(order_, 3),
+            'step/neighbour': round(step_neighbour, 3), 'step_repeated': round(step_repeated, 3),
+            **{f'evenness_{k_}': round(v, 3) for k_, v in evenness.items()}}
 
 
-# ---------------------------------------------------------------- К-12 отчёт
+# ---------------------------------------------------------------- the K-12 report
 
 def _ch_(v, n=2):
     return f'{v:.{n}f}'.replace('.', ',')
 
 
 class Sameness:
-    """Отчёт зеркала: `оценка` 0–1 («один приём с дрожанием»), `слова` — строка, что узко; `сводка` — числа по
-    признакам ('length', 'tilt', 'bend', 'width', 'pressure', 'brush', 'end', 'colours', 'load' и 'narrowness' каждого),
-    `регулярность` — Б-9 (`регулярность_мазков`), `мазков`, `номера` — строки журнала зоны. `о['length']` — то же, что
-    `о.сводка['length']`; print(о) — слова."""
+    """The report of the mirror: `score` 0–1 ('one manner with a tremble'), `words` — the line about what is narrow;
+    `summary` — the numbers by the features ('length', 'tilt_val', 'curvature', 'width', 'pressure', 'brush', 'cveta',
+    'mixes', 'load' and 'narrowness' of each), `regularity` — B-9 (`regularity_strokes`), `stroke_count`, `indexes` —
+    the rows of the journal of the zone. `r['length']` — the same as `r.summary['length']`; print(r) — the words."""
     __slots__ = ('score', 'words', 'summary', 'regularity', 'stroke_count', 'indexes', 'zone', 'spots', 'subjects', 'cells',
                  'cell', 'map_', 'canvas_size')
 
@@ -525,16 +543,16 @@ class Sameness:
 
 
 def report(strokes, zone='', sample=None, px_mm=None):
-    """Однообразие мазков (список от `мазки_журнала` / `отобрать`). образец — `Однообразие` другой зоны (меркой
-    образца, К-4): к словам — во сколько раз у образца разброс (n_эфф) шире по каждому узкому признаку. px_мм — px/мм
-    журнала: площадь хода в мм² (М-12)."""
+    """The sameness of passes (a list from `strokes_journal` / `select`). `sample` — a `Sameness` of another zone (by the
+    measure of the sample, K-4): into the words — by how many times the scatter (n_eff) of the sample is wider at every
+    narrow feature. `px_mm` — px/mm of the journal: the area of a pass in mm² (M-12)."""
     resp_ = Sameness()
     resp_.zone, resp_.stroke_count, resp_.indexes = zone, len(strokes), [m_['number'] for m_ in strokes]
     resp_.spots, resp_.subjects, resp_.cells, resp_.cell, resp_.map_ = None, None, None, None, None
     n = len(strokes)
     if n == 0:
         resp_.score, resp_.summary, resp_.regularity = 0.0, {}, regularity_strokes([])
-        resp_.words = f'{zone}: мазков нет' if zone else 'мазков нет'
+        resp_.words = f'{zone}: there are no passes' if zone else 'there are no passes'
         return resp_
     p_ = [_stroke_features(m_) for m_ in strokes]
     log2 = lambda v: np.floor(np.log2(np.maximum(v, 1e-3))).astype(int)
@@ -562,15 +580,16 @@ def report(strokes, zone='', sample=None, px_mm=None):
 
 
 def _points(p_):
-    """М-12: (длина / ширина, площадь следа px²) каждого хода (у кисти из пучков — каждой линии пучка) — массивы."""
-    len_ = np.asarray(_along_lines(p_, 'length'), np.float64)       # К-14б: у кисти из пучков ход — линии пучков
+    """M-12: (the length / the width, the area of the track in px²) of every pass (at a brush of tufts — of every line of a
+    tuft) — arrays."""
+    len_ = np.asarray(_along_lines(p_, 'length'), np.float64)       # K-14b: at a brush of tufts a pass — the lines of the tufts
     sh_ = np.maximum(np.asarray(_along_lines(p_, 'width'), np.float64), 1e-6)
     return len_ / sh_, len_ * sh_ + math.pi * sh_ * sh_ / 4.0
 
 
 def _stroke_t(p_, px_mm=None):
-    """М-12: сводка `'stroke_t'` — 'длина/ширина' (p10, p50, p90), 'shorter than 1.5 widths' (доля ходов короче `КОРОТКИЙ` своей
-    ширины), 'area_px2' и 'area_mm2' (p50; без px/мм журнала — None)."""
+    """M-12: the summary `'stroke_t'` — 'length/width' (p10, p50, p90), 'shorter_than_1.5_width' (the share of the passes
+    shorter than `SHORT` of their width), 'area_px2' and 'area_mm2' (p50; without the px/mm of the journal — None)."""
     r, pl = _points(p_)
     p10, p50, p90 = (round(float(v), 2) for v in np.percentile(r, [10, 50, 90]))
     a = float(np.median(pl))
@@ -579,8 +598,9 @@ def _stroke_t(p_, px_mm=None):
 
 
 def word_points(share):
-    """М-12: «N % ходов короче 1,5 своей ширины» — зеркалу, месту и подсказке одним словом."""
-    return f'{100 * share:.0f} % ходов короче {_ch_(SHORT, 1)} своей ширины'
+    """M-12: 'N % of the passes are shorter than 1.5 of their width' — to the mirror, the place and the hint in one
+    word."""
+    return f'{100 * share:.0f} % of the passes are shorter than {_ch_(SHORT, 1)} of their width'
 
 
 def _words(resp_, sample):
@@ -592,7 +612,7 @@ def _words(resp_, sample):
             return ''
         if isinstance(sample, Sameness):
             eh, by = (sample.summary[k_] or {}).get('eff') if sample.summary.get(k_) else None, ''
-        else:                                              # мерка манеры образца (К-4): по картинке
+        else:                                              # the measure of the manner of the sample (K-4): by the picture
             m_ = getattr(sample, 'sample', None) or sample
             eh = {'tilt_val': ('directions',), 'length': ('hatchline', 'length'), 'width': ('stroke_width',)}.get(k_)
             if eh is None or not hasattr(m_, 'summary'):
@@ -600,77 +620,79 @@ def _words(resp_, sample):
             d = m_.summary
             for ch_ in eh:
                 d = d.get(ch_, {})
-            if d.get('on_half', 0) > 0.5:                 # штрих уже первого сдвига линейки — не различается
+            if d.get('on_half', 0) > 0.5:                 # a hatch already within the first shift of the ruler — not told apart
                 return ''
-            eh, by = d.get('eff'), ' (образец — по картинке)'
+            eh, by = d.get('eff'), ' (the sample — by the picture)'
         if not eh:
             return ''
         k = eh / max(with_[k_]['eff'], 1e-9)
-        return f'; у образца вариантов в {_ch_(k, 1)} раза больше{by}' if k >= 1.2 else ''
+        return f'; the sample has {_ch_(k, 1)} times more variants{by}' if k >= 1.2 else ''
     for k_ in ('pressure', 'brush', 'length', 'tilt_val', 'width', 'load'):
         v = with_.get(k_)
         if v is None or at_.get(k_) is None:
             continue
         if k_ in ('pressure', 'brush'):
             if k_ == 'brush':
-                t = 'one brush' if v['different'] == 1 else f'кистей {v["different"]}, у частой {_ch_(100 * v["доля частого"], 0)} %'
+                t = 'one brush' if v['different'] == 1 else f'{v["different"]} brushes, the frequent one at {_ch_(100 * v["share_frequent"], 0)} %'
             else:
                 t = ', '.join(f'{m_} — {_ch_(100 * d_, 0)} %' for m_, d_ in v['main'][:2])
-                t = f'профиль нажима {t}'
+                t = f'the profile of the pressure {t}'
         elif k_ == 'tilt_val':
-            t = 'наклон ' + ', '.join(f'{g_}°±15 — {_ch_(100 * d_, 0)} %' for g_, d_ in v['main'][:2] if d_ >= 0.1)
+            t = 'a tilt of ' + ', '.join(f'{g_}°±15 — {_ch_(100 * d_, 0)} %' for g_, d_ in v['main'][:2] if d_ >= 0.1)
         else:
             unit = {'length': ' px', 'width': ' px', 'load': ''}[k_]
             z_ = 2 if k_ == 'load' else 1
-            t = f'{k_} {_ch_(v["p10"], z_)}–{_ch_(v["p90"], z_)}{unit} (σ/ср {_ch_(v["sigma/mean"] or 0)})'
-        t += f', вариантов {_ch_(v["eff"], 1)}' + raz(k_)
+            t = f'{k_} {_ch_(v["p10"], z_)}–{_ch_(v["p90"], z_)}{unit} (sigma/mean {_ch_(v["sigma/mean"] or 0)})'
+        t += f', variants {_ch_(v["eff"], 1)}' + raz(k_)
         (narrow if at_[k_] >= 0.6 else wide).append((k_, t))
     if resp_.score >= THRESHOLD:
-        head = f'мазков {n} — похоже на один приём с дрожанием ({_ch_(resp_.score)})'
+        head = f'{n} passes — it looks like one manner with a tremble ({_ch_(resp_.score)})'
     else:
-        head = f'мазков {n} — разные приёмы ({_ch_(resp_.score)})'
+        head = f'{n} passes — different manners ({_ch_(resp_.score)})'
     parts = [(resp_.zone + ': ' if resp_.zone else '') + head]
     ln = with_.get('lines')
     if ln:
-        parts.append(f'ходов кистью из пучков {ln["stroke_count"]}, линий в них {ln["lines"]} (на ход p50 {_ch_(ln["per_stroke"][1], 0)}) — '
-                     'длина, ширина и нажим таких ходов считаны по линиям пучков')
+        parts.append(f'passes of a brush of tufts {ln["stroke_count"]}, lines in them {ln["lines"]} (per pass p50 '
+                     f'{_ch_(ln["per_stroke"][1], 0)}) — the length, the width and the pressure of such passes are counted by '
+                     'the lines of the tufts')
     h_ = with_.get('stroke_t')
     if h_ and h_['shorter_than_1.5_width'] >= SHARE_POINTS:
-        pl = (f'{_ch_(h_["area_mm2"])} мм²' if h_['area_mm2'] is not None else f'{h_["area_px2"]:.0f} px²')
-        parts.append(word_points(h_['shorter_than_1.5_width']) + ' — похоже на раскраску точками, а не мазки (длина/ширина '
-                     f'p10–p50–p90 {_ch_(h_["length/width"][0])}–{_ch_(h_["length/width"][1])}–{_ch_(h_["length/width"][2])}, '
-                     f'площадь хода p50 {pl})')
+        pl = (f'{_ch_(h_["area_mm2"])} mm²' if h_['area_mm2'] is not None else f'{h_["area_px2"]:.0f} px²')
+        parts.append(word_points(h_['shorter_than_1.5_width']) + ' — it looks like colouring in points and not passes '
+                     f'(the length/width p10–p50–p90 {_ch_(h_["length/width"][0])}–{_ch_(h_["length/width"][1])}–'
+                     f'{_ch_(h_["length/width"][2])}, the area of a pass p50 {pl})')
     if narrow:
-        parts.append('узко: ' + '; '.join(t for _, t in narrow))
+        parts.append('narrow: ' + '; '.join(t for _, t in narrow))
     if wide:
-        parts.append('разнообразно: ' + ', '.join(k_ for k_, _ in wide))
+        parts.append('diverse: ' + ', '.join(k_ for k_, _ in wide))
     c_ = with_.get('cveta')
     if c_:
-        t = f'цветов {c_["different"]} разных, на глаз {c_["by_eye"]}'
+        t = f'{c_["different"]} different colours, {c_["by_eye"]} by the eye'
         z_ = with_.get('mixes')
         if z_:
-            t += f'; замесов {z_["mix_count"]}, не с палитры {_ch_(100 * z_["not_from_palette"], 0)} %'
-        if z_ and z_['without_name'] >= 20 and z_['разных без имени'] >= 0.8 * z_['without_name']:
-            t += ' — цвет формулой на каждый мазок, не замесами (под рукой: х.палитра_с, х.палитра)'
+            t += f'; {z_["mix_count"]} mixes, not from the palette {_ch_(100 * z_["not_from_palette"], 0)} %'
+        if z_ and z_['without_name'] >= 20 and z_['different_without_name'] >= 0.8 * z_['without_name']:
+            t += ' — a colour by a formula at every pass and not by mixes (at hand: h.palette_c, h.palette)'
         parts.append(t)
         if z_ and z_.get('first_rows') is not None:
             from .hints import fact_formulas, TOOLS_FORMULAS
             f_ = z_['first_rows']
-            parts.append('подсказка: ' + fact_formulas(resp_.zone or 'zone', *f_) + ' — под рукой: ' + ', '.join(TOOLS_FORMULAS))
+            parts.append('a hint: ' + fact_formulas(resp_.zone or 'zone', *f_) + ' — at hand: ' + ', '.join(TOOLS_FORMULAS))
     parts.append(resp_.regularity['word'])
     return '. '.join(parts)
 
 
-# ---------------------------------------------------------------- зеркало с адресом (v4, РЕШЕНИЕ DEN 18.11 23:33 +04)
+# ---------------------------------------------------------------- the mirror with an address (v4, the DECISION OF DEN 18.11 23:33 +04)
 
-CELL_MM = 50.0        # клетка мест листа, мм (без px/мм в журнале — КЛЕТКА_PX)
+CELL_MM = 50.0        # the cell of the places of the sheet, mm (without the px/mm in the journal — CELL_PX)
 CELL_PX = 400
-SPOT_STROKES = 30        # ходов зоны в клетке — от стольких место меряется
-THRESHOLD_SPOTS = 0.6       # оценка места, от которой оно в «худших» и в подсказке С14
-SPOTS = 8                # худших мест — в словах и номерами на карте
-WIPED = 0.9           # доля ходов с вытертой перед ними кистью, от которой это — в словах (в оценку не идёт)
-# узость признака места, 0–1: (край − разброс) / ход, обрезано в [0, 1] (пилоты 18.11: заливка зоны — фон портрета
-# 0,80–0,92, мостовая экспр 0,69–0,80; ручные черты портрета, этап 9 — 0,10)
+SPOT_STROKES = 30        # the passes of the zone in a cell — from that many a place is measured
+THRESHOLD_SPOTS = 0.6       # the score of a place from which it is among the 'worst' and in the hint C14
+SPOTS = 8                # the worst places — in the words and by numbers on the map
+WIPED = 0.9           # the share of passes with a brush wiped before them from which this is in the words (it does not go into the score)
+# the narrowness of a feature of a place, 0–1: (the edge − the scatter) / the step, clipped into [0, 1] (the pilots of
+# 18.11: the filling of a zone — the background of a portrait 0.80–0.92, an expressionist pavement 0.69–0.80; the hand
+# features of the portrait, stage 9 — 0.10)
 NARROWNESS_SPOTS = {'brush': (0.5, -0.4), 'load': (0.25, 0.2), 'width': (0.4, 0.3), 'length': (0.6, 0.4),
                 'tilt_val': (30.0, 20.0)}
 
@@ -687,11 +709,13 @@ def _u_(sign, spread):
 
 
 def measure_spots(strokes):
-    """Зеркало места: узость кисти (доля частой), нагрузки, ширины, длины (σ/ср), наклона (σ, °) ходов — 0–1 по
-    `УЗОСТЬ_МЕСТА`; 'score' — их среднее; 'narrow' — словами признаки с узостью от 0,6 и вытирание перед ходом (от
-    `ВЫТЕРТА` ходов; в оценку не идёт) и раскраска точками (от `ДОЛЯ_ТОЧЕК` ходов короче `КОРОТКИЙ` своей ширины, М-12; в
-    оценку не идёт); 'narrow_by' — те же [(признак, узость, слова)], узкие первыми; 'numbers' — из чего.
-    Нагрузка — числом (σ/ср) или словом (доля частого); у ходов без нагрузки в строке — не меряется."""
+    """The mirror of a place: the narrowness of the brush (the share of the frequent one), of the load, of the width, of
+    the length (sigma/mean), of the tilt (sigma, °) of the passes — 0–1 by `NARROWNESS_SPOTS`; 'score' — their mean;
+    'narrow_any' — in words the features with a narrowness from 0.6 and the wiping before a pass (from `WIPED` of the
+    passes; it does not go into the score) and the colouring in points (from `SHARE_POINTS` of the passes shorter than
+    `SHORT` of their width, M-12; it does not go into the score); 'narrow_by' — the same [(the feature, the narrowness,
+    the words)], the narrow ones first; 'numbers' — what they are made of. The load — by a number (sigma/mean) or by a
+    word (the share of the frequent one); at passes without a load in the row — not measured."""
     n = len(strokes)
     p_ = [_stroke_features(m_) for m_ in strokes]
     brushes = {}
@@ -702,27 +726,27 @@ def measure_spots(strokes):
     share = len(names) / n
     ng = [m_['record'].get('load') for m_ in strokes]
     exists = [v for v in ng if v is not None]
-    sh_ = np.asarray(_along_lines(p_, 'width'))                  # К-14б: у кисти из пучков — по линиям пучков
+    sh_ = np.asarray(_along_lines(p_, 'width'))                  # K-14b: at a brush of tufts — by the lines of the tufts
     len_ = np.asarray(_along_lines(p_, 'length'))
     nk = _angular([q['tilt_val'] for q in p_])
     at_, ch_, by = {}, {}, []
     at_['brush'] = _u_('brush', share)
     ch_['brush'] = (name, round(share, 3))
-    by.append(('brush', at_['brush'], f'одной кистью «{name}» — {100 * share:.0f} %'))
+    by.append(('brush', at_['brush'], f'one brush «{name}» — {100 * share:.0f} %'))
     if exists and len(exists) >= 0.9 * n:
         if all(isinstance(v, (int, float)) for v in exists):
             v = np.asarray(exists, np.float64)
             at_['load'] = _u_('load', _cv(v))
             p10, p90 = np.percentile(v, [10, 90])
             ch_['load'] = (round(float(p10), 3), round(float(p90), 3), round(_cv(v), 3))
-            by.append(('load', at_['load'], f'нагрузка {_ch_(p10)}' + ('' if p90 - p10 < 0.005 else f'–{_ch_(p90)}')))
+            by.append(('load', at_['load'], f'a load of {_ch_(p10)}' + ('' if p90 - p10 < 0.005 else f'–{_ch_(p90)}')))
         else:
             with_ = [str(v) for v in exists]
             frequent = max(sorted(set(with_)), key=with_.count)
             d_ = with_.count(frequent) / len(with_)
             at_['load'] = _u_('brush', d_)
             ch_['load'] = (frequent, round(d_, 3))
-            by.append(('load', at_['load'], f'нагрузка «{frequent}» — {100 * d_:.0f} %'))
+            by.append(('load', at_['load'], f'a load of «{frequent}» — {100 * d_:.0f} %'))
     for k_, v in (('width', sh_), ('length', len_)):
         at_[k_] = _u_(k_, _cv(v))
         p10, p50, p90 = np.percentile(v, [10, 50, 90])
@@ -731,17 +755,17 @@ def measure_spots(strokes):
     if nk is not None:
         at_['tilt_val'] = _u_('tilt_val', nk['sigma'])
         ch_['tilt_val'] = (nk['avg'], nk['sigma'])
-        by.append(('tilt_val', at_['tilt_val'], f'наклон {nk["avg"]:.0f}°±{max(nk["sigma"], 0.0):.0f}°'))
+        by.append(('tilt_val', at_['tilt_val'], f'a tilt of {nk["avg"]:.0f}°±{max(nk["sigma"], 0.0):.0f}°'))
     by = [t_ for t_ in by if t_[1] >= 0.6]
     r, _ = _points(p_)
     tch = float((r < SHORT).mean())
     ch_['shorter_than_1.5_width'] = round(tch, 3)
-    if tch >= SHARE_POINTS:                               # М-12: в оценку не идёт, как вытирание
+    if tch >= SHARE_POINTS:                               # M-12: it does not go into the score, as the wiping
         by.append(('points', tch, word_points(tch)))
     vt = float(np.mean([bool(m_.get('wiped')) for m_ in strokes]))
     ch_['wiped'] = round(vt, 3)
     if vt >= WIPED:
-        by.append(('wiped', vt, 'вытерта перед каждым ходом' if vt >= 0.995 else f'вытерта перед {100 * vt:.0f} % ходов'))
+        by.append(('wiped', vt, 'wiped before every pass' if vt >= 0.995 else f'wiped before {100 * vt:.0f} % of the passes'))
     return {'stroke_count': n, 'score': round(float(np.mean(list(at_.values()))), 3), 'narrowness': {k_: round(v, 3) for k_, v in at_.items()},
             'narrow_any': [t_[2] for t_ in by], 'narrow_by': sorted(by, key=lambda t_: -t_[1]), 'numbers': ch_}
 
@@ -758,11 +782,13 @@ def _name_zones(m_):
 
 
 def spots_strokes(strokes, cell_px=CELL_PX, zones=None):
-    """Места: мазки каждого объекта (без пометки объекта — слоя) по клеткам `клетка_px` (по центру хода); место — зона ×
-    клетка от `МЕСТО_ХОДОВ` ходов. Ответ — (места, объекты, клетки): места — список словарей ('subject' или 'layer', 'cell',
-    'frame' — ходы места в клетке, x0, y0, x1, y1 px, 'strokes', 'score', 'narrowness', 'narrow', 'numbers', 'numbers_'), худшие
-    первыми; объекты — {(вид, имя): {'strokes', 'spots_', 'worst_' (от `ПОРОГ_МЕСТА`), 'score' — худшего места}};
-    клетки — клетки листа, каждая своим худшим местом (тем же словарём), худшие первыми. зоны — только эти (вид, имя)."""
+    """The places: the passes of every object (without the mark of an object — of a layer) by the cells `cell_px` (by the
+    centre of a pass); a place — a zone × a cell from `SPOT_STROKES` passes. The answer — (the places, the objects, the
+    cells): the places — a list of dicts ('subject' or 'layer', 'cell', 'frame' — the passes of the place in the cell,
+    x0, y0, x1, y1 px, 'stroke_count', 'score', 'narrowness', 'narrow_any', 'numbers'), the worst first; the objects —
+    {(the look, the name): {'stroke_count', 'n_spots', 'worst' (from `THRESHOLD_SPOTS`), 'score' — of the worst place}};
+    the cells — the cells of the sheet, each with its worst place (the same dict), the worst first. `zones` — only these
+    (the look, the name)."""
     gr = {}
     for m_ in strokes:
         z_ = _name_zones(m_)
@@ -771,7 +797,7 @@ def spots_strokes(strokes, cell_px=CELL_PX, zones=None):
         c = _stroke_features(m_)['center']
         k_ = (int(math.floor(c[0] / cell_px)), int(math.floor(c[1] / cell_px)))
         gr.setdefault((z_, k_), []).append(m_)
-    s_palitroi = any(m_.get('mix') is not None for m_ in strokes)     # М-1: лист с палитрой — у места доля не с палитры
+    s_palitroi = any(m_.get('mix') is not None for m_ in strokes)     # M-1: a sheet with a palette — at a place the share not from the palette
 
     def spot(mm, k_):
         x0, y0 = k_[0] * cell_px, k_[1] * cell_px
@@ -800,74 +826,80 @@ def spots_strokes(strokes, cell_px=CELL_PX, zones=None):
     key = lambda d_: (-d_['score'], -d_['stroke_count'], d_['cell'][1], d_['cell'][0])
     spots.sort(key=key)
     cells = {}
-    for d_ in spots:                                   # клетка листа — её худшим местом
+    for d_ in spots:                                   # a cell of the sheet — with its worst place
         cells.setdefault(d_['cell'], d_)
     return spots, subjects, list(cells.values())
 
 
 def word_spots(d_):
-    """Место одной строкой: «объект «фон», рамка (x0, y0, x1, y1): N ходов, оценка — узко: …»."""
-    z_ = f'объект «{d_["subject"]}»' if 'subject' in d_ else f'слой «{d_["layer"]}»' if 'layer' in d_ else 'клетка листа'
-    return (f'{z_}, рамка {tuple(d_["frame"])}: {d_["stroke_count"]} ходов, {_ch_(d_["score"])}'
+    """A place in one line: 'the object «background», the frame (x0, y0, x1, y1): N passes, the score — narrow: …'."""
+    z_ = f'the object «{d_["subject"]}»' if 'subject' in d_ else f'the layer «{d_["layer"]}»' if 'layer' in d_ else 'a cell of the sheet'
+    return (f'{z_}, the frame {tuple(d_["frame"])}: {d_["stroke_count"]} passes, {_ch_(d_["score"])}'
             + (' — ' + ', '.join(d_['narrow_any']) if d_['narrow_any'] else '')
-            + (f'; не с палитры {_ch_(100 * d_["not_from_palette"], 0)} %' if d_.get('not_from_palette') else ''))
+            + (f'; not from the palette {_ch_(100 * d_["not_from_palette"], 0)} %' if d_.get('not_from_palette') else ''))
 
 
 def _words_points_spots(resp_, unit):
-    """М-12: строка «точками» — места, где от `ДОЛЯ_ТОЧЕК` ходов короче `КОРОТКИЙ` своей ширины, больше всего точек
-    первыми (до трёх рамками); таких мест нет — пусто."""
+    """M-12: the line 'in points' — the places where from `SHARE_POINTS` of the passes are shorter than `SHORT` of their
+    width, the most points first (up to three by their frames); no such places — empty."""
     t_ = sorted((d_ for d_ in resp_.spots if d_['numbers'].get('shorter_than_1.5_width', 0) >= SHARE_POINTS),
                key=lambda d_: (-d_['numbers']['shorter_than_1.5_width'], -d_['stroke_count'], d_['cell'][1], d_['cell'][0]))
     if not t_:
         return ''
-    return (f'\nточками (от {100 * SHARE_POINTS:.0f} % ходов короче {_ch_(SHORT, 1)} своей ширины) — мест {len(t_)} из '
-            f'{len(resp_.spots)} (клетка {unit}); больше всего: '
-            + '; '.join(f'{"объект «" + d_["subject"] if "subject" in d_ else "слой «" + d_["layer"]}», рамка {tuple(d_["frame"])} — '
-                        f'{100 * d_["numbers"]["shorter_than_1.5_width"]:.0f} % из {d_["stroke_count"]}' for d_ in t_[:3]))
+    return (f'\nin points (from {100 * SHARE_POINTS:.0f} % of the passes shorter than {_ch_(SHORT, 1)} of their width) — '
+            f'{len(t_)} of {len(resp_.spots)} places (the cell {unit}); the most: '
+            + '; '.join(f'{"the object «" + d_["subject"] if "subject" in d_ else "the layer «" + d_["layer"]}», the frame '
+                        f'{tuple(d_["frame"])} — '
+                        f'{100 * d_["numbers"]["shorter_than_1.5_width"]:.0f} % of {d_["stroke_count"]}' for d_ in t_[:3]))
 
 
 def _words_spots(resp_, cell_mm):
-    unit = f'{cell_mm:.0f} мм' if cell_mm else f'{resp_.cell:.0f} px'
+    unit = f'{cell_mm:.0f} mm' if cell_mm else f'{resp_.cell:.0f} px'
     return _words_spots_scores(resp_, unit) + _words_points_spots(resp_, unit)
 
 
 def _words_spots_scores(resp_, unit):
     worst = [d_ for d_ in resp_.spots if d_['score'] >= THRESHOLD_SPOTS]
     if not resp_.spots:
-        return f'мест нет: ни в одной клетке {unit} у зоны (объект, без пометки — слой) нет {SPOT_STROKES} ходов'
+        return f'there are no places: in no cell of {unit} does the zone (an object, without a mark — a layer) have {SPOT_STROKES} passes'
     if not worst:
-        return (f'мест {len(resp_.spots)} (объект × клетка {unit}, от {SPOT_STROKES} ходов); от {_ch_(THRESHOLD_SPOTS)} — ни одного, '
-                f'наибольшая оценка {_ch_(resp_.spots[0]["score"])}: ' + word_spots(resp_.spots[0]))
-    ch_ = [f'места (объект × клетка {unit}, от {SPOT_STROKES} ходов): {len(resp_.spots)}, из них от {_ch_(THRESHOLD_SPOTS)} — {len(worst)}; '
-         f'худшие:']
+        return (f'{len(resp_.spots)} places (an object × a cell of {unit}, from {SPOT_STROKES} passes); from '
+                f'{_ch_(THRESHOLD_SPOTS)} — not one, the largest score {_ch_(resp_.spots[0]["score"])}: '
+                + word_spots(resp_.spots[0]))
+    ch_ = [f'places (an object × a cell of {unit}, from {SPOT_STROKES} passes): {len(resp_.spots)}, of them from '
+        f'{_ch_(THRESHOLD_SPOTS)} — {len(worst)}; the worst:']
     ch_ += [f'  {i}. ' + word_spots(d_) for i, d_ in enumerate(worst[:SPOTS], 1)]
     zones = sorted(((z_, v) for z_, v in resp_.subjects.items() if v['worst']), key=lambda t: (-t[1]['worst'], -t[1]['stroke_count']))
-    ch_.append('по зонам — мест от порога из мест: ' + ', '.join(f'{z_[1]} {v["worst"]}/{v["n_spots"]}' for z_, v in zones[:12])
-             + (f' и ещё {len(zones) - 12}' if len(zones) > 12 else ''))
+    ch_.append('by the zones — the places from the threshold out of the places: '
+             + ', '.join(f'{z_[1]} {v["worst"]}/{v["n_spots"]}' for z_, v in zones[:12])
+             + (f' and {len(zones) - 12} more' if len(zones) > 12 else ''))
     return '\n'.join(ch_)
 
 
 def _words_mixes(strokes, zone_count=12):
-    """М-1: строка «замесы по зонам» — у каждой зоны (объект, без пометки — слой) замесов и доля не с палитры."""
+    """M-1: the line 'the mixes by the zones' — at every zone (an object, without a mark — a layer) the mixes and the
+    share not from the palette."""
     gr = {}
     for m_ in strokes:
         gr.setdefault(_name_zones(m_), []).append(m_)
     if not any(m_.get('mix') is not None for m_ in strokes):
-        return '\nзамесы по зонам: палитры нет — все ходы с краской не с палитры' if any(m_['color'] is not None for m_ in strokes) else ''
+        return ('\nmixes by the zones: there is no palette — every pass with paint is not from the palette'
+                if any(m_['color'] is not None for m_ in strokes) else '')
     ch_ = []
     for z_, mm in sorted(gr.items(), key=lambda t: -len(t[1])):
         with_ = _mixes(mm)
         if with_ is not None:
-            ch_.append(f'{z_[1]} {with_["mix_count"]} (не с палитры {_ch_(100 * with_["not_from_palette"], 0)} %)')
+            ch_.append(f'{z_[1]} {with_["mix_count"]} (not from the palette {_ch_(100 * with_["not_from_palette"], 0)} %)')
     if not ch_:
         return ''
-    return '\nзамесы по зонам: ' + ', '.join(ch_[:zone_count]) + (f' и ещё {len(ch_) - zone_count}' if len(ch_) > zone_count else '')
+    return ('\nmixes by the zones: ' + ', '.join(ch_[:zone_count])
+            + (f' and {len(ch_) - zone_count} more' if len(ch_) > zone_count else ''))
 
 
 def map_spots(resp_, path, background=None, size=1600):
-    """PNG: лист (фон — sRGB (В, Ш, 3) холста; без него — серый), клетки листа подкрашены оценкой своего худшего места
-    (от 0,4 — жёлтым к красному), места от `ПОРОГ_МЕСТА` — рамками, худшие `МЕСТ` — толще и номерами, как в словах.
-    Ответ — массив uint8."""
+    """PNG: the sheet (the background — the sRGB (H, W, 3) of the canvas; without it — grey), the cells of the sheet
+    tinted by the score of their worst place (from 0.4 — yellow towards red), the places from `THRESHOLD_SPOTS` — by
+    frames, the worst `SPOTS` — thicker and by numbers, as in the words. The answer — an array of uint8."""
     from PIL import Image, ImageDraw
     from .eye import _font
     SH_, V_ = resp_.canvas_size
@@ -904,15 +936,17 @@ def map_spots(resp_, path, background=None, size=1600):
 
 def sameness(journal, subject=None, stage=None, region=None, strokes=None, layer=None, sample=None, path=None,
                 cell=None, background=None):
-    """К-12: зеркало однообразия зоны журнала (путь .jsonl, строки или байты). Зона — объект, этап, слой, область
-    (центр мазка в (x0, y0, x1, y1)), мазки (номера строк журнала или сами строки-словари); не задано — весь журнал.
-    образец — `Однообразие` зоны образца (или словарь тех же отборов по этому журналу) или мерка манеры картины
-    (`манера.мерка`, `х.манера(…, образец=…)`, К-4: наклон, длина штриха и ширина мазка — по картинке): во сколько раз у него
-    вариантов больше. Ответ — `Однообразие`.
-    Без отбора объекта, этапа, слоя и мазков (область — можно) — и с адресом: `места` — каждый объект (без пометки —
-    слой) по клеткам листа `клетка` мм (без неё — `КЛЕТКА_ММ`), худшие первыми, с рамкой, оценкой и словами, что узко
-    (`мерка_места`); `объекты` — по зонам: мест и худших; `клетки` — клетки листа худшим местом; `путь` — PNG-карта
-    (`карта_мест`, фон — sRGB холста); худшие места — и в `слова`."""
+    """K-12: the mirror of the sameness of a zone of the journal (the path .jsonl, rows or bytes). The zone — an object, a
+    stage, a layer, a region (the centre of a pass in (x0, y0, x1, y1)), the passes (the numbers of the rows of the journal
+    or the rows themselves as dicts); not given — the whole journal. `sample` — a `Sameness` of the zone of the sample (or
+    a dict of the same selections over this journal) or the measure of the manner of a picture (`manner.measure`,
+    `h.manner(…, sample=…)`, K-4: the tilt, the length of the hatch and the width of a pass — by the picture): by how many
+    times it has more variants. The answer — a `Sameness`.
+    Without a selection of an object, a stage, a layer and passes (a region — you may) — and with an address: `spots` —
+    every object (without a mark — a layer) by the cells of the sheet of `cell` mm (without it — `CELL_MM`), the worst
+    first, with the frame, the score and the words about what is narrow (`measure_spots`); `subjects` — by the zones: the
+    places and the worst ones; `cells` — the cells of the sheet with their worst place; `map_` — a PNG map
+    (`map_spots`, the background — the sRGB of the canvas); the worst places — also in `words`."""
     meta = {}
     if strokes is not None and len(strokes) and isinstance(next(iter(strokes)), dict):
         all_items = strokes_journal([json.dumps(z_, ensure_ascii=False) for z_ in strokes], meta=meta)
@@ -939,10 +973,11 @@ def sameness(journal, subject=None, stage=None, region=None, strokes=None, layer
             resp_.canvas_size = r_
             resp_.map_ = map_spots(resp_, path, background)
     elif path is not None or cell is not None:
-        raise ValueError('однообразие: путь= и клетка= — у зеркала без отбора (места по всему листу или области)')
+        raise ValueError('sameness: path= and cell= — at the mirror without a selection (the places over the whole sheet or region)')
     return resp_
 
 
 def regularity(journal, subject=None, stage=None, region=None, strokes=None, layer=None):
-    """Б-9: мерка регулярности зоны журнала (отбор — как у `однообразие`) — словарь `регулярность_мазков`."""
+    """B-9: the measure of the regularity of a zone of the journal (the selection — as at `sameness`) — a dict of
+    `regularity_strokes`."""
     return sameness(journal, subject, stage, region, strokes, layer).regularity
