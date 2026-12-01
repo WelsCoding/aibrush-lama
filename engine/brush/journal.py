@@ -317,10 +317,10 @@ class Journal:
                                  'layout': layout, 'left': [to_json(kr.supply), to_json(kr.drop)]})
             if isinstance(kr, Loaded):
                 z_[4] = kr
-        syroe = wet_field(k_, '_left')
-        wiped = syroe is None and z_[5] is not None and z_[5] != k_.__dict__.get('_wipes', 0)
-        if syroe is not z_[3] or wiped:                 # 2б: мазок этого холста, что ещё считается на ядрах, — тот же объект-метка
-            ost = None if syroe is None else k_._left  # (мазок другого холста — досчитывается); Нт-2: вытертая — ядра не ждать:
+        wet_data = wet_field(k_, '_left')
+        wiped = wet_data is None and z_[5] is not None and z_[5] != k_.__dict__.get('_wipes', 0)
+        if wet_data is not z_[3] or wiped:                 # 2б: мазок этого холста, что ещё считается на ядрах, — тот же объект-метка
+            ost = None if wet_data is None else k_._left  # (мазок другого холста — досчитывается); Нт-2: вытертая — ядра не ждать:
                                                          # досчитанный мазок пишет остаток кисти, только если в ней его метка.
                                                          # Хвост Нт-3: вытерли после хода — строка wipe и тогда, когда ход
                                                          # ничего на кисти не оставил (мастихин): на ядрах его остатка ещё нет,

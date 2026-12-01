@@ -254,7 +254,7 @@ def _worker(h_, piece, i, region, pipe, on_disk=False):
         pipe.close()
 
 
-def variants(h_, piece, n, region, cores=None, v_papku=None):
+def variants(h_, piece, n, region, cores=None, to_folder=None):
     from . import cores as Ya
     n = int(n)
     if n < 1:
@@ -287,7 +287,7 @@ def variants(h_, piece, n, region, cores=None, v_papku=None):
         while wait and len(go) < k - (scouting is not None and k >= CEILING) and error is None:   # с разведкой — не больше 16 процессов
             i = wait.pop(0)
             our, its = medium.Pipe(duplex=False)
-            p_ = medium.Process(target=_worker, args=(h_, piece, i, region, its, v_papku is not None), daemon=True)
+            p_ = medium.Process(target=_worker, args=(h_, piece, i, region, its, to_folder is not None), daemon=True)
             p_.start()
             its.close()
             go[our] = (i, p_, [])
@@ -351,8 +351,8 @@ def variants(h_, piece, n, region, cores=None, v_papku=None):
         pairs = [v for v in identical.values() if len(v) > 1]
         warnings.warn(f'варианты: одинаковые картинки у вариантов {pairs} — кусок не различает i (сиды мазков — из '
                       'сида листа, этапа, объекта пометки и точек: разные i — разные точки, цвета или объект пометки)', stacklevel=3)
-    if v_papku is not None:
-        _on_disk(h_, response, v_papku)
+    if to_folder is not None:
+        _on_disk(h_, response, to_folder)
     return response
 
 
@@ -431,11 +431,11 @@ def _briefly(v, n=40):
     return t_ if len(t_) <= n else t_[:n - 1] + '…'
 
 
-def _on_disk(h_, vv, v_papku):
+def _on_disk(h_, vv, to_folder):
     """М-8: варианты — в `<папка>/<i>/`, лист `рядом.png` и `варианты.json` — в папку."""
     from .eye import _to_8, _sheet, view
     from .paint import from_linear
-    folder = os.path.abspath(os.path.expanduser(os.fspath(v_papku)))
+    folder = os.path.abspath(os.path.expanduser(os.fspath(to_folder)))
     os.makedirs(folder, exist_ok=True)
     for name in os.listdir(folder):           # прежние варианты этой папки с номером ≥ n — убрать: лист и номера — одного вызова
         if name.isdigit() and int(name) >= len(vv) and os.path.isfile(os.path.join(folder, name, 'variant.pkl')):

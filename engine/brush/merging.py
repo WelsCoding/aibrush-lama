@@ -104,7 +104,7 @@ class Gap:
         np.add.at(share, (slice(None), b), taken_count / np.maximum(total[:, b], 1e-12))
         return D * (1.0 - clamp(share, 0.0, 0.6))[:, g_]
 
-    def v_rastr(self, xs, ys, weights, with_, D, on_canvas, lag, fin, cveta, i0, ax, ay, rasp, bx0, by0, rasp0=None, along=None, askew=None):
+    def v_rastr(self, xs, ys, weights, with_, D, on_canvas, lag, fin, cveta, i0, ax, ay, width_share, bx0, by0, width_share0=None, along=None, askew=None):
         """Дописать отсчёты плёнки в затёкших щелях; сколько легло плёнкой, столько крайние гребни не доложили.
         Щель — между следами двух прядей, поперёк их хода. Кончики прядей отстают от кисти каждый на своё (`вдоль(отст,
         конч)`, px вдоль ворса), и у кисти, чья ось не поперёк ворса (повёрнута рукой, К1; дуга), разница отставаний ложится
@@ -124,7 +124,7 @@ class Gap:
         Xa, Ya, Xb, Yb = X[:, :m], Y[:, :m], X[:, m:2 * m], Y[:, m:2 * m]
         # п. 18в: число отсчётов плёнки в щели считается по ходу, каким он был бы без хвоста плашмя (`расп0`): иначе хвост
         # менял бы его для всего хода, и плёнка перемычек в теле ложилась бы на 1e-4 иначе
-        X0, Y0 = (X, Y) if rasp0 is None else on_canvas(u, pr, lag[gr], fin[gr], was=True)
+        X0, Y0 = (X, Y) if width_share0 is None else on_canvas(u, pr, lag[gr], fin[gr], was=True)
         step = 0.5
         add = ([], [], [], [])
         for q in range(ns + 1):
@@ -136,12 +136,12 @@ class Gap:
                 # бок кисти: от отошедшего края до линии кисти, внутрь — на тот же нахлёст
                 sign = -1.0 if q == m else 1.0
                 x0, y0 = X[:, 2 * m + (q - m)], Y[:, 2 * m + (q - m)]
-                outside = self.moved_away[:, q - m] * rasp
+                outside = self.moved_away[:, q - m] * width_share
                 from2, until = (-outside, self.overlap * np.ones(len(outside))) if sign < 0 else (-self.overlap * np.ones(len(outside)), outside)
             ii = np.nonzero(self.on_px[:, q] > 0.0)[0]
             if len(ii) == 0:
                 continue
-            wider = (until - from2) if rasp0 is None else ((clamp((X0[:, m + q] - X0[:, q]) * ax + (Y0[:, m + q] - Y0[:, q]) * ay - (0.0 if apart is None else apart[:, q]), 0.0, None) + 2.0 * self.overlap) if q < m else self.moved_away[:, q - m] * rasp0 + self.overlap)
+            wider = (until - from2) if width_share0 is None else ((clamp((X0[:, m + q] - X0[:, q]) * ax + (Y0[:, m + q] - Y0[:, q]) * ay - (0.0 if apart is None else apart[:, q]), 0.0, None) + 2.0 * self.overlap) if q < m else self.moved_away[:, q - m] * width_share0 + self.overlap)
             k = int(np.ceil(float(wider[ii].max()) / step)) + 1
             t = (np.arange(k) + 0.5) / k
             pos = from2[ii, None] + (until - from2)[ii, None] * t[None, :]                            # px поперёк от края пряди
@@ -269,16 +269,16 @@ class Edge:
     Объём слоя тот же: сколько плёнки заменено лежащей, столько лежащей с этого места снято (`укладка.py`, «края по
     сырому»). Только со струями; по грунту и по сухому края прежние; пастозная на отрыве и у бока кроет телом."""
 
-    def __init__(self, rng, with_, N, Nc, ds, W, thick, shag_k, kas_k, wet_films, share_pressure, zapas_g, ic):
+    def __init__(self, rng, with_, N, Nc, ds, W, thick, step_k, kas_k, wet_films, share_pressure, reserve, ic):
         """`кас_к` (Nc, nr) — касание гребней по шагам переноса (шаг `шаг_к` px); `сыр_плёнок` — лежащая сырая краска
         под гребнем в толщинах плёнки мазка; `доля_нажима` (N,) и `запас_г` (N, nr) — нажим руки и запас нажима гребня
         сверх порога касания по шагам пути; `ic` — шаги пути, на которых считается перенос."""
         entry, flank, kon, stroke_t = CH_._MERGE_EDGE[:4]
-        along_canvas = shag_k * np.cumsum(kas_k, axis=0)             # сколько гребень прошёл, касаясь холста, px
+        along_canvas = step_k * np.cumsum(kas_k, axis=0)             # сколько гребень прошёл, касаясь холста, px
         wet_amount = clamp(wet_films / 0.06, 0.0, 1.0)              # 1 — под гребнем сырая краска
         # запас нажима гребня на последнем подъёме руки против того, что был в теле: 1 — до подъёма, 0 — гребень отошёл
         lift = np.arange(N) > N - 1 - int(np.argmax((share_pressure >= 0.97)[::-1]))
-        supply = np.where(lift[:, None], zapas_g / np.maximum(zapas_g.max(axis=0), 1e-6), 1.0)[ic]
+        supply = np.where(lift[:, None], reserve / np.maximum(reserve.max(axis=0), 1e-6), 1.0)[ic]
         nr = with_.nr
         thin_factor = 1.0 - thick
         # вход: гребень набирает свой тон за 0,35–0,85 ширины кисти от своего первого касания; короткий удар —
@@ -341,11 +341,11 @@ class Edge:
         n = int(ii.max()) + 1
         return removed * w * (np.bincount(ii, weights=removed, minlength=n) / np.maximum(np.bincount(ii, weights=removed * w, minlength=n), 1e-12))[ii]
 
-    def k_plenke(self, touch, rub, ostraya=1.0):
+    def k_plenke(self, touch, rub, sharp=1.0):
         """После переноса краски: касание по отсчётам; `втир` (Nc, nr) — как гребень продавливал подушку своей краски;
         `острая` — доля острого кончика у кисти (п. 12: 1 — ворс собран в остриё, подушки под ним нет, бок идёт в лежащей всегда)."""
         half = CH_._MERGE_EDGE[6]
-        self.touch, self.reaches = touch, ostraya + (1.0 - ostraya) * (half + (1.0 - half) * clamp(rub / CH_._MERGE_EDGE[5], 0.0, 1.0))
+        self.touch, self.reaches = touch, sharp + (1.0 - sharp) * (half + (1.0 - half) * clamp(rub / CH_._MERGE_EDGE[5], 0.0, 1.0))
         c0 = np.maximum(np.argmax(self.lift > 0.0, axis=0) - 1, 0)
         self.melts = clamp(rub[c0, np.arange(rub.shape[1])][None, :] - rub, 0.0, 1.0) * self.lift
         return self
@@ -378,7 +378,7 @@ class Burden:
         self.up = np.zeros(nr)                                # 6а-1: подобранное, ушедшее вверх по ворсу, в запас кисти
         self.up_ks = np.zeros((nr, 2 * BANDS))
 
-    def take(self, foreign_side, ks_canvas, spot=None, v_kaplyu=1.0):
+    def take(self, foreign_side, ks_canvas, spot=None, into_drop=1.0):
         """Подобранное за шаг: доля `Ч._СРАСТ_ТЯНЕТ[0]` — в ношу; ответ — что уходит в каплю, как раньше.
         6а-1 (струи): ношей — не больше `место` (что сойдёт в струи). Не вместившееся у тощей кисти мешается в каплю
         (доля `в_каплю`: на кончике место есть), у полной — уходит вверх по ворсу и мешается с запасом (`из_запаса`)."""
@@ -389,7 +389,7 @@ class Burden:
         self.behind_step = np.where(v_noshu > 0.0, novyi / self.step_count, self.behind_step)
         if spot is None:
             return foreign_side - v_noshu
-        up = (1.0 - v_kaplyu) * (CH_._MERGE_PULLS[0] * foreign_side - v_noshu)
+        up = (1.0 - into_drop) * (CH_._MERGE_PULLS[0] * foreign_side - v_noshu)
         novyi = self.up + up
         self.up_ks = (self.up_ks * self.up[:, None] + ks_canvas * up[:, None]) / np.maximum(novyi, 1e-12)[:, None]
         self.up = novyi
@@ -417,19 +417,19 @@ class Burden:
         self.volume = self.volume - self.erased
         return leaves * (1.0 - jets.dolya_k[c] * jets.v_syrom[c])
 
-    def v_kaplyu(self, drop, ks_kapli):
+    def into_drop(self, drop, coef_drop):
         """6а-1: несошедшая ноша вмешана в каплю кончика (объём и цвет те же). Ответ — капля и её краска."""
         new_drop = drop + self.erased
-        ks = (ks_kapli * drop[:, None] + self.ks * self.erased[:, None]) / np.maximum(new_drop, 1e-12)[:, None]
+        ks = (coef_drop * drop[:, None] + self.ks * self.erased[:, None]) / np.maximum(new_drop, 1e-12)[:, None]
         self.erased = np.zeros_like(self.erased)
-        return new_drop, np.where((self.volume + new_drop > 1e-9)[:, None] & (new_drop > 1e-9)[:, None], ks, ks_kapli)
+        return new_drop, np.where((self.volume + new_drop > 1e-9)[:, None] & (new_drop > 1e-9)[:, None], ks, coef_drop)
 
-    def step_off(self, leaves, ks_kapli, share=1.0):
+    def step_off(self, leaves, coef_drop, share=1.0):
         """Гребень кладёт `уходит`: сколько может — ношей. Ответ: цвет того, что легло, и сколько из него взято у капли."""
         from_burdens = np.minimum(np.minimum(self.volume, self.behind_step), CH_._MERGE_PULLS[3] * share * leaves)
         self.volume = self.volume - from_burdens
         g = (from_burdens / np.maximum(leaves, 1e-12))[:, None]
-        return ks_kapli * (1.0 - g) + self.ks * g, leaves - from_burdens
+        return coef_drop * (1.0 - g) + self.ks * g, leaves - from_burdens
 
 
 class Ridge:
@@ -440,7 +440,7 @@ class Ridge:
     def __init__(self, Nc, with_, lean, steps_on_width):
         self.burden = Burden(with_.nr, CH_._MERGE_PULLS[2] * steps_on_width) if CH_._MERGE_PULLS[0] > 0 else None
         self.retains = CH_._MERGE_RIDGE[0] * max(1.0, lean)         # тощая кисть (своей краски мало) чужой держит больше: место есть
-        self.v_kaplyu = float(clamp(lean - 1.0, 0.0, 1.0))    # 6а-1: у тощей кисти не вместившееся в струи — в каплю
+        self.into_drop = float(clamp(lean - 1.0, 0.0, 1.0))    # 6а-1: у тощей кисти не вместившееся в струи — в каплю
         self.is_left = with_.center < 0
         self.width = 2.0 * with_.halfwidth
         self.volume = np.zeros((Nc, 2))
@@ -453,8 +453,8 @@ class Ridge:
         excess = clamp(new_drop + carries - self.retains * full_brush, 0.0, foreign_side)
         new_drop, foreign_side = new_drop - excess, foreign_side - excess
         if self.burden is not None:
-            v_kaplyu = self.burden.take(foreign_side, ks_canvas, spot, self.v_kaplyu)
-            new_drop, foreign_side = new_drop - foreign_side + v_kaplyu, v_kaplyu
+            into_drop = self.burden.take(foreign_side, ks_canvas, spot, self.into_drop)
+            new_drop, foreign_side = new_drop - foreign_side + into_drop, into_drop
         if excess.any():
             v = excess * self.width
             for st, m in ((0, self.is_left), (1, ~self.is_left)):
@@ -462,12 +462,12 @@ class Ridge:
                 self.ks[c, st] = (ks_canvas[m] * v[m, None]).sum(axis=0) / max(self.volume[c, st], 1e-12)
         return new_drop, foreign_side
 
-    def step_off(self, c, leaves, ks_kapli, jets, wet_amount):
+    def step_off(self, c, leaves, coef_drop, jets, wet_amount):
         """Гребень кладёт `уходит`: ноша сходит первой — на гребень (как было) или, у тонкой краски по сырому, в струи."""
         if jets is None:
-            return self.burden.step_off(leaves, ks_kapli)
+            return self.burden.step_off(leaves, coef_drop)
         own_side = self.burden.v_strui(c, leaves, jets, wet_amount)
-        return self.burden.step_off(own_side, ks_kapli, jets.equal)
+        return self.burden.step_off(own_side, coef_drop, jets.equal)
 
     def v_rastr(self, xs, ys, weights, with_, W, on_canvas, lag, i0, bx0, by0):
         """Дописать отсчёты вала к отсчётам мазка: места, объём и цвет; касания и съёма у вала нет."""

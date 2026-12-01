@@ -64,9 +64,9 @@ def _borders_tone(h_, cell, ppm, covers):
     rice = np.asarray(h_._picture(False, None, None, 0.0, None), np.float32)   # не вывод: С4 его не считает
     lin = np.stack([_cells(rice[..., i], cell) for i in range(3)], -1)
     L = _blur(_L(oklab(_srgb(lin))[..., 0]).astype(np.float32), 2)
-    perepad = _edges(L, VAL_PEREPAD)[0]
+    tone_drop = _edges(L, VAL_PEREPAD)[0]
     bare = covers[:L.shape[0], :L.shape[1]] <= 0.5
-    edge = (perepad >= VAL_PEREPAD) & ~_expand(bare, 4)
+    edge = (tone_drop >= VAL_PEREPAD) & ~_expand(bare, 4)
     r = max(1, int(round(RIDGE_BAND_MM * ppm / cell)))
     return _expand(edge, r) if edge.any() else edge
 

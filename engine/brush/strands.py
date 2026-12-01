@@ -39,7 +39,7 @@ def _tufts(k_, rng, W, step, mm):
     своя длина, нагрузка, запас, тон, жёсткость и отставание, просвет поделён между соседними прядями пополам.
     Ответ: места ведущих волосков (границы гребней без краёв кисти), пуст ли гребень (nr,), прядь гребня (nr,)."""
     g = float(clamp(k_.tufts, 0.0, 0.9))
-    in_ = max(float(k_.v_puchke), 1.0)
+    in_ = max(float(k_.tuft_ridges), 1.0)
     sigma = k_.irregularity_step
     sigma_p = 0.25 + 0.6 * float(clamp(k_.clumps, 0.0, 1.0))
     gap_avg = in_ * step * g / (1.0 - g)
@@ -334,7 +334,7 @@ def _landing(with_, path, p, rng, W, rng_k=None, thick=0.0, p_hand=None, retains
         return srez_g, srez_m
     leaves = (np.arange(len(p)) > int(np.argmax(p))) & (share < 0.97)        # рука снимает нажим
 
-    def touches_flag(spot, side, rear, sdvig):
+    def touches_flag(spot, side, rear, shift):
         g_m = clamp((g[:, None] - rear[None, :]) / (1.0 - rear[None, :]), 0.0, 1.0)
         # углы встают последними: край касания идёт к краю кисти сначала медленно, под конец быстро
         # (К8б: кисть, которую раскрывает рука, раскрывается в долю ширины по доле нажима — край касания идёт к краю
@@ -342,7 +342,7 @@ def _landing(with_, path, p, rng, W, rng_k=None, thick=0.0, p_hand=None, retains
         g_m = g_m if reveals else g_m ** _LANDING[7]
         until = with_.half_width * (c0[side][None, :] * heel[:, None] + (1.0 - c0[side][None, :]) * g_m) + 1.0 * g_m
         to_open = until
-        until = until + with_.half_width * sdvig[None, :] * (leaves * (1.0 - breakthrough) * (1.0 - g))[:, None]
+        until = until + with_.half_width * shift[None, :] * (leaves * (1.0 - breakthrough) * (1.0 - g))[:, None]
         if reveals:
             # К8б: кисть, недожатая до всей ширины, на подъёме уходит вразнобой, но шире, чем её раскрыли, не ложится
             # (иначе недожатый край вставал бруском, когда руку уже снимали)

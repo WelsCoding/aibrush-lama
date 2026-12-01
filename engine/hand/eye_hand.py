@@ -161,13 +161,13 @@ class Eyehand:
         n = float(np.hypot(*d_))
         behind = P[-1] + (d_ / n if n > 1e-6 else 0.0) * BEHIND_END_MM * self.g_
         under = [self._what(h_, p, own_paint) for p in (P[0], P[len(P) // 2], P[-1])]
-        syroe = sum(1 for exists, _, wet_amount in under if exists and wet_amount) / 3.0
+        wet_data = sum(1 for exists, _, wet_amount in under if exists and wet_amount) / 3.0
         ahead = self._what(h_, behind, own_paint)
         u_kraya = ahead[1] and not under[2][1]
         length = float(np.sum(np.hypot(*np.diff(P, axis=0).T))) / self.g_
 
         def corrections(stroke_t):
-            sq = {'brake': 0.10 * syroe, 'easier': 1.0 - 0.10 * syroe}
+            sq = {'brake': 0.10 * wet_data, 'easier': 1.0 - 0.10 * wet_data}
             if u_kraya:
                 stroke_t['tolerance'] = 0.6 * stroke_t.get('tolerance', 3.0)
                 sq['brake'] += 0.12
@@ -226,7 +226,7 @@ class Eyehand:
         self.phrase, self.goes = None, False
 
     # ------------------------------------------------------------------ дорисовка
-    def islands(self, h_, frame, ploshchad_mm2=OSTROV_MM2):
+    def islands(self, h_, frame, area_mm2=OSTROV_MM2):
         """Острова грунта (от `площадь_мм2`) внутри задуманного в рамке (клетки): список ходов дорисовки, крупные первыми."""
         from scipy import ndimage
         g_ = self.g_
@@ -254,7 +254,7 @@ class Eyehand:
         closed = gap_map < 0.2
         out = []
         for j in np.argsort(-areas[1:], kind='stable') + 1:
-            if areas[j] < ploshchad_mm2 * g_ * g_ or len(out) >= ISLANDS_BEHIND_VIEW:
+            if areas[j] < area_mm2 * g_ * g_ or len(out) >= ISLANDS_BEHIND_VIEW:
                 break
             stroke_t = self._stroke_t_along_island(marks == j, r, color, closed)
             if stroke_t is not None:

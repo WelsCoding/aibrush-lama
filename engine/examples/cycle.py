@@ -27,23 +27,23 @@ DARK, LIGHT = (52, 60, 78), (226, 220, 200)
 
 
 # ---------- 1. пробник: какая нагрузка кроет грунт ----------
-def probe(ground, nagruzki=(0.24, 0.45, 0.6), width=100):
+def probe(ground, loads=(0.24, 0.45, 0.6), width=100):
     """Ход плоской на пробу (`х.проба`: положить, взять ответ мазка, откатить) — какая нагрузка кроет грунт.
     Ответ — наименьшая, при которой просветов (места под кистью, где краска не легла) меньше 0,5 %."""
     test, k_ = Canvas(500, 200, ground=ground, px_on_mm=8.0), Brush.from_file('presets/flat.json', width=width)
     tufts = {}
-    for load_at in nagruzki:
+    for load_at in loads:
         resp_, _ = test.test(gesture([[40, 100], [250, 102], [460, 100]], width, 'stop', seed=1, pressure=0.65),
                            DARK, k_, seed=1, load=load_at, light=False)    # о — ответ мазка: что вышло
         tufts[load_at] = 100 * resp_.tufts
         print(f'пробник: нагрузка {load_at}: просветы {tufts[load_at]:.2f} %, закрыто {resp_.closed:.2f}, L {resp_.color["L"]:.0f}')
-    return min((n_ for n_, g_ in tufts.items() if g_ < 0.5), default=max(nagruzki))
+    return min((n_ for n_, g_ in tufts.items() if g_ < 0.5), default=max(loads))
 
 
 # ---------- 2. кладка: четыре пробы ----------
 def write_sheet(h_, m_, load, spread, even_const=None):
     """Лист проб на холсте `х`; `м` — масштаб листа (1 или 0,5). Ответ — ответы мазков по пробам: {проба: [о, …]}."""
-    SH_, resp_ = h_.width, {'fill': [], 'palette_scale': [], 'syroe': [], 'edge': []}
+    SH_, resp_ = h_.width, {'fill': [], 'palette_scale': [], 'wet_data': [], 'edge': []}
     h_.mark('fill', stage=1, subject='fill')
     k_ = Brush.from_file('presets/flat.json', width=100 * m_, spread_tone=spread)
     for i, y in enumerate((50, 110)):                       # ряды внахлёст на 40 %, ход за края холста
@@ -58,16 +58,16 @@ def write_sheet(h_, m_, load, spread, even_const=None):
                                   LIGHT, k_, layer='palette_scale', seed=20 + i, load=0.6))
         k_.wipe()
 
-    h_.mark('wet into wet', stage=3, subject='syroe')
+    h_.mark('wet into wet', stage=3, subject='wet_data')
     k_ = Brush.from_file('presets/flat.json', width=64 * m_)
     for i, x0 in enumerate((20, 340)):                      # две тёмные полосы в одном слое; правая — досуха
         h_.stroke(gesture([[x0 * m_, 290 * m_], [(x0 + 280) * m_, 290 * m_]], 64 * m_, 'stop', seed=30 + i, pressure=0.65),
-                DARK, k_, layer='syroe', seed=30 + i, load=0.8)
+                DARK, k_, layer='wet_data', seed=30 + i, load=0.8)
         k_.wipe()
     h_.dry(1.0, region=(int(330 * m_), int(240 * m_), SH_, int(340 * m_)))
     k_ = Brush.from_file('presets/flat.json', width=24 * m_)
-    for i, (x, layer) in enumerate(((160, 'syroe'), (480, 'along_dry'))):   # светлый ход поперёк: по сырому — тем же слоем
-        resp_['syroe'].append(h_.stroke(gesture([[x * m_, 250 * m_], [x * m_, 330 * m_]], 24 * m_, 'stop', seed=40 + i, pressure=0.75),
+    for i, (x, layer) in enumerate(((160, 'wet_data'), (480, 'along_dry'))):   # светлый ход поперёк: по сырому — тем же слоем
+        resp_['wet_data'].append(h_.stroke(gesture([[x * m_, 250 * m_], [x * m_, 330 * m_]], 24 * m_, 'stop', seed=40 + i, pressure=0.75),
                                   LIGHT, k_, layer=layer, seed=40 + i, load=0.3))
         k_.wipe()
 
@@ -98,9 +98,9 @@ def measure(h_, resp_, m_):
          'заливка фактура σ L': round(h_.grooves((int(20 * m_), int(20 * m_), h_.width - int(20 * m_), int(140 * m_)), width=12 * m_)['sigma'], 1)}
     for press, but_ in zip(PRESSURES, resp_['palette_scale']):
         z_[f'шкала {press}: ширина px, L'] = (round(but_.width / m_), round(but_.color['L']))
-    for name, but_ in zip(('on_wet', 'onto_dry'), resp_['syroe']):
+    for name, but_ in zip(('on_wet', 'onto_dry'), resp_['wet_data']):
         z_[f'сырое: L хода {name}'] = but_.color['L']
-        z_[f'сырое: подобрано {name}'] = but_.syroe['picked']
+        z_[f'сырое: подобрано {name}'] = but_.wet_data['picked']
     for press, but_ in zip((0.35, 0.85), resp_['edge']):
         z_[f'край {press}: кайма px'] = round(but_.edge['border'] / m_, 1)
     return z_
@@ -126,7 +126,7 @@ if __name__ == '__main__':
     p_ = ATTEMPTS[attempt - 1]
     snapshot = h_.snapshot()                                  # до куска: откат вернёт холст и журнал
     resp_ = write_sheet(h_, m_, LOAD, p_['spread'], p_['even_const'])     # ответы мазков: что вышло у каждого хода
-    print(resp_['syroe'][0])                                 # ответ мазка словами: цвет, закрыто, ширина, сырое, край
+    print(resp_['wet_data'][0])                                 # ответ мазка словами: цвет, закрыто, ширина, сырое, край
     print(f'попытка {attempt} — кроп:', crop(h_, dest, f'цикл_{attempt}.png'), '· замер:', measure(h_, resp_, m_))
     h_.note({'attempt': attempt, 'saw': p_['saw'], 'changing': p_['changing'], 'measure': measure(h_, resp_, m_)}, stage=4, subject='edge')
     h_.save(os.path.join(dest, 'cycle.npz'))

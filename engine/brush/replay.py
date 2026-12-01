@@ -519,7 +519,7 @@ def load_state(path):
 
 
 def repeat(journal_rows, width=4800, height=3000, ground=(150, 141, 126), scale=1.0, preset=None,
-              seed=0, print_=None, state=None, start_val=1, selection=None, tochka=None, cores=None):
+              seed=0, print_=None, state=None, start_val=1, selection=None, point=None, cores=None):
     """Положить мазки журнала на новый холст. строки — итератор строк JSONL. Ответ: (холст, число мазков).
     состояние (К3) — словарь: после повтора в нём всё для `сохранить_состояние`; если в нём уже есть 'canvas' и 'cache'
     (`загрузить_состояние`) — мазки идут поверх этого холста этими кистями, а не с чистого листа (масштаб, сид и
@@ -535,7 +535,7 @@ def repeat(journal_rows, width=4800, height=3000, ground=(150, 141, 126), scale=
     from .cores import number_cores
     box = []                    # очередь мазков холста этого повтора: в конце и при ошибке её процессы останавливаются
     try:
-        return _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, state, start_val, selection, tochka,
+        return _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, state, start_val, selection, point,
                           number_cores(cores), box)
     except ValueError as e:      # ошибка мазка, считавшегося на ядрах, звучит позже его строки: номер строки — с ним
         if getattr(e, 'label', None) is not None and not str(e).startswith('журнал, строка'):
@@ -552,7 +552,7 @@ def repeat(journal_rows, width=4800, height=3000, ground=(150, 141, 126), scale=
                 h_.__dict__.pop(field, None)
 
 
-def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, state, start_val, selection, tochka, cores, box):
+def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, state, start_val, selection, point, cores, box):
     def ready(number, meas, words):       # предупреждения мазка — с номером строки, в порядке журнала
         for text, kind in words:
             empty = isinstance(kind, type) and issubclass(kind, Emptystroke)
@@ -598,9 +598,9 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
             z_ = json.loads(line)
         except json.JSONDecodeError as e:
             raise ValueError(f'журнал, строка {number}: не JSON ({e})') from None
-        if tochka is not None and h_ is not None:
+        if point is not None and h_ is not None:
             state.update(canvas=h_, scale=scale, seed=seed, preset=preset, line=laid)
-            tochka(laid, z_, txt, n)                           # точку пишет после `состояние['_досчитать']()`
+            point(laid, z_, txt, n)                           # точку пишет после `состояние['_досчитать']()`
         laid = number
         if 'canvas' in z_ and 'physics' in z_:
             strict = True
@@ -1001,7 +1001,7 @@ def _sections(journal_rows):
 
 
 def assemble(journal_rows, folder, width=4800, height=3000, ground=(150, 141, 126), scale=1.0, preset=None, seed=0,
-            selection=None, continue_=False, every=None, kazhdye_s=300.0, print_=None, raz_v_s=30.0,
+            selection=None, continue_=False, every=None, every_s=300.0, print_=None, times_per_s=30.0,
             limit=PREDEL_TOCHEK_GB, cores=None):
     """Е-5, А-8: повтор с контрольными точками в папке. Точка — состояние повтора после строки (как `--save`) и хеш
     журнала по эту строку; пишется перед каждым новым этапом (строка с другим "stage", обычно пометка 1а), каждые
@@ -1132,7 +1132,7 @@ def assemble(journal_rows, folder, width=4800, height=3000, ground=(150, 141, 12
             print_(f'точка: строка {laid} ({why}), {_gb(hold[laid][2])}, запись {time.perf_counter() - t:.1f} с')
         tidy()
 
-    def tochka(laid, z_, txt, n):
+    def point(laid, z_, txt, n):
         nonlocal last_t, last_n, progress_t
         here = time.perf_counter()
         why = None
@@ -1140,12 +1140,12 @@ def assemble(journal_rows, folder, width=4800, height=3000, ground=(150, 141, 12
             why = f'перед этапом {z_["stage"]}'
         elif every and n - last_n >= every:
             why = f'{n - last_n} мазков'
-        elif kazhdye_s is not None and here - last_t >= kazhdye_s:
+        elif every_s is not None and here - last_t >= every_s:
             why = f'{here - last_t:.0f} с счёта'
         if why and n > last_n and laid >= start_val:
             put_point(laid, why)
             last_t, last_n = time.perf_counter(), n
-        if print_ and here - progress_t >= raz_v_s:
+        if print_ and here - progress_t >= times_per_s:
             progress_t = here
             done = stroke_count[laid] - already
             remaining = stroke_count[-1] - stroke_count[laid]
@@ -1155,7 +1155,7 @@ def assemble(journal_rows, folder, width=4800, height=3000, ground=(150, 141, 12
                    f'{stroke_count[-1]}, этап {txt["stage"]}; прошло {_min(passed)}{score}')
 
     h_, n = repeat(journal_rows, width, height, ground, scale, preset, seed, state=state, start_val=start_val,
-                     selection=selection, tochka=tochka, cores=cores)
+                     selection=selection, point=point, cores=cores)
     end = state['line']
     if end >= start_val:
         put_point(end, 'конец журнала')
@@ -1193,11 +1193,11 @@ def _save_as_point(path, state, folder):
     потом живут порознь: удаление точки `--save` не трогает, запись поверх `--save` (и `Холст.сохранить`) ссылку рвёт, а
     точку не переписывает. Другой диск или ссылки нельзя — пишется сам файл."""
     if folder is not None:
-        tochka = os.path.join(folder, f'line_{int(state["line"]):07d}.npz')
-        if os.path.exists(tochka) and os.path.exists(tochka[:-4] + '.json'):
+        point = os.path.join(folder, f'line_{int(state["line"]):07d}.npz')
+        if os.path.exists(point) and os.path.exists(point[:-4] + '.json'):
             part = f'{path}.part{os.getpid()}'
             try:
-                os.link(tochka, part)
+                os.link(point, part)
                 os.replace(part, path)
                 return
             except OSError:
@@ -1247,7 +1247,7 @@ def main(argv=None):
                    help='куда писать контрольные точки (Е-5); без ключа — рядом с --out: <имя>.точки/')
     p_.add_argument('--no-checkpoints', dest='without_points', action='store_true', help='не писать контрольных точек')
     p_.add_argument('--every', type=int, default=None, metavar='N', help='точка каждые N мазков (без ключа — по времени)')
-    p_.add_argument('--every-sec', dest='kazhdye_s', type=float, default=300.0, metavar='S_',
+    p_.add_argument('--every-sec', dest='every_s', type=float, default=300.0, metavar='S_',
                    help='точка каждые С секунд счёта (300); 0 — не по времени')
     p_.add_argument('--checkpoints-max', dest='limit', type=float, default=PREDEL_TOCHEK_GB, metavar='GB',
                    help=f'предел папки точек, ГБ ({PREDEL_TOCHEK_GB:g}); лишнее уходит само, о каждом удалении — строка; 0 — без предела')
@@ -1311,7 +1311,7 @@ def main(argv=None):
             folder = but_.checkpoints or os.path.splitext(but_.out)[0] + '.points'
             h_, n, state, _ = assemble(f, folder, but_.width, but_.height, tuple(but_.ground), but_.scale, but_.preset, but_.seed,
                                          selection=selection, continue_=but_.resume, every=but_.every, cores=but_.cores,
-                                         kazhdye_s=but_.kazhdye_s or None, print_=print_, limit=but_.limit or None)
+                                         every_s=but_.every_s or None, print_=print_, limit=but_.limit or None)
         else:
             folder = None
             h_, n = repeat(f, but_.width, but_.height, tuple(but_.ground), but_.scale, but_.preset, but_.seed,

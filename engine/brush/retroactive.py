@@ -79,14 +79,14 @@ def _lines_range(v):
 
 
 def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None, mix=None, region=None, delete=False,
-                   color=None, novyi_zames=None, dL=0.0, dC=0.0, dh=0.0, warmer=0.0, sdvig=None, load=None,
+                   color=None, novyi_zames=None, dL=0.0, dC=0.0, dh=0.0, warmer=0.0, shift=None, load=None,
                    pressure=None, nazhim_v=None, width=None):
     """Правка строк журнала (список строк) у мазков по фильтру. Ответ — (новые строки, номера правленых, описание).
     Мазок — строка с "ctrl", "points" или "core"; фильтр — диапазон строк ("4-200" или (4, 200)), слой, этап и объект
     (без своих полей — от пометки выше), замес ("swatch"), область (точка пути внутри). Тон (dL, dC — OKLab, dh — °,
     теплее — b OKLab) у мазка с замесом — от цвета замеса на его месте журнала, замес снимается."""
     range_ = _lines_range(stroki_s)
-    if not any([delete, color is not None, novyi_zames, dL, dC, dh, warmer, sdvig, load is not None, pressure is not None,
+    if not any([delete, color is not None, novyi_zames, dL, dC, dh, warmer, shift, load is not None, pressure is not None,
                 nazhim_v is not None, width is not None]):
         raise ValueError('правка: не сказано, что править (удалить, цвет, замес, dL/dC/dh/теплее, сдвиг, нагрузка, нажим, ширина)')
     new_cells, fixed_report, txt, mixes = list(journal_rows), [], {'stage': None, 'object': None}, {}
@@ -138,10 +138,10 @@ def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None,
                     z_['color'] = _shift_tone(z_['color'], dL, dC, dh, warmer)
                 else:
                     raise ValueError(f'правка, строка {number}: у мазка нет цвета (краска кисти) — тон не сдвинуть')
-            if sdvig is not None:
+            if shift is not None:
                 for k_ in STROKE:
                     if k_ in z_:
-                        z_[k_] = [[round(p[0] + sdvig[0], 4), round(p[1] + sdvig[1], 4)] + list(p[2:]) for p in z_[k_]]
+                        z_[k_] = [[round(p[0] + shift[0], 4), round(p[1] + shift[1], 4)] + list(p[2:]) for p in z_[k_]]
             if load is not None:
                 z_['load'] = load
             if pressure is not None:
@@ -165,7 +165,7 @@ def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None,
             fixed_report.append(number)
     what = {k_: v for k_, v in dict(journal_rows=stroki_s, layer=layer, stage=stage, subject=subject, mix=mix, region=region,
                                  delete=delete or None, color=color, novyi_zames=novyi_zames, dL=dL or None, dC=dC or None,
-                                 dh=dh or None, warmer=warmer or None, sdvig=sdvig, load=load, pressure=pressure,
+                                 dh=dh or None, warmer=warmer or None, shift=shift, load=load, pressure=pressure,
                                  nazhim_v=nazhim_v, width=width).items() if v is not None}
     return new_cells, fixed_report, what
 
@@ -716,7 +716,7 @@ def main(argv=None):
                     path_png=but_.before_after, print_=lambda s: print(s, file=sys.stderr),
                     stroki_s=but_.lines, layer=but_.layer, stage=but_.stage, subject=but_.object, mix=but_.swatch, region=but_.area,
                     delete=but_.delete, color=but_.color, novyi_zames=but_.set_swatch, dL=but_.dL, dC=but_.dC, dh=but_.dh, warmer=but_.warmer,
-                    sdvig=but_.move, load=load, pressure=but_.pressure, nazhim_v=but_.pressure_mul, width=but_.size)
+                    shift=but_.move, load=load, pressure=but_.pressure, nazhim_v=but_.pressure_mul, width=but_.size)
     print(response)
 
 

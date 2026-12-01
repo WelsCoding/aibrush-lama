@@ -108,16 +108,16 @@ def _convergence_along(sc, a, b, rim):
     return grade(s - a) - grade(s - b)
 
 
-def _hatchline(with_, sc, rng, W, threshold, vnutri_k=None):
+def _hatchline(with_, sc, rng, W, threshold, inside_k=None):
     """Тонкое место гребня (п. 2г): запас пустеет и возвращается на длине 0,35 ширины (не короче 9 px) — штрих вдоль
     хода, 0..1 по (Nc, nr). Сытая кисть у самого входа кроет: первые 3–6 px тонкого места нет. Крайние гребни —
     отдельно (`_край`)."""
     Nc = len(sc)
-    shag_k = max(float(sc[1] - sc[0]), 1e-3) if Nc > 1 else 2.0
-    if vnutri_k is None:
-        vnutri_k = with_.dist * W / 2 < W / 2 - 3.0
-    hatchline = clamp((_noise(rng, Nc, with_.nr, max(0.35 * W, 9.0) / shag_k) - threshold) / _HATCHLINE[1], 0.0, 1.0)
-    return hatchline * hatchline * (3.0 - 2.0 * hatchline) * vnutri_k[None, :] * clamp((sc - 3.0) / 3.0, 0.0, 1.0)[:, None]
+    step_k = max(float(sc[1] - sc[0]), 1e-3) if Nc > 1 else 2.0
+    if inside_k is None:
+        inside_k = with_.dist * W / 2 < W / 2 - 3.0
+    hatchline = clamp((_noise(rng, Nc, with_.nr, max(0.35 * W, 9.0) / step_k) - threshold) / _HATCHLINE[1], 0.0, 1.0)
+    return hatchline * hatchline * (3.0 - 2.0 * hatchline) * inside_k[None, :] * clamp((sc - 3.0) / 3.0, 0.0, 1.0)[:, None]
 
 
 def _pick(band, with_, path, ic, p, rng, W, n, shares, rng_d, piece=None, consumption=None):
@@ -140,7 +140,7 @@ def _pick(band, with_, path, ic, p, rng, W, n, shares, rng_d, piece=None, consum
     s0 = path['s'][int(np.argmax(p > 0.02))]
     sc = path['s'][ic] - s0                                   # px пути от касания
     L = max(float(sc[-1]), 1.0)
-    shag_k = max(float(sc[1] - sc[0]), 1e-3) if Nc > 1 else 2.0
+    step_k = max(float(sc[1] - sc[0]), 1e-3) if Nc > 1 else 2.0
     # соседние краски слева и справа: прожилка — чаще ближней
     lev = np.full(nr, -1)
     is_right = np.full(nr, -1)
@@ -167,7 +167,7 @@ def _pick(band, with_, path, ic, p, rng, W, n, shares, rng_d, piece=None, consum
     # слой гребня вдоль хода: запас на прядях лежит неровно
     # у входа кисть сыта и кроет; неровность запаса проступает, когда краска с гребней сходит
     convergence = (0.6 + 0.4 * clamp(sc / (3.0 * W), 0.0, 1.0))[:, None]
-    thin_factor = 1.0 + convergence * (0.40 * _noise(rng, Nc, ns, W / shag_k)[:, with_.strand] + 0.28 * _noise(rng, Nc, nr, 0.4 * W / shag_k))
+    thin_factor = 1.0 + convergence * (0.40 * _noise(rng, Nc, ns, W / step_k)[:, with_.strand] + 0.28 * _noise(rng, Nc, nr, 0.4 * W / step_k))
     thin_factor *= clamp(1.0 + 1.0 * inwards, 0.55, 1.45)
     # на сколько хватает краски полосы у каждой пряди, px
     u = rng.random(ns)[with_.strand]
@@ -261,11 +261,11 @@ def _pick(band, with_, path, ic, p, rng, W, n, shares, rng_d, piece=None, consum
     # в полосе уже трёх гребней чужой гребень или тонкое место — уже разрыв полосы (он считается выше)
     ridges = np.array([np.count_nonzero(band == q) for q in range(n)])[band]
     wide = ridges >= 3
-    vnutri_k = (with_.dist * W / 2 < W / 2 - 3.0) & wide        # не у самого края кисти: край — в `_край`
+    inside_k = (with_.dist * W / 2 < W / 2 - 3.0) & wide        # не у самого края кисти: край — в `_край`
     # прожилки — в главной полосе (краска, которой в вызове больше всех и не меньше 45 % кисти): она набрана
     # поверх прежних красок, и те в ней остались. Прожилка — в гребень (до 3,6 px), не у самого края кисти
     main = (band == int(np.argmax(shares))) & (max(shares) >= 0.45)
-    good = (neighbour_idx != band) & (2.0 * with_.halfwidth <= 3.6) & vnutri_k & main
+    good = (neighbour_idx != band) & (2.0 * with_.halfwidth <= 3.6) & inside_k & main
     # краски набраны рядом: чужого больше у границы полос, к середине широкой полосы — меньше
     # (на втором-третьем гребне от неё; сам пограничный гребень чужим — это уже ступенька границы)
     to_gr = np.minimum(len_, dp)
@@ -298,7 +298,7 @@ def _pick(band, with_, path, ic, p, rng, W, n, shares, rng_d, piece=None, consum
             s_vhoda = False
     # тонкое место (п. 2г): запас гребня пустеет и возвращается на длине хода, а не в одном пикселе — слой
     # сходит почти на нет штрихом вдоль хода, и сквозь него видно лежащее. Крайние гребни — отдельно (`_край`)
-    thin_factor = clamp(thin_factor, 0.08, 1.5) * (1.0 - _HATCHLINE[2] * _hatchline(with_, sc, rng, W, _HATCHLINE[0], vnutri_k))
+    thin_factor = clamp(thin_factor, 0.08, 1.5) * (1.0 - _HATCHLINE[2] * _hatchline(with_, sc, rng, W, _HATCHLINE[0], inside_k))
     return clamp(vein_share, 0.0, 1.0), neighbour_idx, break_, thin_factor, None if piece else _veins_along_spot(band, with_, sc, rng_d, W, n, main, wide)
 
 

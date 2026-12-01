@@ -121,7 +121,7 @@ def parse(l_, resp_, fields, paints, opaque):
     if l_.wet_amount is not None:
         where = under & (l_.wet_amount > WET)
         n = int(where.sum())
-        taken_count = float(resp_.syroe['to_applied'])
+        taken_count = float(resp_.wet_data['to_applied'])
         if n < NE_MENSHE * max(spot, 1) or taken_count < PICKED:
             return
         weight, c = _shares(where, l_.wet_amount, l_.color)

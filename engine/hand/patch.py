@@ -413,14 +413,14 @@ def lead_away_strip(d, force, r, px_mm):
     ys, xs = np.nonzero(m_)
     if not len(ys):
         return None
-    sdvig = r.standard_normal(2) * BAND_MM * force                       # мм: по x, по y
+    shift = r.standard_normal(2) * BAND_MM * force                       # мм: по x, по y
     angle = float(r.standard_normal()) * BAND_GRAD * force
     c_ = np.array([ys.mean(), xs.mean()])
     c, s_ = math.cos(math.radians(angle)), math.sin(math.radians(angle))
     M = np.array([[c, s_], [-s_, c]])                                   # откуда берётся пиксель выхода: поворот назад
-    dest = c_ + np.array([sdvig[1], sdvig[0]]) * px_mm
+    dest = c_ + np.array([shift[1], shift[0]]) * px_mm
     fresh = ndimage.affine_transform(m_.astype(np.float32), M, offset=c_ - M @ dest, order=1, mode='nearest') > 0.5
-    return mask_to_row(fresh), (float(sdvig[0]), float(sdvig[1])), angle
+    return mask_to_row(fresh), (float(shift[0]), float(shift[1])), angle
 
 
 def _points(d):
@@ -704,12 +704,12 @@ def _run(source, hand, shared, by, header, wet_rows, tape_band, count):
     interest.ready()
 
     seeds = _Seeds()
-    px_mm, shapes, mark, sdvig, inscribed = 8.0, {}, 0, 0, False
+    px_mm, shapes, mark, shift, inscribed = 8.0, {}, 0, 0, False
     txt = dict(stage=None, object=None)
     lead_away = []
     if not is_canvas:                                 # журнал без строки холста: заголовок руки — заметкой первой строкой
         yield _line({'note': 'hand', HEADER: header})
-        sdvig, inscribed = 1, True
+        shift, inscribed = 1, True
 
     def as_is(l, d, number, own, why):
         count['as_is'] += 1
@@ -717,7 +717,7 @@ def _run(source, hand, shared, by, header, wet_rows, tape_band, count):
         if 'seed' not in d:
             # дерево сидов: повтор считает строки с теми же точками без своего "seed" — ходы руки из счёта ушли;
             # прежний журнал: сид шёл от номера строки, а он сдвинут. Сид пишется, строка возвращается по "arm_from"
-            if (seeds.on_output(d, txt) != own) if seeds.tree else bool(sdvig):
+            if (seeds.on_output(d, txt) != own) if seeds.tree else bool(shift):
                 return _line({**d, 'seed': own, INTENTION: {'keys': list(d), 'fields': {}}})
         return l
 
@@ -759,7 +759,7 @@ def _run(source, hand, shared, by, header, wet_rows, tape_band, count):
             continue
         for n_ in fresh:
             yield _line(n_)
-        sdvig += len(fresh) - 1
+        shift += len(fresh) - 1
     count['sessions'] = hand.with_.session
     if lead_away:
         count['drift_mm'] = tuple(float(v) for v in np.percentile(lead_away, [50, 95]))

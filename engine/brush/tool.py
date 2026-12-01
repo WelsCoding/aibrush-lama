@@ -69,7 +69,7 @@ class Brush:
     border: float = 0.0                # п. 10, инструмент 4: мягкая кисть — доля ширины с каждого бока, где волос к краю пучка короче, реже и беднее краской (`мягкая.py`); 0 — щетина, как было
     tuft_mm: object = None           # Д-7: толщина пучка плоской, мм: на ребре (`касание` 0) след — полоса этой толщины; None — по ширине кисти (`укладка.толщина_пучка`: 0,225 ширины, 0,5–3 мм); 0 — толщины нет (как до Д-7)
     tufts: float = 0.0             # К-14б: доля ширины кисти без волоса (0–0,9): ворс стоит пучками, между ними пусто — ход кладёт не полосу, а линии пучков, у каждого своя длина, нагрузка и жёсткость (веерная, растрёпанная); 0 — сплошной ворс, как было
-    v_puchke: float = 1.0              # К-14б: сколько гребней ворса в пучке в среднем (работает с `просветы`): 1 — пучок в один гребень, линия шириной в `шаг`; 4 — клок старой кисти
+    tuft_ridges: float = 1.0              # К-14б: сколько гребней ворса в пучке в среднем (работает с `просветы`): 1 — пучок в один гребень, линия шириной в `шаг`; 4 — клок старой кисти
     fan: float = 0.0                 # К-14б: ворс разложен веером — кончики стоят дугой: середина кисти выдаётся за края на эту долю ширины (веерная — 0,15–0,25); начало и конец следа и отпечаток тычка идут дугой; 0 — кончики в линию, как было
 
     def __setattr__(self, name, v):
@@ -175,14 +175,14 @@ class Brush:
             self._pick = (self._pick[0], self._pick[1], new_drop)
         self._paint = new_drop
 
-    def _remember(self, spots, ks_kapli):
+    def _remember(self, spots, coef_drop):
         """Что осталось на кончиках — в память кисти (следующий мазок начнётся с этого). места — место гребня поперёк
         кисти в долях ширины (−0,5…0,5), кс_капли — K/S капель гребней. Перенесено из `укладка.py` как было."""
         from .numbers import _BASKETS
         spot = clamp(((spots + 0.5) * _BASKETS).astype(np.intp), 0, _BASKETS - 1)
-        ks_kapli = np.asarray(ks_kapli, np.float64)       # Е-3: `np.bincount` — те же суммы в том же порядке, что `np.add.at`
-        C = ks_kapli.shape[1]
-        ks_ost = np.bincount((spot[:, None] * C + np.arange(C)).ravel(), ks_kapli.ravel(), _BASKETS * C).reshape(_BASKETS, C)
+        coef_drop = np.asarray(coef_drop, np.float64)       # Е-3: `np.bincount` — те же суммы в том же порядке, что `np.add.at`
+        C = coef_drop.shape[1]
+        ks_ost = np.bincount((spot[:, None] * C + np.arange(C)).ravel(), coef_drop.ravel(), _BASKETS * C).reshape(_BASKETS, C)
         est_ost = np.bincount(spot, None, _BASKETS).astype(np.float64)
         empty = est_ost == 0
         if empty.any():

@@ -172,11 +172,11 @@ def _hump(t, s):
     return clamp(1.0 - (t / np.maximum(s, 1e-6)) ** 2, 0.0, 1.0)
 
 
-def _along_neighbour(along, across, path, d, i, j, sdvig):
+def _along_neighbour(along, across, path, d, i, j, shift):
     """Дл-2б: координата вдоль хода от кромки шага j у пикселей окна шага i (`вдоль`, `поперёк` — от кромки шага i);
     нет шага j (конец пути) — `вдоль + сдвиг`, как на прямом."""
     if j < 0 or j >= len(path):
-        return along + sdvig
+        return along + shift
     dx = along * d[i, 0] - across * d[i, 1] + (path[i, 0] - path[j, 0])
     dy = along * d[i, 1] + across * d[i, 0] + (path[i, 1] - path[j, 1])
     return dx * d[j, 0] + dy * d[j, 1]

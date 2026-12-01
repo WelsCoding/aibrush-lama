@@ -863,7 +863,7 @@ class Hints:
             if closed < THRESHOLD_CLOSED:
                 layer = label['layer']
                 color = d_.get('color')
-                wet_amount = (d_.get('syroe') or {}).get('on_wet', 0.0)
+                wet_amount = (d_.get('wet_data') or {}).get('on_wet', 0.0)
                 tone = ('следа не видно' if color is None
                        else f'тон следа L {color["L"]:.0f} при названном {label["novyi"]:.0f}')
                 under = 'there is no wet paint under it' if not wet_amount else f'по сырому {_ch_(wet_amount, 2)}'
@@ -878,7 +878,7 @@ class Hints:
         if 'brush' in label:
             self._dirt(label, d_ if meas is not None else {})
         if 'tiles' in label and meas is not None and d_.get('color') is not None:      # С8
-            if (d_.get('syroe') or {}).get('on_wet', 0.0) >= ALONG_WET:
+            if (d_.get('wet_data') or {}).get('on_wet', 0.0) >= ALONG_WET:
                 p_ = with_['with_'].setdefault(label['layer'], {})
                 L = round(float(d_['color']['L']), 1)
                 for t_ in label['tiles']:
@@ -950,7 +950,7 @@ class Hints:
         for p in picks:
             p[2] += 1
         picks[:] = [p for p in picks if p[2] < DIRT_STROKES]
-        if color is not None and (d_.get('syroe') or {}).get('to_applied', 0.0) >= GRYAZ_K_POLOZHENNOMU \
+        if color is not None and (d_.get('wet_data') or {}).get('to_applied', 0.0) >= GRYAZ_K_POLOZHENNOMU \
                 and (dL >= DIRT_L or dab >= DIRT_AB):
             picks.append([cx, cy, 0])
 
@@ -1322,7 +1322,7 @@ class Hints:
                 self._add('S_8', 'S_8:' + layer, f'мягкая с краской по сырому слоя «{layer}» через одно место '     # 5г: строка до ~220 знаков
                                f'(плитка {TILE} px у {tx * TILE}, {ty * TILE}) {_mn(z_[0], "raz", "times_", "raz")}, плиток от {THRESHOLD_SPOTS} — {from2}; '
                                f'тон первого хода L {z_[1]:.0f}, последнего L {z_[2]:.0f}',
-                               ['resp_.syroe', 'h_.transition(region)', 'х.подсушить(…, область=)'])
+                               ['resp_.wet_data', 'h_.transition(region)', 'х.подсушить(…, область=)'])
         self._write()
         self._say()
 
@@ -1330,9 +1330,9 @@ class Hints:
 TOOLS_FORMULAS = ['х.палитра_с(область, образец, n)', 'х.палитра({имя: цвет})']
 
 
-def fact_formulas(zone, stroke_count, ne_s_palitry, different):
+def fact_formulas(zone, stroke_count, not_from_palette, different):
     """С16 (М-1): факт «цвет формулой» — и подсказке, и зеркалу однообразия."""
-    return (f'{zone} — из первых {_mn(stroke_count, "of_stroke", "stroke_count", "stroke_count")} с краской не с палитры {ne_s_palitry}, '
+    return (f'{zone} — из первых {_mn(stroke_count, "of_stroke", "stroke_count", "stroke_count")} с краской не с палитры {not_from_palette}, '
             f'цветов у них {different} разных: цвет формулой на каждый ход, не замесами')
 
 

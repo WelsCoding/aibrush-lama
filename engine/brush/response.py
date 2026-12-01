@@ -24,7 +24,7 @@ BORDER_FROM = 0.1          # кайма края: от этой доли уро�
 ROWS = 1500            # потолок рядов развёртки: длинный ход берётся реже
 TONE_ALONG = 16384          # тон следа: не больше стольких закрашенных пикселей (у большого следа — каждый k-й)
 _ALONG_REQUEST = ('width', 'tufts', 'breaks', 'edge')
-_READ = _ALONG_REQUEST + ('color', 'body', 'closed', 'syroe', 'foreign', 'grey', 'visible', 'closed_flag', 'words')
+_READ = _ALONG_REQUEST + ('color', 'body', 'closed', 'wet_data', 'foreign', 'grey', 'visible', 'closed_flag', 'words')
 
 
 class Response(tuple):
@@ -104,8 +104,8 @@ class Response(tuple):
         ch_.append(f'закрыто {self.closed:.2f}, просветы {self.tufts:.2f}')
         if self.width:
             ch_.append(f'ширина {self.width:.0f} px')
-        if self.syroe['on_wet'] > 0:
-            ch_.append(f"по сырому {self.syroe['on_wet']:.2f}, подобрано {self.syroe['picked']:.2f}" + (f", на нож {self.syroe['onto_knife']:.2f}" if self.syroe.get('onto_knife') else ''))
+        if self.wet_data['on_wet'] > 0:
+            ch_.append(f"по сырому {self.wet_data['on_wet']:.2f}, подобрано {self.wet_data['picked']:.2f}" + (f", на нож {self.wet_data['onto_knife']:.2f}" if self.wet_data.get('onto_knife') else ''))
         if self.foreign is not None:
             from .meeting import word_foreign
             ch_.append(word_foreign(self.foreign))
@@ -217,19 +217,19 @@ def measure_trace(h_, rectangle, fields):
     body = _quantile(under_brush, 0.9) if spot else 0.0
     threshold = BODY * body
     visible = spot > 0 and body >= 0.01
-    syroe = fields['syroe']
-    if syroe is not None and spot:
-        lay = syroe[under]
+    wet_data = fields['wet_data']
+    if wet_data is not None and spot:
+        lay = wet_data[under]
         along_wet, lay = float((lay > 1e-4).mean()), float(lay.sum())
     else:
         lay, along_wet = 0.0, 0.0
     removed, laid = float(fields['removed']), float(fields['laid'])
     resp_ = dict(color=_tone(h_, rectangle, alpha >= threshold) if visible else None, body=round(body, 4),
              closed=round(float(under_brush.mean()), 4) if spot else 0.0,
-             syroe={'on_wet': round(along_wet, 3), 'picked': round(min(removed / lay, 1.0), 3) if lay > 1e-9 else 0.0,
+             wet_data={'on_wet': round(along_wet, 3), 'picked': round(min(removed / lay, 1.0), 3) if lay > 1e-9 else 0.0,
                     'to_applied': round(removed / laid, 3) if laid > 1e-9 else 0.0})
     if 'on_knife' in fields:                      # «мастихин»: срезанное на нож с холста ушло
-        resp_['syroe']['onto_knife'] = round(min(float(fields['on_knife']) / lay, 1.0), 3) if lay > 1e-9 else 0.0
+        resp_['wet_data']['onto_knife'] = round(min(float(fields['on_knife']) / lay, 1.0), 3) if lay > 1e-9 else 0.0
     if not visible:
         return Response(rectangle, width=0.0, tufts=1.0, breaks=[], edge=None, **resp_)
     x, y = np.asarray(fields['x']), np.asarray(fields['y'])

@@ -59,7 +59,7 @@ def _canvas(sh_):
     return Canvas(400, h, ground=cal.GROUND, px_on_mm=cal.PX_ON_MM, cores=1, hints=False), h
 
 
-def _strokes(preset, width_mm, load, pressure, kind, thinner, seed, raz, sdvig=0.0, over=False):
+def _strokes(preset, width_mm, load, pressure, kind, thinner, seed, raz, shift=0.0, over=False):
     """`раз` ходов по сырому (сиды сид, сид+1000, …), каждый следующий ниже на `сдвиг` ширин кисти, на своём чистом
     холсте: (просвет по рядам — профиль по оси y, ось y первого хода, ширина следа первого хода, просвет поверх).
     поверх — затем ещё ход (сид + 2000) в то же место: 'сухо' — по высохшему первому, 'сыро' — по сырому; его просвет
@@ -74,7 +74,7 @@ def _strokes(preset, width_mm, load, pressure, kind, thinner, seed, raz, sdvig=0
     w = None
     for r in range(raz):
         with_ = seed + 1000 * r
-        yr = yc + r * sdvig * sh_
+        yr = yc + r * shift * sh_
         points = path_with_pressure([(cal.STROKE_T[0], yr), (cal.STROKE_T[1], yr)], sh_, pressure=float(pressure), entry=sh_ / 2, convergence=sh_ / 2, seed=with_)
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
@@ -175,7 +175,7 @@ def recompute(processes=16, file_name=FILE, print_=print):
                         for r_ in cal.THINNERS] for kind in cal.KINDS]
         presets[preset] = d_
     t_ = {'hash_': h_, 'node_count': len(tasks), 'seconds': round(sec, 1), 'processes': processes, 'U': list(U),
-         'nagruzki': list(LOADS), 'pressures': list(PRESSURES), 'presets': presets}
+         'loads': list(LOADS), 'pressures': list(PRESSURES), 'presets': presets}
     cal.write_parts(t_, file_name, FIELDS)
     print_(f'ряды: {len(tasks)} узлов за {sec:.0f} с на {processes} процессах → {file_name}')
     _TABLE.clear()

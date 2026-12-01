@@ -231,23 +231,23 @@ def _transfer(journal_rows, font, width):
     return result
 
 
-def _sheet(boxes, header, v_ryad, panel, path):
+def _sheet(boxes, header, in_row, panel, path):
     """Ячейки [(кроп, подпись)] по `в_ряд` в ряд под шапкой; кроп — в `панель` (ш, в) px, подпись — под ним."""
     from PIL import Image, ImageDraw
     font, field, row_iter = eye._font(FONT), 8, FONT + 2
     sh_, in_ = panel
     signatures = [_transfer(p_, font, sh_) for _, p_ in boxes]
     low_side = row_iter * max(STR, *(len(p_) for p_ in signatures)) + 4
-    W = v_ryad * (sh_ + field) + field
+    W = in_row * (sh_ + field) + field
     top = _transfer([header], font, W - 2 * field)
     y0 = row_iter * len(top) + 6
-    rows = math.ceil(len(boxes) / v_ryad)
+    rows = math.ceil(len(boxes) / in_row)
     sheet = Image.new('RGB', (W, y0 + rows * (in_ + low_side)), (255, 255, 255))
     d_ = ImageDraw.Draw(sheet)
     for i, with_ in enumerate(top):
         d_.text((field, 2 + i * row_iter), with_, fill=(0, 0, 0), font=font)
     for i, ((crop, _), p_) in enumerate(zip(boxes, signatures)):
-        x, y = field + i % v_ryad * (sh_ + field), y0 + i // v_ryad * (in_ + low_side)
+        x, y = field + i % in_row * (sh_ + field), y0 + i // in_row * (in_ + low_side)
         im = Image.fromarray(crop)
         k = min(sh_ / im.width, in_ / im.height)
         # целое увеличение — повтором px, без придуманных полутонов между ними

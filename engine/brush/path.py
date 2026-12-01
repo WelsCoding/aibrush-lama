@@ -301,9 +301,9 @@ def sections_touches(points, profile):
     for a, b in [*zeros, (1.0, 1.0)]:
         if a > start_val:
             inside = (d_ > start_val) & (d_ < a)
-            def tochka(share):
+            def point(share):
                 return np.array([np.interp(share, d_, t_[:, k]) for k in range(t_.shape[1])])
-            piece = np.vstack([tochka(start_val), t_[inside], tochka(a)])
+            piece = np.vstack([point(start_val), t_[inside], point(a)])
             if start_val > 0:
                 piece[0, 2] = 0.0                    # кисть входит заново от нуля
             if a < 1.0:
@@ -378,7 +378,7 @@ def supply_fringe(W):
     return 1.0 + 3.0 * _JAB_TUFT[2] * float(clamp((float(W) - 16.0) / 8.0, 0.0, 1.0))
 
 
-def _imprint_tuft(tochka, k_, along):
+def _imprint_tuft(point, k_, along):
     """Путь тычка: кисть, поставленная на месте, оставляет отпечаток пучка — кончики проходят его длину по ходу кисти.
     Плоская (и мягкая, и узкая): пучок встаёт всей кромкой разом и разом уходит — нажим на всей длине отпечатка тот,
     что дала рука (вход короче `пряди._посадка` «удара»: углы обоймы встают сразу); длина — толщина пучка и расход
@@ -386,7 +386,7 @@ def _imprint_tuft(tochka, k_, along):
     давят; нажим на всём отпечатке тот, что дала рука, а касается тот волосок пучка, что достаёт до холста на своём
     расстоянии от оси пучка в круге сечения (Н-2, `укладка._порог_пучка`); длина — ширина следа при этом нажиме
     (`укладка._расп`: распластывание кисти). Ответ — точки ядра (n, столбцов как у точки), нажим на концах 0."""
-    W, pressure = float(k_.width), float(clamp(tochka[2], 0.0, 1.0))
+    W, pressure = float(k_.width), float(clamp(point[2], 0.0, 1.0))
     sharp = float(clamp((_OSTRAYA[0] - W) / _OSTRAYA[1], 0.0, 1.0)) * float(getattr(k_, 'point', 1.0))   # как `укладка._острая`: узкая кисть с острым кончиком
     if k_.shape == 'round_':
         spread = float(getattr(k_, 'flattening', 0.4))
@@ -411,7 +411,7 @@ def _imprint_tuft(tochka, k_, along):
     share = np.linspace(-1.0, 1.0, n)
     p = np.full(n, pressure)   # Н-2: круглая — нажим руки на всём отпечатке; пятно касания — круг пучка (`укладка._порог_пучка`)
     p[0] = p[-1] = 0.0
-    t_ = np.repeat(np.asarray(tochka, dtype=np.float64)[None, :], n, axis=0)
+    t_ = np.repeat(np.asarray(point, dtype=np.float64)[None, :], n, axis=0)
     t_[:, :2] += 0.5 * length * share[:, None] * along[None, :]
     t_[:, 2] = p
     t_[:, 3] = 30.0 / n

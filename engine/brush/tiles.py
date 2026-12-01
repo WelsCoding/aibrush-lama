@@ -338,10 +338,10 @@ class Tiles(NDArrayOperatorsMixin):
         """Записать v (форма прямоугольника, float32) в прямоугольник окна."""
         if y1 <= y0 or x1 <= x0:
             return
-        for ty, tx, v_plitke, v_kuske, all_ in self._tiles(y0, y1, x0, x1):
-            self._v_plitku(ty, tx, v_plitke, v[v_kuske], all_)
+        for ty, tx, in_tile, v_kuske, all_ in self._tiles(y0, y1, x0, x1):
+            self._v_plitku(ty, tx, in_tile, v[v_kuske], all_)
 
-    def _v_plitku(self, ty, tx, v_plitke, part, all_):
+    def _v_plitku(self, ty, tx, in_tile, part, all_):
         # состояния: 0 — нетронутая (в арене нули), 1 — ровная (в арене нули), 2 — своя, 3 — ровная, в арене прежнее
         with_ = self._state[ty, tx]
         if with_ != 2 or all_:
@@ -360,7 +360,7 @@ class Tiles(NDArrayOperatorsMixin):
                 if with_ == 3 or was != 0:                  # в арене нетронутой и ровной (1) — нули: нулей не писать
                     self._arena[ty, tx] = np.uint32(was).view(np.float32)
                 self._state[ty, tx] = 2
-        self._arena[ty, tx][v_plitke] = part
+        self._arena[ty, tx][in_tile] = part
 
     def elementwise(self, where, f):
         """Применить к прямоугольнику `где` (срезы без шага) функцию f поэлементно (вычесть, обрезать…) — по плиткам,
@@ -369,15 +369,15 @@ class Tiles(NDArrayOperatorsMixin):
         assert step == (1, 1) and not tail and not compress
         if y1 <= y0 or x1 <= x0:
             return
-        for ty, tx, v_plitke, v_kuske, all_ in self._tiles(y0, y1, x0, x1):
+        for ty, tx, in_tile, v_kuske, all_ in self._tiles(y0, y1, x0, x1):
             with_ = self._state[ty, tx]
             if with_ == 2:
-                p_ = self._arena[ty, tx][v_plitke]
+                p_ = self._arena[ty, tx][in_tile]
                 p_[...] = f(p_)
                 continue
             s = np.asarray(f(np.full((1, 1) + self.shape[2:], self.empty if with_ == 0 else self._number[ty, tx], np.float32)), np.float32)
-            n = (v_plitke[0].stop - v_plitke[0].start, v_plitke[1].stop - v_plitke[1].start)
-            self._v_plitku(ty, tx, v_plitke, np.broadcast_to(s, n + self.shape[2:]), all_)
+            n = (in_tile[0].stop - in_tile[0].start, in_tile[1].stop - in_tile[1].start)
+            self._v_plitku(ty, tx, in_tile, np.broadcast_to(s, n + self.shape[2:]), all_)
 
 
 def elementwise(field, where, f):

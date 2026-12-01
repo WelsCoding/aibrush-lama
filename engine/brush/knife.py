@@ -232,9 +232,9 @@ def _stroke_t(path, W, H, clean, mt, paints, touch, hard_low, ho, wo, conv, Co, 
         z_row[n_r] = float(np.partition(Tb, len(Tb) - k)[len(Tb) - k:].mean())
     halfsole = max(1, int(round(0.5 * N_[17] * 8.0 * mm)))
     z_support = z_row.copy()
-    for sdvig in range(1, halfsole + 1):
-        z_support[sdvig:] = np.maximum(z_support[sdvig:], z_row[:-sdvig])
-        z_support[:-sdvig] = np.maximum(z_support[:-sdvig], z_row[sdvig:])
+    for shift in range(1, halfsole + 1):
+        z_support[shift:] = np.maximum(z_support[shift:], z_row[:-shift])
+        z_support[:-shift] = np.maximum(z_support[:-shift], z_row[shift:])
     if len(z_support) > 2:                                        # на опору нож всходит и сходит с неё полого — на той же длине
         yadro = np.ones(2 * halfsole + 1) / (2 * halfsole + 1)
         z_support = np.convolve(np.pad(z_support, halfsole, mode='edge'), yadro, mode='valid')
@@ -454,4 +454,4 @@ def _stroke_t(path, W, H, clean, mt, paints, touch, hard_low, ho, wo, conv, Co, 
     kind = lambda a: a.reshape(bh, bw)   # noqa: E731
     return dict(h=kind(h1), w=kind(clamp(w1, 0.0, 1.0)), sch=kind(clamp(sh1, 0.0, 1.0)), V=kind(all_area), c_=c_.reshape(bh, bw, 3), wV=kind(wV), shV=kind(shV),
                 mixed=kind(dolya_m), c_meshano=c_m.reshape(bh, bw, 3), touch=kind(touch_map), removed=float(cut.sum()), on_knife=on_knife,
-                syroe=kind(wet_field) if est_syroe else None, supply=float(supply.sum()) + carried)
+                wet_data=kind(wet_field) if est_syroe else None, supply=float(supply.sum()) + carried)

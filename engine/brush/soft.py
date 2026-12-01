@@ -150,7 +150,7 @@ class Exchange:
     __slots__ = ('settled', 'empty_flag', 'thickness', 'mt', 'sinks', 'lays', 'picked', 'on_spot', 'wet', 'ks_canvas', 'carries', 'capacity', 'own_part', 'own_side', 'ushlo', 'apart')
 
     @staticmethod
-    def for_(m_, lean, Nc, nr, mt, ic, syr_g, ks_canvas, shag_k, W, clean=False):
+    def for_(m_, lean, Nc, nr, mt, ic, wet_film, ks_canvas, step_k, W, clean=False):
         """Обмен или None — у щетины и у набранной кисти. `тощая` — во сколько раз плёнка своей краски тоньше той,
         с которой кисть чужой краски на кончик уже не берёт (`срастание.Вал`); `ic` — шаги пути под шагами переноса; `сыр_г`, `кс_холста` — лежащая сырая краска под гребнями, толщина и цвет.
         Часть 4в-4: у волоска своя длина и свой нажим вдоль хода (`_ПРЯДЬ`), соседи их не выравнивают: от них — какую долю
@@ -160,14 +160,14 @@ class Exchange:
             return None
         resp_ = Exchange()
         resp_.empty_flag, resp_.thickness, resp_.sinks, resp_.on_spot, resp_.mt = float(clamp(lean - 1.0, 0.0, 1.0)), np.zeros((Nc, nr)), np.zeros((Nc, nr)), np.zeros((Nc, nr)), mt
-        resp_.picked, resp_.wet, resp_.ks_canvas = np.zeros(nr), syr_g, ks_canvas
+        resp_.picked, resp_.wet, resp_.ks_canvas = np.zeros(nr), wet_film, ks_canvas
         resp_.settled = None
         if clean: resp_.picked, resp_.settled = np.ones(nr), np.zeros(nr, bool)   # 5а: у вытертой кисти своей плёнки на кончике нет — между волосками сразу лежащая краска
-        _color_under_tuft(ks_canvas, syr_g, mt)   # З-1; Долг-ф: и у почти пустой кисти с краской — пустое место слоя и плёнка в тысячные мазка цвета в каплю не дают
+        _color_under_tuft(ks_canvas, wet_film, mt)   # З-1; Долг-ф: и у почти пустой кисти с краской — пустое место слоя и плёнка в тысячные мазка цвета в каплю не дают
         resp_.lays = (m_.deep * (_CLEAN[6] * (1.0 - _CLEAN[4] * m_.depth ** _CLEAN[5]))[None, :] if clean else m_.lays)[ic]   # 4в-3: едва касающийся волосок меняется слабее — тем же законом, каким кладёт свою плёнку; 5а-2: у вытертой кисти — по нажиму волоска на холст, без прибавки `_ШОВ`
         share, r_dliny, r_hoda, wave, e0, r_emk = _STRAND[:6]
         length = m_.case.standard_normal(nr)
-        resp_.carries = clamp(share + r_dliny * length[None, :] + r_hoda * _noise(m_.case, Nc, nr, wave * W / shag_k), 0.0, 1.0)
+        resp_.carries = clamp(share + r_dliny * length[None, :] + r_hoda * _noise(m_.case, Nc, nr, wave * W / step_k), 0.0, 1.0)
         resp_.capacity = e0 * np.exp(r_emk * length)
         resp_.apart = 1.0
         if clean and len(_CLEAN) > 1:        # 5а-2: вытертый пучок держит краску не поровну — прядями, и краска пряди к соседней почти не идёт
@@ -176,7 +176,7 @@ class Exchange:
         return resp_
 
     @staticmethod
-    def feed(resp_, c, ks_s, ks_kapli, path, own_paint):
+    def feed(resp_, c, ks_s, coef_drop, path, own_paint):
         """Краска, которая на шаге c приходит на кончик из ворса; заодно — насколько пучок идёт в лежащем слое
         (`тонет`, (nr,)). Часть 4в-3: между волосками залитого пучка стоит лежащая краска, своя из запаса расходится в ней —
         почти пустая кисть не подаёт на кончик свою краску весь ход (была плашка во всю ширину кисти).
@@ -197,13 +197,13 @@ class Exchange:
             # слоя), и капля серого шла дальше в толстое светлое — серые хвосты по ходу. В толстом сыром — бит в бит как было
             new_cells = ~resp_.settled & (path * resp_.wet[c] > 0.0) & (t_ > 0.0)
             if new_cells.any():
-                ks_kapli[new_cells] = resp_.ks_canvas[c][new_cells]
+                coef_drop[new_cells] = resp_.ks_canvas[c][new_cells]
                 thin_factor = new_cells & (resp_.wet[c] < _JOINT[0] * resp_.mt)      # под самим кончиком плёнка тоньше той, с которой идёт обмен
                 if thin_factor.any():
-                    ks_kapli[thin_factor] = (_along_neighbours((resp_.ks_canvas[c] * resp_.wet[c][:, None]).T, _JOINT[3]).T / np.maximum(under, 1e-12)[:, None])[thin_factor]
+                    coef_drop[thin_factor] = (_along_neighbours((resp_.ks_canvas[c] * resp_.wet[c][:, None]).T, _JOINT[3]).T / np.maximum(under, 1e-12)[:, None])[thin_factor]
                 resp_.settled |= new_cells
             if not resp_.settled.all():                # У-1: на несевшем волоске краски нет — его «цвет» тот, что под ним, чтобы ни при каком
-                ks_kapli[~resp_.settled] = resp_.ks_canvas[c][~resp_.settled]   # счёте (отсчёты между шагами, соседи) в след не шла краска набора
+                coef_drop[~resp_.settled] = resp_.ks_canvas[c][~resp_.settled]   # счёте (отсчёты между шагами, соседи) в след не шла краска набора
         resp_.own_side = 1.0 - t_ * (1.0 - resp_.own_part)
         resp_.own_part = resp_.own_part * np.exp(-t_ * path / (_STRAND[6] * resp_.capacity))
         resp_.ushlo += own_paint * resp_.own_side
@@ -215,23 +215,23 @@ class Exchange:
         return 1.0 if resp_ is None else resp_.own_side
 
     @staticmethod
-    def remember(resp_, k_, spots, ks_kapli):
+    def remember(resp_, k_, spots, coef_drop):
         """Что осталось на кончиках — в память кисти (`Кисть._запомнить`). У-1: у вытертой кисти — только волоски, севшие
         в сырое: на прочих краски нет (цвет набора до `нагрузка=0` или заглушка мазка без цвета); не сел ни один — память
         кисти та же. Иначе — как было."""
         if resp_ is None or resp_.settled is None or resp_.settled.all():
-            k_._remember(spots, ks_kapli)
+            k_._remember(spots, coef_drop)
         elif resp_.settled.any():
-            k_._remember(spots[resp_.settled], ks_kapli[resp_.settled])
+            k_._remember(spots[resp_.settled], coef_drop[resp_.settled])
 
     @staticmethod
-    def balance(resp_, k_, supply, zaryad0, charge, kaplya0, sh_g):
+    def balance(resp_, k_, supply, charge0, charge, drop0, sh_g):
         """Баланс краски кисти после мазка с обменом — в `к._баланс`, объёмы в единицах слоя (h · px²): набрано (запас и
         первая капля), осталось в запасе, подано своей на кончик."""
         if resp_ is not None:
-            k_._balance = dict(picked=float(((supply * zaryad0 + kaplya0) * sh_g).sum()), v_zapase=float((supply * charge * sh_g).sum()), served=float((resp_.ushlo * sh_g).sum()), kaplya0=float((kaplya0 * sh_g).sum()))
+            k_._balance = dict(picked=float(((supply * charge0 + drop0) * sh_g).sum()), v_zapase=float((supply * charge * sh_g).sum()), served=float((resp_.ushlo * sh_g).sum()), drop0=float((drop0 * sh_g).sum()))
 
-    def step(self, c, wet, pressure, path, drop, ks_kapli, ks_canvas, full_brush, served):
+    def step(self, c, wet, pressure, path, drop, coef_drop, ks_canvas, full_brush, served):
         """Шаг переноса c; `подано` — объём, пришедший на кончик на этом шаге. Ответ — для `делят`: краска капли после
         обмена, полная капля, пучок в слое (nr,) 0–1.
         Часть 4в-3: меняется со слоем та краска капли, что набрана по пути (`набрано`, доля капли): в начале хода на кончике
@@ -246,10 +246,10 @@ class Exchange:
         q, retains = self.thickness[c] * path, drop * self.capacity
         self.picked = clamp((self.picked * retains + served * sinks + q) / np.maximum(retains + served + q, 1e-12), 0.0, 1.0)
         q = q[:, None]
-        return (ks_kapli * retains[:, None] + ks_canvas * q) / np.maximum(retains[:, None] + q, 1e-12), full_brush, sinks * self.lays[c] * self.apart, None if self.settled is None else ~self.settled
+        return (coef_drop * retains[:, None] + ks_canvas * q) / np.maximum(retains[:, None] + q, 1e-12), full_brush, sinks * self.lays[c] * self.apart, None if self.settled is None else ~self.settled
 
     @staticmethod
-    def ne_iz_nichego(resp_, wiped, ne_snyato, landed, V, V_r):
+    def ne_iz_nichego(resp_, wiped, not_removed, landed, V, V_r):
         """V4, 2а: краска не возникает. Обмен кладёт краски капли столько, сколько лежащей кончик заменил, и кончик уносит
         подобранное в каплю, а лежащая под ходом считана до хода: ход, который идёт по своему следу (спираль ореола — шаг
         витка 8 px у кисти 48), просит её с одного места на каждом витке, снять же можно только то, что лежит. Чего снять не
@@ -258,9 +258,9 @@ class Exchange:
         ореола по сырому слою 0,2 прибавлял 16 тыс. единиц краски при кисти, набранной на 900, — бугор толщиной 300–760
         в центре ореола R 440, под светом серый диск («мишень»). Где просьба снята целиком, множитель — ровно 1: бит в бит.
         Без обмена (щетина, набранная кисть) — как было."""
-        if resp_ is None or wiped or not (ne_snyato > 0.0).any():
+        if resp_ is None or wiped or not (not_removed > 0.0).any():
             return V, V_r
-        k = clamp(1.0 - ne_snyato / np.maximum(landed, 1e-12), 0.0, 1.0)
+        k = clamp(1.0 - not_removed / np.maximum(landed, 1e-12), 0.0, 1.0)
         return V * k, V_r * k
 
     @staticmethod
@@ -342,7 +342,7 @@ def spot_lift(k_, wiped, center, ferrule):
     return center if wiped and getattr(k_, 'border', 0.0) > 0.0 and k_.shape != 'palette_knife' else ferrule
 
 
-def even_const(wiped, evener, touches, syroe=None, window=None):
+def even_const(wiped, evener, touches, wet_data=None, window=None):
     """Часть 5а: на сколько кисть разровняла рельеф лежащего под собой. Вытертая краски не прибавляет: что снято с бугров,
     то легло во впадины. Иначе — как было.
     З-1: двигает кисть только сырую краску, которой касается (`сырое` — её толщина под ходом до него, поле; `окно` —
@@ -354,11 +354,11 @@ def even_const(wiped, evener, touches, syroe=None, window=None):
     из ничего и без цвета вдоль кромки пятна). Где сырая краска лежит под всем следом — бит в бит как было."""
     if not wiped:
         return evener
-    if syroe is not None:
-        exists = syroe > 0.0
+    if wet_data is not None:
+        exists = wet_data > 0.0
         bare = ~exists & (evener > 0.0)
         if bare.any():
-            evener = np.where(bare, evener * clamp(window(syroe * (touches > 0.0)) / np.maximum(window(syroe), 1e-12), 0.0, 1.0), evener)
+            evener = np.where(bare, evener * clamp(window(wet_data * (touches > 0.0)) / np.maximum(window(wet_data), 1e-12), 0.0, 1.0), evener)
         touches = touches * exists
     return evener - touches * (evener.sum() / max(float(touches.sum()), 1e-9))
 
@@ -442,14 +442,14 @@ def grooves(m_, bor):
     return deeper * _BODY[3], wider, drop * _BODY[3], stuck
 
 
-def shares(m_, drop, ks_kapli, full_brush, v_sloe=None, empty_mask=None):
+def shares(m_, drop, coef_drop, full_brush, v_sloe=None, empty_mask=None):
     """Соседние волоски мягкой кисти делят каплю на кончиках: краска между ними — одно тело, и полнота кончиков
     (капля к полной) за шаг переноса выравнивается на долю `_ТЕЛО[1]`. Объём и цвет не теряются: что ушло от
     полного волоска, пришло к соседу с его краской. Ответ — капля (nr,) и её краска (nr, полос).
     У-1: `пусты` (nr,) — волоски вытертой кисти, ещё не севшие в сырое (`Обмен.сел`): краски между ними нет, и с соседом
     они не меняются ничем — цвет, с которым кисть набирали до `нагрузка=0`, в след не идёт. None — как было."""
     if m_ is None or len(drop) < 2:
-        return drop, ks_kapli
+        return drop, coef_drop
     bridge = 1.0 if empty_mask is None or not empty_mask.any() else (~(empty_mask[1:] | empty_mask[:-1])).astype(np.float64)
     r = drop / np.maximum(full_brush, 1e-12)
     stream = 0.5 * _BODY[1] * (r[1:] - r[:-1]) * np.minimum(full_brush[1:], full_brush[:-1]) * bridge     # > 0 — от правого к левому
@@ -462,12 +462,12 @@ def shares(m_, drop, ks_kapli, full_brush, v_sloe=None, empty_mask=None):
     new_drop = drop.copy()
     new_drop[1:] -= ot_pr
     new_drop[:-1] -= ot_lev
-    ks = ks_kapli * new_drop[:, None]
+    ks = coef_drop * new_drop[:, None]
     new_drop[:-1] += ot_pr
-    ks[:-1] += ks_kapli[1:] * ot_pr[:, None]
+    ks[:-1] += coef_drop[1:] * ot_pr[:, None]
     new_drop[1:] += ot_lev
-    ks[1:] += ks_kapli[:-1] * ot_lev[:, None]
-    ks = np.where((new_drop > 1e-12)[:, None], ks / np.maximum(new_drop, 1e-12)[:, None], ks_kapli)
+    ks[1:] += coef_drop[:-1] * ot_lev[:, None]
+    ks = np.where((new_drop > 1e-12)[:, None], ks / np.maximum(new_drop, 1e-12)[:, None], coef_drop)
     # часть 4в: краска между мягкими волосками — одно тело и при равной полноте: соседние кончики за шаг переноса меняются
     # долей `_СЫРОЕ[1]` меньшей из двух капель. Объём у каждого тот же, краска — мешается поперёк пучка (одна краска — без перемен)
     exchange = _SYROE[1] * np.minimum(new_drop[1:], new_drop[:-1]) * bridge
@@ -486,18 +486,18 @@ def shares(m_, drop, ks_kapli, full_brush, v_sloe=None, empty_mask=None):
     return new_drop, ks2
 
 
-def mask(m_, kas_m, filled, x, bristle):
+def mask(m_, touch_values, filled, x, bristle):
     """Что кладёт отсчёт гребня (N, nm). У щетины (`щетина()` — её счёт) бедный краской гребень сужается в нитку под своим
     волоском, и между нитками — голая щель в волосок. Мягкие волоски стоят вплотную и смыкаются: ширину следа гребня держит
     касание (`кас_м`), а бедный гребень кладёт на ту же ширину плёнку тоньше — тот же объём, что сужаясь (`заполнен`)."""
     if m_ is None:
         return bristle()
-    width = clamp((kas_m * 1.2 - x[None, :]) * 10.0, 0.0, 1.0)
+    width = clamp((touch_values * 1.2 - x[None, :]) * 10.0, 0.0, 1.0)
     if m_.recoil is not None:
         # К5, поле журнала "load_along": рука по ходу отпускает кисть — волосок касается холста на ту же ширину, а плёнку
         # отдаёт тоньше во столько раз. Ширина следа и кайма те же; тоньшает плёнка, а не редеет след
         width = width * m_.recoil
-    return width * clamp((filled * 1.2 - 0.05) / np.maximum(np.minimum(kas_m * 1.2 - 0.05, 0.95), 1e-6), 0.0, 1.0)
+    return width * clamp((filled * 1.2 - 0.05) / np.maximum(np.minimum(touch_values * 1.2 - 0.05, 0.95), 1e-6), 0.0, 1.0)
 
 
 def along_path(m_, X, Y, u, ds):

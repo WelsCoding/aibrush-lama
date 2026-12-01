@@ -41,7 +41,7 @@ class Grid:
     def blur(self, a):
         return self._count(lambda x0, x1, y0, y1, dest: np.copyto(dest, a[y0:y1, x0:x1]), None)
 
-    def sdvig(self, dy, dx, nodes=None):
+    def shift(self, dy, dx, nodes=None):
         h = self.h
         V_, SH_ = h.shape
         dy %= V_

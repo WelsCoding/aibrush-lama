@@ -250,12 +250,12 @@ def edge_for(brush, border_mm=None, load=None, pressure=None, along_wet=None, ca
         raise ValueError(f'край_для: разбавитель {float(thinner):g} — от 0 до 1')
     paint = PAINT if color is None else tuple(int(round(float(v))) for v in tuple(color)[:3])
     nz, thickness, from_where = _wet_film(along_wet, canvas, spot, layer, px, len_)
-    syroe = {'thickness': thickness, 'from_where': from_where}
+    wet_data = {'thickness': thickness, 'from_where': from_where}
     own_paint = float(getattr(brush, 'border', 0.0) or 0.0)
 
     def result(p_, k_, n_, nj, field_out):
         p_.update(load=round(float(n_), 4), pressure=float(nj), border_brushes=round(float(getattr(k_, 'border', 0.0) or 0.0), 3),
-                 syroe=dict(syroe), field=dict(field_out))
+                 wet_data=dict(wet_data), field=dict(field_out))
         return p_
 
     if border_mm is None:

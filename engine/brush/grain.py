@@ -42,10 +42,10 @@ class Grain:
         y = (np.arange(y0, y1, dtype=np.float64) + 0.5)[:, None] / self.step
         spot = []
         for (across, along, phases), (a, b) in zip(self._waves, ((x, y), (y, x))):
-            sdvig = 0.0
+            shift = 0.0
             for k in range(4):
-                sdvig = sdvig + np.sin(6.2832 * a / across[k] + phases[0, k]) * np.sin(6.2832 * b / along[k] + phases[1, k] + 1.3 * k)
-            spot.append(a + _GRAIN[3] * sdvig)
+                shift = shift + np.sin(6.2832 * a / across[k] + phases[0, k]) * np.sin(6.2832 * b / along[k] + phases[1, k] + 1.3 * k)
+            spot.append(a + _GRAIN[3] * shift)
         U, V = spot
         iu, iv = np.floor(U).astype(np.intp), np.floor(V).astype(np.intp)
         fu, fv = U - iu - 0.5, V - iv - 0.5
@@ -160,7 +160,7 @@ class Tears:
         self.picked = _DRY[1] * picked / picked.mean()     # кисть набрана одна: гребни богаче и беднее вокруг её среднего
         return full_brush * self.picked
 
-    def serves(self, dolya_kapli, left, behind_step, step):
+    def serves(self, drop_share, left, behind_step, step):
         """Полупустая кисть: сколько краски идёт из ворса на кончик (nr,). Ворс отжат — каплю он не наливает: кончик
         мокр не больше самого ворса, и подаётся только то, что легло. На посадке кисть не богаче, чем в ходе; пустеет
         она по тому, что положила, а не по пройденному пути. остаток — заряд гребня в долях набранного."""
@@ -173,7 +173,7 @@ class Tears:
         # v3.24: краска идёт из отжатого ворса на кончик не разом: за px пути — доля `_СУХАЯ[33]` того, чего кончику недостаёт.
         # Гребень, что кладёт сплошь, отдаёт быстрее, чем ворс подаёт, — его кончик сохнет до просветов за первые px, а не
         # когда опустеет запас всей кисти; гребень, что кладёт прядками, ворс успевает кормить. шаг — px пути
-        return clamp((target - dolya_kapli) * min(_DRY[33] * step, 1.0) / np.maximum(behind_step, 0.08), 0.0, 1.0) * (left > 0.0)
+        return clamp((target - drop_share) * min(_DRY[33] * step, 1.0) / np.maximum(behind_step, 0.08), 0.0, 1.0) * (left > 0.0)
 
     def feeds(self, uneven):
         """v3.28: запас гребней вдоль хода (Nc, nr, вокруг единицы) у полупустой кисти: к редкому гребню краска подходит
@@ -200,9 +200,9 @@ class Tears:
         paint[1:] += stream
         return paint / capacity
 
-    def ridge_center(self, c, m, tears, dolya_kapli):
+    def ridge_center(self, c, m, tears, drop_share):
         """Шаг переноса c: m (nr,) — сытость гребня до порога; ответ — доля ширины гребня, что кладёт краску."""
-        dry_state, tears = tears, tears * (1.0 if self.along_ridges else clamp(_GRAIN[8] - dolya_kapli, _GRAIN[9], 1.0))       # полная капля затекает и в ямку; п. 13, "ridges": лёгкая рука каплю в ложбину не вдавливает
+        dry_state, tears = tears, tears * (1.0 if self.along_ridges else clamp(_GRAIN[8] - drop_share, _GRAIN[9], 1.0))       # полная капля затекает и в ямку; п. 13, "ridges": лёгкая рука каплю в ложбину не вдавливает
         self.until[c], self.tears[c] = m, tears
         additive = self.k_[c] * tears[self.g_]
         if self.ks is not None:
@@ -217,11 +217,11 @@ class Tears:
         """П. 13: во сколько раз толще кладёт выборка профиля (N, nm) полупустой кисти на гребне лежащей краски."""
         return 1.0 if self.on_ridge is None else 1.0 + _DRY_RIDGE[0] * self.on_ridge
 
-    def hangs(self, dolya_kapli):
+    def hangs(self, drop_share):
         """Сгусток на отрыве: на полупустом кончике капля не висит — краска держится в ворсе."""
-        return clamp((dolya_kapli - _DRY[14]) / max(1.0 - _DRY[14], 1e-6), 0.0, 1.0) if self.dry else 1.0
+        return clamp((drop_share - _DRY[14]) / max(1.0 - _DRY[14], 1e-6), 0.0, 1.0) if self.dry else 1.0
 
-    def hair_single(self, filled, kas_m, x, X, Y, ds, p, curvature, W):
+    def hair_single(self, filled, touch_values, x, X, Y, ds, p, curvature, W):
         """Полупустая кисть: что кладёт выборка профиля (N, nm) — волосок, а не гребень целиком. Гребень касается холста
         по-прежнему (кас_м, x — место выборки в гребне); волосок кладёт краску, пока идёт по холсту: где кончик стоит
         (посадка — ворс ещё не потянуло), слой не копится.
@@ -241,15 +241,15 @@ class Tears:
                                                      + S_[29] * _threads(_noise(self.rng, len(p), x.shape[0], u_poroga))))
         curvature = 1.0 - (1.0 - curvature) ** (W / S_[24])                # ворс сгибает ход в длину ворса, а не в ширину кисти
         z = clamp((p[:, None] * (1.0 + S_[21] * curvature[:, None]) - S_[18] - undershoot) / S_[22] + 0.5, 0.0, 1.0)
-        return clamp((kas_m * 1.2 - x[None, :]) * 10.0, 0.0, 1.0) * filled * goes * (z * z * (3.0 - 2.0 * z))
+        return clamp((touch_values * 1.2 - x[None, :]) * 10.0, 0.0, 1.0) * filled * goes * (z * z * (3.0 - 2.0 * z))
 
-    def randomly(self, posadka_m, p, ds, W):
+    def randomly(self, landing_map, p, ds, W):
         """Посадка и подъём плоской кисти (`пряди._посадка`, (N, nm)) по волоску: короткий волосок встаёт позже соседа и
         уходит раньше — на долю ширины хода; кромка посадки не линия по обойме."""
         k = np.rint(_DRY[23] * W * clamp(0.5 + 0.5 * self.length[0], 0.0, 1.5) / ds).astype(np.intp)
         i = np.arange(len(p))[:, None]
         i = np.where(i <= int(np.argmax(p)), i - k[None, :], i + k[None, :])
-        return posadka_m[clamp(i, 0, len(p) - 1), np.arange(len(k))[None, :]]
+        return landing_map[clamp(i, 0, len(p) - 1), np.arange(len(k))[None, :]]
 
     def filled(self, touch_map, Full, i0, i1, f0, f1, g_):
         """После переноса: насколько выборка профиля заполнена (N, nm) — краска на бугорке нити и на полном волоске,
@@ -347,7 +347,7 @@ def _without_hair(rng, with_):
     return (slit - V_[17] / V_[16] * empty)[None, :]
 
 
-def along_grain(grain, half_empty, rng, with_, X, Y, frame, ho, mt, H, p, ic, ds, steepness, perepad, uneven, along_ridges=None, neighbouring=None, breakthrough=False, fibres=None):
+def along_grain(grain, half_empty, rng, with_, X, Y, frame, ho, mt, H, p, ic, ds, steepness, tone_drop, uneven, along_ridges=None, neighbouring=None, breakthrough=False, fibres=None):
     """Для `положить_мазок`: (Рвёт или None, перепад, неровн — запас гребней вдоль хода, у полупустой кисти с ровно
     кормленными гребнями, `Рвёт.кормит`). зерно — `Холст._зерно_под` или None; рамка — прямоугольник мазка
     на холсте; hо — толщина краски своего слоя в нём; перепад — рельеф лежащей краски в толщинах плёнки (или None):
@@ -361,24 +361,24 @@ def along_grain(grain, half_empty, rng, with_, X, Y, frame, ho, mt, H, p, ic, ds
         if float(hr.max()) > 1e-6:
             sticky = sum(h * w for h, w in layers) / np.maximum(hr, 1e-9)
             if float((hr - layers[0][0]).max()) > 1e-6:
-                perepad = clamp((hr - _blur0(hr, 3)) / mt, -0.6, 0.6)
-    if half_empty and perepad is not None:
+                tone_drop = clamp((hr - _blur0(hr, 3)) / mt, -0.6, 0.6)
+    if half_empty and tone_drop is not None:
         # п. 10, инструмент 2: полупустая кисть ловит гребни лежащей краски и пропускает впадины — по волоску и по шагу
         # пути, а не по гребню кисти на шаге переноса (борозды в 2–3 px шаг переноса в 2 px не различает)
-        ix = clamp(np.floor(X - frame[0]).astype(np.intp), 0, perepad.shape[1] - 1)
-        iy = clamp(np.floor(Y - frame[1]).astype(np.intp), 0, perepad.shape[0] - 1)
-        m_ = _pulls(perepad[iy, ix] * _DRY[16], 0.6 * _DRY[16] * ds / _GRAIN[10])
+        ix = clamp(np.floor(X - frame[0]).astype(np.intp), 0, tone_drop.shape[1] - 1)
+        iy = clamp(np.floor(Y - frame[1]).astype(np.intp), 0, tone_drop.shape[0] - 1)
+        m_ = _pulls(tone_drop[iy, ix] * _DRY[16], 0.6 * _DRY[16] * ds / _GRAIN[10])
         # п. 13: гребень сырой лежащей краски снимает краску с волоска — на гребне слой толще, куском; в ложбину волосок не достаёт
-        on_ridge = clamp(_pulls(perepad[iy, ix], 0.6 * ds / _GRAIN[10]) / 0.6, 0.0, 1.0) * sticky[iy, ix]   # сырая краска липкая: тянет с волоска; сухой гребень только цепляет, как было
-    elif along_ridges and perepad is not None:
+        on_ridge = clamp(_pulls(tone_drop[iy, ix], 0.6 * ds / _GRAIN[10]) / 0.6, 0.0, 1.0) * sticky[iy, ix]   # сырая краска липкая: тянет с волоска; сухой гребень только цепляет, как было
+    elif along_ridges and tone_drop is not None:
         # п. 13, поле "ridges": кисть с краской лёгкой рукой идёт по гребням лежащей краски — волосок в ложбину не достаёт,
         # чем легче рука; прижатая кисть кроет и ложбины, как без поля
-        ix = clamp(np.floor(X - frame[0]).astype(np.intp), 0, perepad.shape[1] - 1)
-        iy = clamp(np.floor(Y - frame[1]).astype(np.intp), 0, perepad.shape[0] - 1)
+        ix = clamp(np.floor(X - frame[0]).astype(np.intp), 0, tone_drop.shape[1] - 1)
+        iy = clamp(np.floor(Y - frame[1]).astype(np.intp), 0, tone_drop.shape[0] - 1)
         # ворс лежит на гребнях вокруг: где лежащая краска неровная, до мест вровень со средним волосок тоже не достаёт
         light = float(along_ridges) * clamp((_DRY_RIDGE[2] - p) / _DRY_RIDGE[3], 0.0, 1.0)
-        hangs = _DRY_RIDGE[5] * clamp(_blur(np.abs(perepad), 6) / _DRY_RIDGE[6], 0.0, 1.0)
-        m_ = _pulls(perepad[iy, ix], 0.6 * ds / _DRY_RIDGE[4]) - hangs[iy, ix] * light[:, None]
+        hangs = _DRY_RIDGE[5] * clamp(_blur(np.abs(tone_drop), 6) / _DRY_RIDGE[6], 0.0, 1.0)
+        m_ = _pulls(tone_drop[iy, ix], 0.6 * ds / _DRY_RIDGE[4]) - hangs[iy, ix] * light[:, None]
         if hr is not None:
             # К6: волосок лёгкой руки лежит на верхах гребней, что у него на пути (на `_СУХАЯ_ГРЕБЕНЬ[7]` px), и между ними
             # не провисает: краску он оставляет на верхах, ниже не достаёт — борозда между гребнями пуста, а не затянута
@@ -396,18 +396,18 @@ def along_grain(grain, half_empty, rng, with_, X, Y, frame, ho, mt, H, p, ic, ds
             reaches = clamp(until + (1.0 - hand) / np.maximum(hand, 1e-6), 0.0, 1.0)
             on_ridge = top * sticky[iy, ix] * _DRY_RIDGE[9]
         m_ = m_ * (1.1 + (_DRY_RIDGE[1] - 1.1) * light)[:, None]
-    elif breakthrough and perepad is not None:
+    elif breakthrough and tone_drop is not None:
         # п. 17: кисть, у которой краска на исходе, кладёт на гребни лежащей краски (любых слоёв) и пропускает ложбины —
         # по волоску и по шагу пути; пока капля полна, она кроет и ложбины (порог — `Рвёт.гребень`)
-        ix = clamp(np.floor(X - frame[0]).astype(np.intp), 0, perepad.shape[1] - 1)
-        iy = clamp(np.floor(Y - frame[1]).astype(np.intp), 0, perepad.shape[0] - 1)
-        m_ = _pulls(perepad[iy, ix] * _BREAKTHROUGH[3], 0.6 * _BREAKTHROUGH[3] * ds / _GRAIN[10])
+        ix = clamp(np.floor(X - frame[0]).astype(np.intp), 0, tone_drop.shape[1] - 1)
+        iy = clamp(np.floor(Y - frame[1]).astype(np.intp), 0, tone_drop.shape[0] - 1)
+        m_ = _pulls(tone_drop[iy, ix] * _BREAKTHROUGH[3], 0.6 * _BREAKTHROUGH[3] * ds / _GRAIN[10])
     if grain is not None:
         g, depth, filled_area = grain(*frame)
         g = filled_area(g, ho)
         g = g - _blur(g, 6)                                # бугорок и ямка — против среднего вокруг
         if float(np.abs(g).max()) > 1e-4 * depth:
-            perepad = clamp(g / mt, -0.6, 0.6) + (0.0 if perepad is None else perepad)
+            tone_drop = clamp(g / mt, -0.6, 0.6) + (0.0 if tone_drop is None else tone_drop)
             ix = clamp(np.floor(X - frame[0]).astype(np.intp), 0, g.shape[1] - 1)
             iy = clamp(np.floor(Y - frame[1]).astype(np.intp), 0, g.shape[0] - 1)
             # в долях глубины зерна: лёгкая рука до ямок не достаёт; плёнка толще зерна ямки заливает
@@ -460,11 +460,11 @@ def along_grain(grain, half_empty, rng, with_, X, Y, frame, ho, mt, H, p, ic, ds
         clumps -= clumps.mean(axis=1, keepdims=True)           # кисть набрана одна: богатые и бедные прядки — вокруг её среднего
         m_ = clumps if m_ is None else m_ + clumps
     if m_ is None:
-        return None, perepad, uneven
+        return None, tone_drop, uneven
     if breakthrough:
         rvet = Tears(m_, ic, with_, steepness, False, None)
         rvet.jerks, rvet.along_ridges, rvet.breakthrough = None, True, True
-        return rvet, perepad, uneven
+        return rvet, tone_drop, uneven
     rvet = Tears(m_, ic, with_, steepness, half_empty, rng_s, strand_clumps if half_empty else None, hairs if half_empty else None)
     rvet.jerks, rvet.on_ridge, rvet.along_ridges = jerks, on_ridge, bool(along_ridges) and not half_empty
     rvet.top = top
@@ -474,4 +474,4 @@ def along_grain(grain, half_empty, rng, with_, X, Y, frame, ho, mt, H, p, ic, ds
     if rvet.fibres:
         u_kraya = at_edge(with_.center, with_.W)
         rvet.middle = 1.0 + rvet.fibres * _FIBRES[12] * (0.5 - u_kraya)
-    return rvet, perepad, rvet.feeds(uneven)
+    return rvet, tone_drop, rvet.feeds(uneven)

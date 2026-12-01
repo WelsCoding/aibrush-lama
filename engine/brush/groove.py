@@ -26,40 +26,40 @@ from .numbers import (_GROOVE_DEEP, _GROOVE_RIDGE, _GROOVE_LIVE, _GROOVE_SUPPLY,
 from .strands import _noise
 
 
-def uneven_supply(with_, k_, rng, Nc, shag_k, W, palette_knife, half_empty=False):
+def uneven_supply(with_, k_, rng, Nc, step_k, W, palette_knife, half_empty=False):
     """Неровный запас гребней: шум вытянут вдоль хода и свой у каждого гребня — сухая кисть рвётся линиями.
     Ответ: неровн (Nc, nr) — запас гребня вдоль хода; густота (Nc, nr) — гребень то гуще, то тоньше: краска
     на волоске лежит неровно."""
     nr, ns = with_.nr, with_.ns
     if palette_knife:
         nk = max(3, int(W / 9.0) + 2)
-        base = _noise(rng, Nc, nk, 60.0 / shag_k) * 0.38 + _noise(rng, Nc, nk, 20.0 / shag_k) * 0.28
+        base = _noise(rng, Nc, nk, 60.0 / step_k) * 0.38 + _noise(rng, Nc, nk, 20.0 / step_k) * 0.28
         t = (with_.center / W + 0.5) * (nk - 1)
         i0 = clamp(t.astype(np.intp), 0, nk - 2)
         f = t - i0
         f = f * f * (3 - 2 * f)
         uneven = 1.0 + base[:, i0] * (1 - f)[None, :] + base[:, i0 + 1] * f[None, :]
         return uneven, np.ones((Nc, nr))
-    uneven = (1.0 + 0.30 * _noise(rng, Nc, nr, 170.0 / shag_k) + 0.26 * _noise(rng, Nc, nr, 55.0 / shag_k)
-              + 0.14 * _noise(rng, Nc, nr, 16.0 / shag_k)
-              + 0.20 * k_.clumps * _noise(rng, Nc, ns, 90.0 / shag_k)[:, with_.strand])
+    uneven = (1.0 + 0.30 * _noise(rng, Nc, nr, 170.0 / step_k) + 0.26 * _noise(rng, Nc, nr, 55.0 / step_k)
+              + 0.14 * _noise(rng, Nc, nr, 16.0 / step_k)
+              + 0.20 * k_.clumps * _noise(rng, Nc, ns, 90.0 / step_k)[:, with_.strand])
     if k_.irregularity_supply != 1.0:      # К8.3: мягкий длинный волос (лайнер) держит краску вдоль хода ровнее щетины
         uneven = 1.0 + (uneven - 1.0) * float(k_.irregularity_supply)
-    density = clamp(1.0 + 0.16 * _noise(rng, Nc, nr, 38.0 / shag_k) + 0.12 * _noise(rng, Nc, nr, 9.0 / shag_k), 0.4, 1.7)
+    density = clamp(1.0 + 0.16 * _noise(rng, Nc, nr, 38.0 / step_k) + 0.12 * _noise(rng, Nc, nr, 9.0 / step_k), 0.4, 1.7)
     if half_empty:
         # п. 10, инструмент 2: на полупустом ворсе краска лежит комками в несколько волосков, а не нитью вдоль каждого
         # гребня — разрыв следа выходит пятном разного размера, вытянутым по ходу, а не щелью-рельсой на весь ход
         rng_s = np.random.default_rng(rng.bit_generator.seed_seq.spawn(1)[0])
 
         def clumps(length, passes):
-            sh_ = _noise(rng_s, Nc, nr, max(length, 2.0 * shag_k) / shag_k)
+            sh_ = _noise(rng_s, Nc, nr, max(length, 2.0 * step_k) / step_k)
             for _ in range(passes):
                 q = cover(sh_, ((0, 0), (1, 1)), edge=True)
                 sh_ = 0.25 * q[:, :-2] + 0.5 * q[:, 1:-1] + 0.25 * q[:, 2:]
             return sh_ / max(float(sh_.std()), 1e-6)
 
         uneven = (1.0 + _DRY[3] * clumps(0.9 * W, 2 * _DRY[6]) + _DRY[4] * clumps(0.3 * W, _DRY[6]) + _DRY[5] * clumps(5.0, 0)
-                  + 0.20 * k_.clumps * _noise(rng_s, Nc, ns, 90.0 / shag_k)[:, with_.strand])
+                  + 0.20 * k_.clumps * _noise(rng_s, Nc, ns, 90.0 / step_k)[:, with_.strand])
     return uneven, density
 
 
@@ -69,8 +69,8 @@ def _segments(q, lengths):
     K, n = lengths.shape
     end_points = np.cumsum(lengths, axis=0)
     large = float(max(end_points[-1].max(), q.max())) * 2.0 + 1.0
-    sdvig = np.arange(n) * large
-    k = np.searchsorted((end_points + sdvig[None, :]).T.ravel(), (q + sdvig[None, :]).ravel()).reshape(q.shape) - np.arange(n) * K
+    shift = np.arange(n) * large
+    k = np.searchsorted((end_points + shift[None, :]).T.ravel(), (q + shift[None, :]).ravel()).reshape(q.shape) - np.arange(n) * K
     k = clamp(k, 0, K - 1)
     columns = np.arange(n)[None, :]
     start_val = np.where(k > 0, end_points[np.maximum(k - 1, 0), columns], 0.0)
@@ -168,7 +168,7 @@ def _sticking(with_, k_, jerky, N, ds, W, rng):
     return stuck * stuck * (3.0 - 2.0 * stuck)
 
 
-def grooves(with_, k_, path, p, touch_map, thick, rng, X, Y, perepad):
+def grooves(with_, k_, path, p, touch_map, thick, rng, X, Y, tone_drop):
     """Жизнь борозд одного мазка. кас — касание гребней (N, nr); X, Y — места выборок профиля в прямоугольнике
     мазка (N, nm); перепад — рельеф лежащей краски в толщинах плёнки (или None).
     Ответ: None (у кисти борозд нет) или (глубже, шире, капля, слип): первые три — (N, nv) по ведущим волоскам,
@@ -189,12 +189,12 @@ def grooves(with_, k_, path, p, touch_map, thick, rng, X, Y, perepad):
     fine = _GROOVE_FINE + (1.0 - _GROOVE_FINE) * thick
     fullness = _supply_tip(with_, rashod_v, ds, jerky, jerky_avg, fine, rng)
     on_ridge = None
-    if perepad is not None:
+    if tone_drop is not None:
         nv = with_.nr - 1
         m = np.array([int(np.argmin(np.where(with_.led == v, with_.d_led, np.inf))) for v in range(nv)])   # выборка у волоска
         ix, iy = np.floor(X[:, m]).astype(np.intp), np.floor(Y[:, m]).astype(np.intp)
-        good = (ix >= 0) & (ix < perepad.shape[1]) & (iy >= 0) & (iy < perepad.shape[0])
-        above = np.where(good, perepad[np.where(good, iy, 0), np.where(good, ix, 0)], 0.0)
+        good = (ix >= 0) & (ix < tone_drop.shape[1]) & (iy >= 0) & (iy < tone_drop.shape[0])
+        above = np.where(good, tone_drop[np.where(good, iy, 0), np.where(good, ix, 0)], 0.0)
         on_ridge = clamp((above - _GROOVE_RIDGE[0]) / _GROOVE_RIDGE[0], 0.0, 1.0) * jerky[:, None] ** 0.5
     v_vozduhe, drop = _skip(with_, rashod_v, ds, jerky, fine, rng, on_ridge)
     stuck = _sticking(with_, k_, jerky, N, ds, with_.W, rng)
@@ -254,5 +254,5 @@ def groove_tone(with_, bor, profile, mass, visible, undermix, ds):
     dark = _GROOVE_TONE[0] * scrapes[:, with_.led] + _GROOVE_TONE[1] * clamp(1.0 - profile - _GROOVE_TONE[2], 0.0, 1.0)
     weight = mass ** _GROOVE_TONE_WEIGHT[1] * visible ** (1.0 - _GROOVE_TONE_WEIGHT[1])
     mean = (dark * weight).sum(axis=1, keepdims=True) / np.maximum(weight.sum(axis=1, keepdims=True), 1e-9)
-    sdvig = -undermix * clamp(dark - mean, -_GROOVE_TONE[3], _GROOVE_TONE[3])
-    return np.exp(sdvig[:, :, None] * np.array(_GROOVE_TONE[4])[None, None, :])
+    shift = -undermix * clamp(dark - mean, -_GROOVE_TONE[3], _GROOVE_TONE[3])
+    return np.exp(shift[:, :, None] * np.array(_GROOVE_TONE[4])[None, None, :])

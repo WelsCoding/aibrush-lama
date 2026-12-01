@@ -204,8 +204,8 @@ def _directions(L, window_px, blurred=None):
     step = max(1, int(window_px // 2))
     grid = quick.Grid(gx, σ, step // 2, step)
     Jxx, Jyy, Jxy = (grid.blur(v) for v in (gx * gx, gy * gy, gx * gy))
-    perepad = 0.5 * np.degrees(np.arctan2(2 * Jxy, Jxx - Jyy))
-    θ = (perepad + 90.0) % 180.0                                       # ход — поперёк перепада
+    tone_drop = 0.5 * np.degrees(np.arctan2(2 * Jxy, Jxx - Jyy))
+    θ = (tone_drop + 90.0) % 180.0                                       # ход — поперёк перепада
     with_ = np.sqrt((Jxx - Jyy) ** 2 + 4 * Jxy ** 2) / np.maximum(Jxx + Jyy, 1e-9)
     k_ = np.floor(((θ + 15.0) % 180.0) / 30.0).astype(int)
     weights = np.bincount(k_.ravel(), weights=with_.ravel(), minlength=6)
@@ -232,7 +232,7 @@ def _hatchline(L, θ, window_px, step, limit=0.0, blurred=None):
     h = blurred(0.25 * WORKING) - blurred(BLOT * WORKING / 2.0)
     σ = window_px / 2.0
     grid = quick.Grid(h, σ, step // 2, step)
-    E = np.maximum(grid.sdvig(0, 0), 1e-9)
+    E = np.maximum(grid.shift(0, 0), 1e-9)
     C = np.ones((6, len(LAGS)) + E.shape)
     along_i = np.round(θ / 30.0).astype(int) % 6
     across_i = (along_i + 3) % 6
@@ -244,7 +244,7 @@ def _hatchline(L, θ, window_px, step, limit=0.0, blurred=None):
             if not nodes.any():
                 break
             dx, dy = int(round(d * WORKING * math.cos(u))), int(round(d * WORKING * math.sin(u)))
-            C[i, j] = grid.sdvig(dy, dx, nodes) / E
+            C[i, j] = grid.shift(dy, dx, nodes) / E
             wait = [m_ & (C[i, j] >= 0.5) for m_ in wait]
     lag = np.log(np.asarray(LAGS))
 
@@ -310,9 +310,9 @@ def _width_stroke(L, lab, θ, log, step, limit=0.0, blurred=None):
             p_ = ndimage.map_coordinates(c, [Y.ravel(), X.ravel()], order=1, mode='nearest')
             prof.append(p_)
             square = square + (p_[g_ + k] - p_[g_ - k]) ** 2
-        perepad = np.zeros(X.shape)
-        perepad.ravel()[g_] = np.sqrt(square)
-        peak = (perepad >= THRESHOLD_EDGES) & (perepad >= ndimage.maximum_filter1d(perepad, 2 * k + 1, axis=1))
+        tone_drop = np.zeros(X.shape)
+        tone_drop.ravel()[g_] = np.sqrt(square)
+        peak = (tone_drop >= THRESHOLD_EDGES) & (tone_drop >= ndimage.maximum_filter1d(tone_drop, 2 * k + 1, axis=1))
         peak[:, 1:] &= ~peak[:, :-1]                                     # из подряд — первый
         line, e = np.nonzero(peak)
         n = X.shape[1]

@@ -1328,7 +1328,7 @@ class Canvas:
         self._replays = section._replays
         self._stage, self._subject = section._stage, section._subject
 
-    def variants(self, piece, n, region, cores=None, v_papku=None):
+    def variants(self, piece, n, region, cores=None, to_folder=None):
         """n попыток одного куска разом. кусок(участок, i) кладёт мазки на копии участка `область` (x0, y0,
         x1, y1) — каждая копия в своём процессе (не больше ядер холста и 16; ядра — своё число), с холста, каким он
         был при вызове; i — номер варианта 0…n-1: чем варианты различаются, решает кусок (точки, цвета, объект пометки —
@@ -1340,7 +1340,7 @@ class Canvas:
         журналом и `взять('<в_папку>/<i>')`. Холст перед этим — `сохранить`."""
         self._taken('variants')
         from .variants import variants
-        return variants(self, piece, n, region, cores, v_papku)
+        return variants(self, piece, n, region, cores, to_folder)
 
     def take(self, variant, own_paint=False):
         """Выбранный вариант `варианты` — в холст и в журнал его мазками: поля области, строки журнала,

@@ -43,7 +43,7 @@ def sheet(journal=None):
     spots = {}
     for r, name in enumerate(BRUSHES):
         k_ = _brush(name)
-        for h, half in enumerate(('dry', 'syroe')):
+        for h, half in enumerate(('dry', 'wet_data')):
             x0, y0 = 400 * h, 200 * r
             jabs, stretch = [], []
             for j in range(5):

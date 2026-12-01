@@ -268,9 +268,9 @@ def _response_mean(responses):
         cvet_o = {'L': round(L, 2), 'C': round(C, 4), 'h': round(h, 1), 'rgb': rgb, 'hex': hex_(rgb)}
     else:
         cvet_o = None
-    wet = {k_: round(float(np.mean([resp_.syroe[k_] for resp_ in responses if resp_ is not None])), 3)
+    wet = {k_: round(float(np.mean([resp_.wet_data[k_] for resp_ in responses if resp_ is not None])), 3)
            for k_ in ('on_wet', 'picked', 'to_applied')}
-    return {'color': cvet_o, 'syroe': wet}
+    return {'color': cvet_o, 'wet_data': wet}
 
 
 def _paint(color, kind):

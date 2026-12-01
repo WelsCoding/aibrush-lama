@@ -90,7 +90,7 @@ WIDTHS_MM = {                     # по пресету, мм (при 8 px/мм 
 }
 FIELDS = ('coverage', 'thickness', 'share', 'spread', 'thickness_spread')
 MEASURE = ('coverage', 'thickness', 'share')
-COLOR_FIELDS = ('through', 'through_spread', 'sdvig')   # 5е-2: по узлу — списки: просвет и его σ по сиду на точках `СЕТКА`; сдвиг тона жидкой на `УРОВНИ`
+COLOR_FIELDS = ('through', 'through_spread', 'shift')   # 5е-2: по узлу — списки: просвет и его σ по сиду на точках `СЕТКА`; сдвиг тона жидкой на `УРОВНИ`
 
 # файлы, от которых зависит одиночный ход по сухому (хеш — по их коду без комментариев и строк описания)
 _PHYSICS = ('laying.py', 'numbers.py', 'tool.py', 'brush.py', 'strands.py', 'soft.py', 'groove.py', 'paint.py',
@@ -160,7 +160,7 @@ def _grey(s):
     return tuple(float(v) for v in from_linear(np.full(3, math.exp(s))) * 255.0)
 
 
-def measure_node(preset, width_mm, load, pressure, kind, thinner, seed=1, color=COLOR, sdvig=False):
+def measure_node(preset, width_mm, load, pressure, kind, thinner, seed=1, color=COLOR, shift=False):
     """Один ход узла: покрытие, толщина, доля полосы с краской, `сквозь` (просвет по `СЕТКА`) — словарь. Холст свой,
     чистый. цвет — краска хода (таблица снята с `ЦВЕТ`; другой — живой ход для сверки). сдвиг — у жидкой краски
     (разбавитель 1) ещё и `сдвиг`: тон прядей жидкой краски сходится к общему в пигментном состоянии
@@ -173,8 +173,8 @@ def measure_node(preset, width_mm, load, pressure, kind, thinner, seed=1, color=
     else:
         film = r_.pop('film')
         d_ = dict(r_, through=[_through(film, s) for s in GRID])
-    if sdvig:
-        d_['sdvig'] = [0.0] * len(LEVELS)
+    if shift:
+        d_['shift'] = [0.0] * len(LEVELS)
         for k, s in enumerate(LEVELS if r_ is not None and thinner else ()):
             zh_ = _stroke_t_node(preset, width_mm, load, pressure, kind, thinner, seed, _grey(s))
             if zh_ is None:
@@ -183,7 +183,7 @@ def measure_node(preset, width_mm, load, pressure, kind, thinner, seed=1, color=
             for _ in range(24):                      # просвет растёт со светом краски — делением пополам
                 d = 0.5 * (lo + hi)
                 lo, hi = (lo, d) if _through(film, s + d) > target else (d, hi)
-            d_['sdvig'][k] = 0.5 * (lo + hi)
+            d_['shift'][k] = 0.5 * (lo + hi)
     return d_
 
 
@@ -193,13 +193,13 @@ def seeds_node(width_mm):
 
 def _node(task):
     preset, sh_, n_, nj, kind, r_ = task
-    rr = [measure_node(preset, sh_, n_, nj, kind, r_, seed, sdvig=seed in SEEDS_SHIFT) for seed in seeds_node(sh_)]
+    rr = [measure_node(preset, sh_, n_, nj, kind, r_, seed, shift=seed in SEEDS_SHIFT) for seed in seeds_node(sh_)]
     d_ = {p_: float(np.mean([r[p_] for r in rr])) for p_ in MEASURE}
     d_['spread'] = float(np.std([r['coverage'] for r in rr]))            # одиночный ход по сиду: σ покрытия
     d_['thickness_spread'] = float(np.std([r['thickness'] for r in rr]))
     skv = np.array([r['through'] for r in rr])
     d_['through'], d_['through_spread'] = [float(v) for v in skv.mean(axis=0)], [float(v) for v in skv.std(axis=0)]
-    d_['sdvig'] = [float(v) for v in np.mean([r['sdvig'] for r in rr if 'sdvig' in r], axis=0)]
+    d_['shift'] = [float(v) for v in np.mean([r['shift'] for r in rr if 'shift' in r], axis=0)]
     return d_
 
 
@@ -316,7 +316,7 @@ def recompute(processes=16, file_name=FILE, print_=print):
          'processes': processes,
          'stand': {'px_on_mm': PX_ON_MM, 'ground': GROUND, 'canvas': CANVAS, 'stroke_x': STROKE_T, 'window_x': WINDOW,
                    'across': ACROSS, 'color': COLOR, 'seeds': SEEDS, 'narrow_seeds': SEEDS_NARROW, 'narrow_mm': NARROW_MM},
-         'axes': {'kind': KINDS, 'thinner': THINNERS, 'pressure': PRESSURES, 'load': LOADS, 'through': GRID, 'sdvig': LEVELS},
+         'axes': {'kind': KINDS, 'thinner': THINNERS, 'pressure': PRESSURES, 'load': LOADS, 'through': GRID, 'shift': LEVELS},
          'fields': FIELDS, 'polya_cveta': COLOR_FIELDS, 'presets': presets}
     write_parts(t_, file_name, FIELDS + COLOR_FIELDS)
     print_(f'калибровка: {len(tasks)} узлов, {t_["stroke_count"]} ходов, {processes} процессов — {sec:.0f} с → {file_name}')
@@ -334,14 +334,14 @@ def table(file_name=FILE):
             raise FileNotFoundError(f'калибровка: нет таблицы {file_name} — python3 -m кисть.калибровка --пересчитать')
         t_ = read_parts(file_name, lambda t_: list(t_['fields']) + list(t_.get('polya_cveta', ())))
         for pr in t_['presets'].values():
-            if 'sdvig' in pr:
+            if 'shift' in pr:
                 # сдвиг тона жидкой — только потемнение светлой краски (замер: 0…−0,115). Где ход почти не кроет (просвет
                 # белой и серой exp(−0,4) разнится меньше 0,002), поиск сдвига упирается в свои границы: просвет от него
                 # не зависит — там сдвига нет; вверх (светлее белой) сдвига не бывает
                 skv = pr['through']
                 empty = (skv[..., 0] - skv[..., GRID.index(-0.4)]) < 0.002
-                pr['сдвиг как снят'] = pr['sdvig']               # для сверки с живым узлом
-                pr['sdvig'] = np.where(empty[..., None], 0.0, np.clip(pr['sdvig'], -0.2, 0.0))
+                pr['сдвиг как снят'] = pr['shift']               # для сверки с живым узлом
+                pr['shift'] = np.where(empty[..., None], 0.0, np.clip(pr['shift'], -0.2, 0.0))
         if t_.get('hash_') != hash_physics():
             warnings.warn(f'калибровка: таблица снята с другой физики (хеш {t_.get("hash_")}, ядро {hash_physics()}) — '
                           'числа могут разойтись с мазком; python3 -m кисть.калибровка --пересчитать', stacklevel=3)
@@ -509,7 +509,7 @@ def _color(color):
     return np.log(np.clip(v_lineinyi(c_), _HALF, 1.0))
 
 
-def _color_gap(kr, s, log=True, sdvig=None):
+def _color_gap(kr, s, log=True, shift=None):
     """Просвет краски с ln каналов s по кривым `сквозь` кр (узлы нагрузки, точки `СЕТКА`): по каналу — между точками
     сетки (просвет — по логарифму: у ровной плёнки он exp(e·s); σ — прямо), каналы — с весом яркости, как у
     `х.просвет`. сдвиг (узлы нагрузки, `УРОВНИ`) — жидкая краска: светлый канал темнее на сдвиг своего уровня."""
@@ -520,9 +520,9 @@ def _color_gap(kr, s, log=True, sdvig=None):
     result = np.zeros(len(kr))
     for weight, sc in zip(BRIGHTNESS.astype(np.float64), s):
         ss = np.full(len(kr), float(sc))
-        if sdvig is not None:
+        if shift is not None:
             uu = [-u for u in LEVELS] + [-WITHOUT_SHIFT]
-            ss = np.minimum(ss + np.array([np.interp(-sc, uu, list(row) + [0.0]) for row in sdvig]), 0.0)
+            ss = np.minimum(ss + np.array([np.interp(-sc, uu, list(row) + [0.0]) for row in shift]), 0.0)
         xx = np.clip(-ss, x[0], x[-1])
         i = np.clip(np.searchsorted(x, xx) - 1, 0, len(x) - 2)
         a = (xx - x[i]) / (x[i + 1] - x[i])
@@ -552,9 +552,9 @@ def _coverage_node(t_, preset, sh_, pressure, iv, ir, s):
         return _curve_node(t_, preset, sh_, pressure, iv, ir, 'coverage'), _curve_node(t_, preset, sh_, pressure, iv, ir, 'spread')
     if 'through' not in t_['presets'][preset]:
         raise ValueError('калибровка: таблица снята до 5е-2, цвета в ней нет — python3 -m кисть.калибровка --пересчитать')
-    sdvig = _curve_node(t_, preset, sh_, pressure, iv, ir, 'sdvig') if ir else None
-    return (1.0 - _color_gap(_curve_node(t_, preset, sh_, pressure, iv, ir, 'through'), s, sdvig=sdvig),
-            _color_gap(_curve_node(t_, preset, sh_, pressure, iv, ir, 'through_spread'), s, log=False, sdvig=sdvig))
+    shift = _curve_node(t_, preset, sh_, pressure, iv, ir, 'shift') if ir else None
+    return (1.0 - _color_gap(_curve_node(t_, preset, sh_, pressure, iv, ir, 'through'), s, shift=shift),
+            _color_gap(_curve_node(t_, preset, sh_, pressure, iv, ir, 'through_spread'), s, log=False, shift=shift))
 
 
 def _what_behind_paint(iv, r_):
@@ -651,7 +651,7 @@ def verify(node_count=8, nodes=None, file_name=FILE, print_=print):
             if p_ not in pr:
                 troubles.append(f'в таблице нет поля «{p_}» — снята до 5е-2')
                 break
-            for k, (v, zh_) in enumerate(zip(np.atleast_1d(pr['сдвиг как снят' if p_ == 'sdvig' else p_][and_]), np.atleast_1d(live[p_]))):
+            for k, (v, zh_) in enumerate(zip(np.atleast_1d(pr['сдвиг как снят' if p_ == 'shift' else p_][and_]), np.atleast_1d(live[p_]))):
                 if abs(zh_ - v) > 1e-4 + 1e-4 * abs(v):
                     troubles.append(f'узел {z_}: {p_}{f" [{k}]" if p_ in COLOR_FIELDS else ""} в таблице {v:.5f}, '
                                 f'живой ход {zh_:.5f}')

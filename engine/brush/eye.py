@@ -150,8 +150,8 @@ def _target(target, frame, light, force=None, outside=None):
         a = None
         if gy.stop > gy.start and gx.stop > gx.start:
             a = _kind(target, (target.x0 + gx.start, target.y0 + gy.start, target.x0 + gx.stop, target.y0 + gy.stop), light, force)
-        sdvig = (target.x0 + gx.start - x0, target.y0 + gy.start - y0)
-        return _add(a, sdvig, frame, outside, 'canvas-target')
+        shift_legend = (target.x0 + gx.start - x0, target.y0 + gy.start - y0)
+        return _add(a, shift_legend, frame, outside, 'canvas-target')
     if callable(target):
         yy, xx = np.mgrid[y0:y1, x0:x1]
         a = np.asarray(target(xx.astype(np.float64), yy.astype(np.float64)), np.float64)
@@ -169,13 +169,13 @@ def _target(target, frame, light, force=None, outside=None):
     return _add(piece, (0, 0), frame, outside, f'картинка-цель {a.shape[1]}×{a.shape[0]}')
 
 
-def _add(a, sdvig, frame, outside, what):
+def _add(a, shift_legend, frame, outside, what):
     x0, y0, x1, y1 = frame
     if outside is None:
         raise ValueError(f'глаз: {what} не покрывает область {frame}: мерить только там, где цель есть')
     p_ = np.full((y1 - y0, x1 - x0, 3), float(outside))
     if a is not None:
-        p_[sdvig[1]:sdvig[1] + a.shape[0], sdvig[0]:sdvig[0] + a.shape[1]] = a
+        p_[shift_legend[1]:shift_legend[1] + a.shape[0], shift_legend[0]:shift_legend[0] + a.shape[1]] = a
     return p_
 
 
@@ -633,7 +633,7 @@ def _ch_(v, n=1):
     return f'{v:.{n}f}'.replace('.', ',')
 
 
-def legend_thickness(path, p16, naib_mm, above, what):
+def legend_thickness(path, p16, max_mm, above, what):
     """М-10 (в): `<имя>.легенда.png` рядом с картой толщины `путь` — та же карта 8 бит той же абсолютной шкалой (0 —
     чёрный, `холст.ШКАЛА_ТОЛЩИНЫ_ММ` и толще — белый, одна на все холсты; серый — корень доли шкалы, чтобы тонкое
     0,05–0,2 мм было различимо) и под ней полоса шкалы с подписями в мм,
@@ -647,7 +647,7 @@ def legend_thickness(path, p16, naib_mm, above, what):
     field = 8
     share = above / max(1, in_ * sh_)
     t1 = f'толщина, мм — {what}; шкала одна на все холсты: 0 чёрный, {_ch_(SCALE_THICKNESS_MM, 1)} и толще белый, серый — корень'
-    t2 = f'наибольшая {_ch_(naib_mm, 2)} мм; толще шкалы — {_ch_(100 * share, 1)} % места'
+    t2 = f'наибольшая {_ch_(max_mm, 2)} мм; толще шкалы — {_ch_(100 * share, 1)} % места'
     W = max(sh_, 420, int(math.ceil(max(font.getlength(t1), font.getlength(t2)))) + 2 * field)
     low_side = 3 * shp + 4 * field + 14
     sheet = Image.new('L', (W, in_ + low_side), 255)
@@ -728,7 +728,7 @@ def views(h_, region=None, journal=None, without=None, until=None, size=500, pat
     lo, hi = float(squint_kind.min()), float(squint_kind.max())
     grade_count = lambda p_: np.clip(np.floor((p_ - lo) / max(hi - lo, 1e-6) * 5), 0, 4).astype(np.int8)
     masses = grade_count(squint_kind)
-    perepad, hard, soft = _edges(L, 8.0)
+    tone_drop, hard, soft = _edges(L, 8.0)
     gy, gx = h_._region(ramka_s)
     thickness = _cells(h_.relief(gy.start, gy.stop, gx.start, gx.stop), k) * MM_ON_H
     along_layers, wet_amount, covers = {}, np.zeros((ny, nx), np.float32), {}
@@ -743,7 +743,7 @@ def views(h_, region=None, journal=None, without=None, until=None, size=500, pat
     else:
         angle, width, length = (np.full((ny, nx), np.nan, np.float32) for _ in range(3))
         number = np.zeros((ny, nx), np.int64)
-    arrays = {'squint_kind': squint_kind, 'masses': masses, 'tone': L, 'chroma': C, 'warm': t_, 'edges': perepad,
+    arrays = {'squint_kind': squint_kind, 'masses': masses, 'tone': L, 'chroma': C, 'warm': t_, 'edges': tone_drop,
                'hard': hard, 'soft': soft, 'thickness': thickness, 'layer_thickness': along_layers, 'wetness': wet_amount,
                'direction': angle, 'stroke_width': width, 'stroke_length': length, 'stroke': number}
     # ---- панели
@@ -754,7 +754,7 @@ def views(h_, region=None, journal=None, without=None, until=None, size=500, pat
     tn = np.clip(t_ / 0.06, -1, 1)[..., None]
     p_tep = 128.0 + np.where(tn > 0, tn * (np.array([255, 140, 30]) - 128.0), -tn * (np.array([40, 110, 255]) - 128.0))
     p_kr = np.zeros((ny, nx, 3))
-    p_kr[soft] = np.array([90, 170, 255]) * np.clip(perepad[soft] / 40.0, 0.35, 1.0)[:, None]
+    p_kr[soft] = np.array([90, 170, 255]) * np.clip(tone_drop[soft] / 40.0, 0.35, 1.0)[:, None]
     p_kr[hard] = 255.0
     tmax = max(0.05, float(np.percentile(thickness, 99.5)))
     p_tol = _grey(thickness, 0, tmax)
@@ -910,7 +910,7 @@ def lay(sample, width, height, laying='as_is'):
         h = min(nv - by0, height - cy0)
         p_[cy0:cy0 + h, cx0:cx0 + w] = b[by0:by0 + h, bx0:bx0 + w]
         dx, dy = float(x0), float(y0)
-    return p_, {'laying': laying, 'scale': (round(sx, 6), round(sy, 6)), 'sdvig': (dx, dy), 'sample': (sho, in_)}
+    return p_, {'laying': laying, 'scale': (round(sx, 6), round(sy, 6)), 'shift': (dx, dy), 'sample': (sho, in_)}
 
 
 def _step_grid(length):
