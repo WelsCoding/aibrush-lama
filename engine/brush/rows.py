@@ -1,28 +1,32 @@
-"""В-3: серия рядов числом — `план_покрытия`: сколько проходов параллельных рядов и какая нагрузка дадут покрытие.
+"""B-3: a series of rows as a number — `plan_coverage`: how many passes of parallel rows and what load will give a coverage.
 
-Серия — параллельные прямые ряды одной кистью с шагом `шаг_рядов` (доля ширины кисти `кисть.ширина`, px); проход —
-все ряды поля один раз; следующий проход — те же ряды заново (по сырому подряд или по высохшему предыдущему). Покрытие —
-1 − просвет грунта (`х.просвет`) в середине поля, без крайних рядов.
+A series — parallel straight rows with one brush at a step of `step_rows` (a share of the width of the brush
+`Brush.width`, px); a pass — all the rows of the field once; the next pass — the same rows anew (over wet paint in a row or
+over the dried previous one). The coverage — 1 − the gap of the ground (`c.gap`) in the middle of the field, without the
+outermost rows.
 
-Закон накопления (замер живых серий, смена Движка 186). Просвет сквозь краску в точке — произведение просветов ходов,
-что легли в неё (так `х.просвет` и считает свет сквозь слои и плёнки), а ходы с разными сидами между собой
-независимы. Значит, оптическая глубина серии D = −ln просвета в точке — сумма глубин рядов: D(y) = Σ_k D₁(y − k·шаг),
-где D₁(u) — поперечный профиль глубины одиночного хода. Покрытие поля — 1 − среднее exp(−D) поперёк. Три поправки,
-снятые узлом таблицы: `снятие` — ряд, ложась на сырой соседний ряд своего прохода, снимает долю его глубины под собой
-(прозрачная нагрузки 0,2 — до 0,5; отрицательное — затёк в просветы соседа и прибавил); `поверх` — во сколько раз
-глубже ложится ход по высохшей краске прежних проходов (кроющая малой нагрузкой — до 1,2: ловит рельеф);
-`поверх_сырого` — то же по сырой (прозрачная густая — 0,6–0,8: снимает прежний проход).
+The law of accumulation (a measurement of live series, the change of the Engine 186). The gap through the paint at a point —
+the product of the gaps of the passes that lay into it (so `c.gap` counts the light through the layers and the films), and
+passes with different seeds are independent of each other. So the optical depth of a series D = −ln of the gap at a point —
+the sum of the depths of the rows: D(y) = Σ_k D₁(y − k·step), where D₁(u) — the cross profile of the depth of a single pass.
+The coverage of the field — 1 − the mean exp(−D) across. Three corrections taken by a node of the table: `removal` — a row,
+lying onto a wet neighbouring row of its pass, takes away a share of its depth under itself (a transparent one at a load of
+0.2 — up to 0.5; a negative one — a sag into the gaps of the neighbour that added); `over` — by how many times deeper a pass
+lies over the dried paint of the previous passes (a covering one at a small load — up to 1.2: it catches the relief);
+`over_wet` — the same over wet paint (a rich transparent one — 0.6–0.8: it takes the previous pass away).
 
-Профиль и снятие — таблица `ряды.json` рядом с модулем: пресет × ширина × нагрузка (14 узлов) × нажим × вид ×
-разбавитель (узлы 0, 1 — в файле, 0,3, 0,5, 0,7 — по файлу на узел, `калибровка`) → профиль глубины D₁(u) (u — расстояние от оси хода в ширинах кисти, `U`) и `снятие`; между узлами —
-по log ширины, нажиму и log нагрузки. Узел — среднее трёх сидов (кисть уже 2,5 мм — восьми) хода 45 мм
-тёмно-синей краской (70, 80, 110) по грунту (166, 146, 129) при 8 px/мм; снятие — пара ходов по сырому со сдвигом в
-полширины против одного, поверх — второй ход в то же место по высохшему и по сырому. Не кроющая краска другого цвета: глубина профиля — во столько раз больше или меньше, во
-сколько глубина одиночного хода этим цветом против тёмно-синего по таблице одиночного хода (`калибровка`).
-Пересчёт — `python3 -m кисть.ряды --пересчитать [--процессов 16]` (~1,5 ч на 10 процессах); хеш — хеш физики таблицы
-одиночного хода и код замера узла этого модуля.
+The profile and the removal — the table `rows.json` beside the module: the preset × the width × the load (14 nodes) × the
+pressure × the kind × the thinner (the nodes 0, 1 — in the file, 0.3, 0.5, 0.7 — one file per node, `calibration`) → the
+profile of the depth D₁(u) (u — the distance from the axis of the pass in widths of the brush, `U`) and `removal`; between the
+nodes — by log of the width, the pressure and log of the load. A node — the mean of three seeds (a brush narrower than 2.5 mm
+— of eight) of a pass of 45 mm with dark blue paint (70, 80, 110) over the ground (166, 146, 129) at 8 px/mm; the removal — a
+pair of passes over wet paint with a shift of half a width against one pass, the over — a second pass into the same place
+over dry and over wet paint. A non-covering paint of another colour: the depth of the profile — by as many times more or less
+as the depth of a single pass with this colour against the dark blue one by the table of a single pass (`calibration`).
+A recount — `python3 -m brush.rows --recompute [--processes 16]` (~1.5 h on 10 processes); the hash — the hash of the physics
+of the table of a single pass and the code of the measure of a node of this module.
 
-Только счёт: холст, кисть и журнал не трогаются, ничего не кладётся.
+Only a count: the canvas, the brush and the journal are not touched, nothing is laid.
 """
 import inspect
 import json
@@ -38,19 +42,19 @@ from . import calibration as cal
 
 FILE = os.path.join(cal._PACKAGE, 'rows.json')
 
-# ----------------------------------------------------------------- стенд узла
-U = tuple(round(-1.2 + 0.025 * i, 3) for i in range(97))        # поперёк, в ширинах кисти от оси хода
+# ----------------------------------------------------------------- the bench of a node
+U = tuple(round(-1.2 + 0.025 * i, 3) for i in range(97))        # across, in widths of the brush from the axis of the pass
 SEEDS = (1, 2, 3)
 SEEDS_NARROW = tuple(range(1, 9))
 WIDTHS_MM = {'flat': (2.0, 4.0, 9.0, 18.0), 'soft': (1.0, 2.0, 5.0, 15.0), 'flat_narrow': (0.75, 1.5, 2.5),
              'round_': (1.0, 2.0, 3.5, 7.0), 'dry': (2.0, 6.0, 12.0), 'liner': (0.25, 0.5), 'palette_knife': (2.0, 5.5, 8.0)}
-LOADS = (0.002, 0.005, 0.01, 0.02, 0.035, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.45, 0.65, 0.9)   # кроющая встаёт 0,02–0,05 — там чаще
+LOADS = (0.002, 0.005, 0.01, 0.02, 0.035, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.45, 0.65, 0.9)   # a covering one sets in at 0.02–0.05 — the nodes are denser there
 PRESSURES = (0.3, 0.6, 0.8)
-STEP = (0.4, 1.2)               # шаг рядов, доли ширины кисти
-PASSES = 8                   # больше проходов план не предлагает
-SDVIG = 0.5                    # пара ходов узла для снятия по сырому: второй ниже на полширины кисти
+STEP = (0.4, 1.2)               # the step of the rows, shares of the width of the brush
+PASSES = 8                   # the plan offers no more passes
+SDVIG = 0.5                    # the pair of passes of a node for the removal over wet paint: the second one lower by half a width of the brush
 FIELDS = ('profile', 'removal', 'over', 'over_wet')
-_HALF_D = 1e-4                  # глубина полосы, ниже которой ход не лёг — снятия нет
+_HALF_D = 1e-4                  # the depth of the band below which the pass did not lie — there is no removal
 
 
 def _canvas(sh_):
@@ -60,10 +64,10 @@ def _canvas(sh_):
 
 
 def _strokes(preset, width_mm, load, pressure, kind, thinner, seed, raz, shift=0.0, over=False):
-    """`раз` ходов по сырому (сиды сид, сид+1000, …), каждый следующий ниже на `сдвиг` ширин кисти, на своём чистом
-    холсте: (просвет по рядам — профиль по оси y, ось y первого хода, ширина следа первого хода, просвет поверх).
-    поверх — затем ещё ход (сид + 2000) в то же место: 'сухо' — по высохшему первому, 'сыро' — по сырому; его просвет
-    по рядам — четвёртым (иначе None)."""
+    """`raz` passes over wet paint (the seeds seed, seed + 1000, …), every next one lower by `shift` widths of the brush, on a
+    clean canvas of its own: (the gap by the rows — the profile along the y axis, the y axis of the first pass, the width of
+    the track of the first pass, the gap of the over). over — then one more pass (seed + 2000) into the same place: 'dry_state'
+    — over the dried first one, 'wet_amount' — over wet paint; its gap by the rows — the fourth (otherwise None)."""
     from .brush import Brush, path_with_pressure
     from .paint import Paint
     from .gap import map_
@@ -97,10 +101,11 @@ def _strokes(preset, width_mm, load, pressure, kind, thinner, seed, raz, shift=0
 
 
 def measure_node(preset, width_mm, load, pressure, kind, thinner):
-    """Профиль глубины хода поперёк D₁(u) = −ln просвета по `U` и `снятие` — словарь; 'глубина' — глубина полосы
-    одного хода (для сверки). Снятие — из пары ходов по сырому со сдвигом `СДВИГ` ширины (как соседние ряды серии):
-    глубина пары D₂(y) = D₁(y)·(1 − снятие·f(y − сдвиг)) + D₁(y − сдвиг), снятие — наименьшими квадратами по месту, где
-    второй ход лёг на первый. Отрицательное — сырой ход не снял, а добавил (краска затекла в просветы первого)."""
+    """The cross profile of the depth of a pass D₁(u) = −ln of the gap by `U` and the `removal` — a dict; 'depth' — the depth of
+    the band of one pass (for a check). The removal — from a pair of passes over wet paint with a shift of `SDVIG` of the
+    width (as the neighbouring rows of a series): the depth of the pair D₂(y) = D₁(y)·(1 − removal·f(y − shift)) +
+    D₁(y − shift), the removal — by least squares over the place where the second pass lay onto the first. A negative one — a
+    wet pass did not take away but added (the paint sagged into the gaps of the first)."""
     sh_ = float(width_mm) * cal.PX_ON_MM
     seeds = SEEDS_NARROW if float(width_mm) < cal.NARROW_MM else SEEDS
     one, two, three, four, ww = [], [], [], [], []
@@ -121,11 +126,11 @@ def measure_node(preset, width_mm, load, pressure, kind, thinner):
     Dy = -np.log(np.clip(t1, 1e-9, 1.0))
     Dsdv = np.interp(y - SDVIG * sh_, y, Dy, left=0.0, right=0.0)
     D2 = -np.log(np.clip(t2, 1e-9, 1.0))
-    weight = np.clip(Dsdv / D1, 0.0, 1.0) * Dy                  # где второй ход лёг на первый
+    weight = np.clip(Dsdv / D1, 0.0, 1.0) * Dy                  # where the second pass lay onto the first
     znam = float((weight * weight).sum())
     removal = float((weight * (Dy + Dsdv - D2)).sum() / znam) if znam > 1e-12 else 0.0
     D3 = -math.log(max(float(t3[band].mean()), 1e-9))
-    over = float(np.clip((D3 - D1) / D1, 0.3, 3.0))         # глубина хода по высохшему первому к глубине по грунту
+    over = float(np.clip((D3 - D1) / D1, 0.3, 3.0))         # the depth of a pass over the dried first one against the depth over the ground
     return {'profile': [round(float(v), 5) for v in D], 'removal': round(float(np.clip(removal, -1.0, 0.9)), 4),
             'over': round(over, 4), 'over_wet': round(float(np.clip((-math.log(max(float(t4[band].mean()), 1e-9)) - D1) / D1,
                                                                           0.3, 3.0)), 4),
@@ -147,7 +152,8 @@ def _tasks():
 
 
 def hash_():
-    """Хеш физики одиночного хода (`калибровка.хеш_физики`) и кода замера узла с осями — 16 знаков."""
+    """The hash of the physics of a single pass (`calibration.hash_physics`) and of the code of the measure of a node with the
+    axes — 16 characters."""
     import hashlib
     h = hashlib.sha256(cal.hash_physics().encode())
     for f_ in (_canvas, _strokes, measure_node, _node):
@@ -160,7 +166,7 @@ def recompute(processes=16, file_name=FILE, print_=print):
     import multiprocessing as mp
     import time
     processes = max(1, min(16, int(processes)))
-    h_ = hash_()                       # до счёта: исходник модуля, правленный во время счёта, хеша не собьёт
+    h_ = hash_()                       # before the count: the source of the module edited during the count will not break the hash
     tasks = list(_tasks())
     t = time.time()
     with mp.get_context('fork').Pool(processes) as pool:
@@ -170,42 +176,43 @@ def recompute(processes=16, file_name=FILE, print_=print):
     presets = {}
     for preset, shh in WIDTHS_MM.items():
         d_ = {'widths_mm': list(shh)}
-        for field in FIELDS:          # [вид][разбавитель][ширина][нажим][нагрузка]
+        for field in FIELDS:          # [kind][thinner][width][pressure][load]
             d_[field] = [[[[[by[(preset, sh_, n_, nj, kind, r_)][field] for n_ in LOADS] for nj in PRESSURES] for sh_ in shh]
                         for r_ in cal.THINNERS] for kind in cal.KINDS]
         presets[preset] = d_
     t_ = {'hash_': h_, 'node_count': len(tasks), 'seconds': round(sec, 1), 'processes': processes, 'U': list(U),
          'loads': list(LOADS), 'pressures': list(PRESSURES), 'presets': presets}
     cal.write_parts(t_, file_name, FIELDS)
-    print_(f'ряды: {len(tasks)} узлов за {sec:.0f} с на {processes} процессах → {file_name}')
+    print_(f'rows: {len(tasks)} nodes in {sec:.0f} s on {processes} processes → {file_name}')
     _TABLE.clear()
     return sec
 
 
-# ----------------------------------------------------------------- чтение
+# ----------------------------------------------------------------- reading
 _TABLE = {}
 
 
 def table(file_name=FILE):
     if file_name not in _TABLE:
         if not os.path.exists(file_name):
-            raise FileNotFoundError(f'план_покрытия: нет таблицы {file_name} — python3 -m кисть.ряды --пересчитать')
+            raise FileNotFoundError(f'plan_coverage: there is no table {file_name} — python3 -m brush.rows --recompute')
         t_ = cal.read_parts(file_name, lambda t_: FIELDS)
         if t_.get('hash_') != hash_():
-            warnings.warn(f'план_покрытия: таблица рядов снята с другой физики (хеш {t_.get("hash_")}, ядро {hash_()}) — '
-                          'python3 -m кисть.ряды --пересчитать', stacklevel=3)
+            warnings.warn(f'plan_coverage: the table of the rows was taken from another physics (hash {t_.get("hash_")}, the core '
+                          f'{hash_()}) — python3 -m brush.rows --recompute', stacklevel=3)
         _TABLE[file_name] = t_
     return _TABLE[file_name]
 
 
 def _node_of(t_, preset, sh_, pressure, load, iv, r_):
-    """Профиль и снятие в точке — интерполяцией по log ширины, нажиму, log нагрузки (вне осей — по краю) и разбавителю."""
+    """The profile and the removal at a point — by an interpolation over log of the width, the pressure, log of the load (outside
+    the axes — along the edge) and the thinner."""
     parts = [(w, _thinner_node(t_, preset, sh_, pressure, load, iv, ir)) for ir, w in cal.weights_thinner(t_, r_)]
     return [sum(w * ch_[k] for w, ch_ in parts) for k in range(len(FIELDS))]
 
 
 def _thinner_node(t_, preset, sh_, pressure, load, iv, ir):
-    """То же в узле разбавителя номер iр."""
+    """The same at the node of a thinner number ir."""
     pr = t_['presets'][preset]
     shh = pr['widths_mm']
     i, a = cal._index(shh, min(max(sh_, shh[0]), shh[-1]), True)
@@ -225,15 +232,15 @@ def _thinner_node(t_, preset, sh_, pressure, load, iv, ir):
 
 
 def _series(profile, removal, over, step, passes, drying, over_wet=None):
-    """Покрытие середины поля после каждого прохода: 1D счёт глубины поперёк рядов (сетка — 1/40 ширины кисти).
-    профиль — глубина одиночного хода по `U`; снятие идёт по доле глубины нового хода к его середине (0–1); поверх —
-    во сколько раз глубже ложится ход на краску прежних проходов (в полную силу там, где их глубина — не меньше
-    глубины одного хода, меньше — долей)."""
+    """The coverage of the middle of the field after every pass: a 1D count of the depth across the rows (the grid — 1/40 of the
+    width of the brush). profile — the depth of a single pass by `U`; the removal goes by the share of the depth of the new
+    pass to its middle (0–1); over — by how many times deeper a pass lies onto the paint of the previous passes (in full
+    force where their depth is not less than the depth of one pass, less — by a share)."""
     f = np.asarray(profile, np.float64)
     seredina_hoda = float(f[np.abs(np.asarray(U)) <= 0.3].mean())
     touch = np.clip(f / seredina_hoda, 0.0, 1.0) if seredina_hoda > 1e-9 else np.zeros_like(f)
     n = int(round(1.0 / 0.025))
-    d = step * n                                           # шаг рядов в отсчётах сетки
+    d = step * n                                           # the step of the rows in the readings of the grid
     half = (len(f) - 1) // 2
     rows = int(math.ceil((2 * half + 4 * n) / d)) + 4
     L = int(rows * d + 2 * half + 2)
@@ -242,49 +249,51 @@ def _series(profile, removal, over, step, passes, drying, over_wet=None):
     uu = np.arange(-half, half + 1)
     sl = [(np.interp(x - resp_, uu, f, left=0.0, right=0.0), np.interp(x - resp_, uu, touch, left=0.0, right=0.0)) for resp_ in axes]
     dry_state, wet_amount = np.zeros(L), np.zeros(L)
-    middle = (x >= axes[rows // 2 - 1]) & (x < axes[rows // 2 - 1] + d)    # один период в середине поля
+    middle = (x >= axes[rows // 2 - 1]) & (x < axes[rows // 2 - 1] + d)    # one period in the middle of the field
     result = []
     for p in range(passes):
-        g_ = over if drying or over_wet is None else over_wet     # проход по высохшему или по сырому прежнему
+        g_ = over if drying or over_wet is None else over_wet     # a pass over the dried or the wet previous one
         for s, k_ in sl:
             wet_amount = wet_amount * (1.0 - removal * k_) + s * (1.0 + (g_ - 1.0) * np.minimum(dry_state / max(seredina_hoda, 1e-9), 1.0)) \
                 if p else wet_amount * (1.0 - removal * k_) + s
         result.append(float(1.0 - np.exp(-(dry_state + wet_amount)[middle]).mean()))
-        # следующий проход снимает только с рядов своего прохода: и по высохшему, и по сырому (живые серии по сырому
-        # 2–3 прохода — в 0,05 от этого счёта; снятие и с прежних проходов занижало их до 0,15)
+        # the next pass takes away only from the rows of its own pass: both over dry and over wet paint (live series over wet
+        # paint, 2–3 passes — within 0.05 of this count; a removal from the previous passes too understated them to 0.15)
         dry_state, wet_amount = dry_state + wet_amount, np.zeros(L)
     return result
 
 
 def plan_coverage(brush, coverage, step_rows=0.8, drying=False, pressure=0.6, kind=None, thinner=None, color=None,
                   px_on_mm=None, passes=None):
-    """В-3: сколько проходов серии параллельных рядов и какая нагрузка дадут `покрытие` (1 − просвет грунта, как у
-    `х.просвет`, в середине поля без крайних рядов) — по таблице профилей хода и закону накопления (модуль).
+    """B-3: how many passes of a series of parallel rows and what load will give `coverage` (1 − the gap of the ground, as in
+    `c.gap`, in the middle of the field without the outermost rows) — by the table of the profiles of a pass and the law of
+    accumulation (the module).
 
-    шаг_рядов — расстояние между осями рядов в долях ширины кисти (`кисть.ширина`), 0,4–1,2; сушка — False: все
-    проходы подряд по сырому, True: каждый следующий — по высохшему предыдущему (`х.подсушить(1.0)` между проходами);
-    проходов — число проходов (None — наименьшее, при котором покрытие достижимо, до 8). Кисть, нажим, вид,
-    разбавитель, цвет, px_на_мм — как у `нагрузка_для` (не кроющей краске нужен `цвет=`).
+    step_rows — the distance between the axes of the rows in shares of the width of the brush (`Brush.width`), 0.4–1.2;
+    drying — False: all the passes in a row over wet paint, True: every next one over the dried previous one (`c.dry(1.0)`
+    between the passes); passes — the number of passes (None — the least at which the coverage is reachable, up to 8). The
+    brush, the pressure, the kind, the thinner, the colour, px_on_mm — as in `load_for` (a non-covering paint needs
+    `color=`).
 
-    Ответ — словарь: 'passes', 'load' (на каждый ход), 'coverage' (список: после каждого прохода),
-    'spread' (σ покрытия поля по сиду, оценка), 'шаг_px' (шаг рядов на холсте), 'одним_ходом' (покрытие одного хода
-    этой нагрузкой — `по_таблице`). Недостижимое, вне таблицы и шаг вне 0,4–1,2 — `ValueError` с ближайшим
-    достижимым. Ничего не кладёт."""
+    The answer — a dict: 'passes', 'load' (for every pass), 'coverage' (a list: after every pass), 'spread' (σ of the
+    coverage of the field over the seed, an estimate), 'step_px' (the step of the rows on the canvas), 'single_pass' (the
+    coverage of one pass with this load — `along_table`). The unreachable, what is outside the table and a step outside 0.4–1.2 —
+    a `ValueError` with the nearest reachable. It lays nothing."""
     target = float(coverage)
     if not 0.0 < target < 1.0:
-        raise ValueError(f'план_покрытия: покрытие {target:g} — от 0 до 1, не включая')
+        raise ValueError(f'plan_coverage: the coverage {target:g} — from 0 to 1, not including')
     step = float(step_rows)
     if not STEP[0] - 1e-9 <= step <= STEP[1] + 1e-9:
-        raise ValueError(f'план_покрытия: шаг_рядов {step:g} вне {STEP[0]:g}…{STEP[1]:g} ширины кисти — ближайшее '
-                         f'{min(max(step, STEP[0]), STEP[1]):g}; реже 1,2 ряды не смыкаются (полосы грунта), чаще 0,4 — '
-                         'закон не снят')
+        raise ValueError(f'plan_coverage: step_rows {step:g} is outside {STEP[0]:g}…{STEP[1]:g} of the width of the brush — the nearest '
+                         f'{min(max(step, STEP[0]), STEP[1]):g}; farther apart than 1.2 the rows do not close up (bands of ground), '
+                         'closer than 0.4 — the law was not taken')
     if passes is not None and not (1 <= int(passes) <= PASSES):
-        raise ValueError(f'план_покрытия: проходов {passes} — от 1 до {PASSES}')
+        raise ValueError(f'plan_coverage: the passes {passes} — from 1 to {PASSES}')
     t_ = table()
     tk_ = cal.table()
     preset, sh_ = cal._preset_brushes(brush, px_on_mm)
     if preset not in t_['presets']:
-        raise ValueError(f'план_покрытия: для «{preset}» рядов не снято — пробником')
+        raise ValueError(f'plan_coverage: for "{preset}" the rows were not taken — by a test')
     iv, r_ = cal._kind(cal._kind_paints(kind, color)), cal._thinner(thinner)
     s = cal._color(color)
     if (iv or r_) and s is None:
@@ -292,7 +301,7 @@ def plan_coverage(brush, coverage, step_rows=0.8, drying=False, pressure=0.6, ki
     depth = bool(iv or r_)
     kr, sigmak = cal._coverage(tk_, preset, sh_, pressure, iv, r_, s)
     kr = np.maximum.accumulate(np.asarray(kr, np.float64))
-    if depth:      # профили сняты тёмно-синей краской узла: глубина краски цвета — во столько раз, во сколько у одиночного хода
+    if depth:      # the profiles were taken with the dark blue paint of the node: the depth of the paint of the colour — by as many times as at a single pass
         kr_uzla = np.maximum.accumulate(np.asarray(cal._coverage(tk_, preset, sh_, pressure, iv, r_, cal._color(cal.COLOR))[0], np.float64))
 
     def one(n_):
@@ -310,32 +319,32 @@ def plan_coverage(brush, coverage, step_rows=0.8, drying=False, pressure=0.6, ki
         return _series(prof * k, sn, pv, step, P, drying, pvs)
 
     grid = np.exp(np.linspace(math.log(cal.LOADS[0]), math.log(cal.LOADS[-1]), 61))
-    where = f'«{preset}» {sh_:g} мм, нажим {pressure:g}, {cal.KINDS[iv]}, разбавитель {r_:g}, шаг {step:g}, ' + \
-          ('по высохшему' if drying else 'on_wet')
+    where = f'"{preset}" {sh_:g} mm, pressure {pressure:g}, {cal.KINDS[iv]}, thinner {r_:g}, step {step:g}, ' + \
+          ('over dry paint' if drying else 'over wet paint')
     if (iv or r_) and color is not None:
-        where += ', цвет ({:g}, {:g}, {:g})'.format(*tuple(color)[:3])
+        where += ', colour ({:g}, {:g}, {:g})'.format(*tuple(color)[:3])
     PP = [int(passes)] if passes is not None else list(range(1, PASSES + 1))
     for P in PP:
         curve = np.maximum.accumulate(np.array([series(n_, P)[-1] for n_ in grid]))
         if curve[-1] + 1e-9 < target:
             if P == PP[-1]:
-                raise ValueError(f'план_покрытия: покрытие {target:g} недостижимо — {where}: {P} '
-                                 f'{"pass_" if P == 1 else "passes"} при нагрузке {cal.LOADS[-1]:g} дают '
-                                 f'{curve[-1]:.3f}; больше — чаще ряды, больше проходов, плотнее или темнее краска')
+                raise ValueError(f'plan_coverage: the coverage {target:g} is unreachable — {where}: {P} '
+                                 f'{"pass" if P == 1 else "passes"} at a load of {cal.LOADS[-1]:g} give '
+                                 f'{curve[-1]:.3f}; more — closer rows, more passes, denser or darker paint')
             continue
         if curve[0] > target + 1e-9:
-            raise ValueError(f'план_покрытия: покрытие {target:g} недостижимо — {where}: {P} '
-                             f'{"pass_" if P == 1 else "passes"} при нагрузке {cal.LOADS[0]:g} дают уже '
-                             f'{curve[0]:.3f}; меньше — реже ряды (шаг до 1,2) или прозрачнее краска')
+            raise ValueError(f'plan_coverage: the coverage {target:g} is unreachable — {where}: {P} '
+                             f'{"pass" if P == 1 else "passes"} at a load of {cal.LOADS[0]:g} already give '
+                             f'{curve[0]:.3f}; less — farther rows (a step up to 1.2) or more transparent paint')
         k = int(np.argmax(curve >= target - 1e-12))
         lo, hi = (grid[k - 1], grid[k]) if k else (grid[0], grid[0])
-        for _ in range(30 if k else 0):                       # делением пополам по log нагрузки
+        for _ in range(30 if k else 0):                       # by halving in log of the load
             m = math.sqrt(lo * hi)
             lo, hi = (m, hi) if series(m, P)[-1] < target else (lo, m)
         n_ = round(float(hi), 5)
         row = series(n_, P)
         c, σ = one(n_)
-        # σ поля: сдвиг одиночного хода на его σ, поделённый на корень числа независимых ходов в точке
+        # σ of the field: a shift of a single pass by its σ, divided by the root of the number of independent passes at a point
         up = series(n_, P, c=min(c + σ, 0.999))[-1]
         spread = abs(up - row[-1]) / math.sqrt(max(1.0, P / step))
         return {'passes': P, 'load': n_, 'coverage': [round(v, 4) for v in row], 'spread': round(spread, 4),
@@ -345,7 +354,7 @@ def plan_coverage(brush, coverage, step_rows=0.8, drying=False, pressure=0.6, ki
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(prog='python3 -m кисть.ряды', description=__doc__.split('\n')[0])
+    ap = argparse.ArgumentParser(prog='python3 -m brush.rows', description=__doc__.split('\n')[0])
     ap.add_argument('--recompute', action='store_true')
     ap.add_argument('--processes', type=int, default=16)
     but_ = ap.parse_args(argv)
@@ -353,7 +362,7 @@ def main(argv=None):
         recompute(but_.processes)
     else:
         t_ = table()
-        print(f'ряды: хеш {t_["hash_"]}, ядро {hash_()}, узлов {t_["node_count"]}')
+        print(f'rows: hash {t_["hash_"]}, core {hash_()}, nodes {t_["node_count"]}')
     return 0
 
 

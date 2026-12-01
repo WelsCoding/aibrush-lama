@@ -1,4 +1,4 @@
-"""Набор краски: раскладка красок по гребням, неровный набор, прожилки, тонкие места."""
+"""The picking of paint: the layout of the paints over the ridges, an uneven picking, veins, thin places."""
 import numpy as np
 
 from .fast import clamp
@@ -7,27 +7,28 @@ from .numbers import _VEIN_SPOTS, _HATCHLINE
 from .path import _window
 from .strands import _window_along, _noise
 
-MIXED_IN = 'mixed'     # Нт-5: раскладка набора — краски смешаны на кисти до хода, каждый волосок несёт смесь по долям
+MIXED_IN = 'mixed'     # Nt-5: the layout of the picking — the paints are mixed on the brush before the pass, every hair carries the mixture by shares
 
 
 def mix_in(paints):
-    """Нт-5, раскладка 'mixed_in': краски набора, размешанные на кисти, -> одна краска (список из одной пары, доля 1).
-    Цвет — смесь пигментов по долям тем же счётом, что `краска.смешать` (Кубелка — Мунк: K и S красок складываются по
-    долям); для двух красок — ровно `смешать(a, b, доля_b)`. Вид — по долям, как у набора (`инструмент._с_видом`:
-    мутность — средняя по долям). Медиум (`краска.МЕДИУМ`, без пигмента) в цвет не идёт — разбавляет: цвет — смесь
-    остальных по их долям, мутность ниже на его долю; набор из одних медиумов — медиум."""
+    """Nt-5, the layout 'mixed_in': the paints of the picking, stirred on the brush, -> one paint (a list of one pair, share 1).
+    The colour — the mixture of the pigments by shares with the same count as `paint.mix` (Kubelka — Munk: the K and S of the
+    paints add up by shares); for two paints — exactly `mix(a, b, share_b)`. The look — by shares, as at a picking
+    (`tool._with_look`: the turbidity — the mean by shares). A medium (`paint.MEDIUM`, without pigment) does not go into the
+    colour — it dilutes: the colour — the mixture of the rest by their shares, the turbidity lower by its share; a picking of
+    mediums alone — a medium."""
     from .paint import to_ks, from_ks
     if len(paints) <= 1:
         return paints
     medium = getattr(paints, 'without_pigment', None) or (False,) * len(paints)
     shares = np.array([0.0 if m_ else d_ for (_, d_), m_ in zip(paints, medium)], dtype=np.float64)
-    if shares.sum() <= 0.0:                                # одни медиумы: бесцветная плёнка, как один медиум
+    if shares.sum() <= 0.0:                                # mediums alone: a colourless film, as one medium
         color, shares = np.asarray(paints[0][0], np.float64), None
     else:
         shares = shares / shares.sum()
         ks = sum(d_ * to_ks(np.asarray(c, np.float64)) for (c, _), d_ in zip(paints, shares))
         color = from_ks(ks)
-    if hasattr(paints, 'turbidity'):                       # не кроющая в наборе: та же средняя мутность (`_с_видом`)
+    if hasattr(paints, 'turbidity'):                       # a non-covering one in the picking: the same mean turbidity (`_with_look`)
         result = type(paints)([(color, 1.0)])
         result.turbidity = paints.turbidity
         if shares is None:
@@ -37,10 +38,10 @@ def mix_in(paints):
 
 
 def _layout(paints, layout, with_, Nc, ds_k, rng, thick=0.0, width_bands=None):
-    """Какая краска на каком гребне в каждой точке пути: номера (Nc, nr).
+    """Which paint on which ridge at every point of the path: the numbers (Nc, nr).
 
-    густо — насколько краска густая (0..1): густая с гребня на гребень по кисти не переползает,
-    граница полос стоит на своём волоске весь мазок; у жидкой она плывёт вдоль хода."""
+    `thick` — how thick the paint is (0..1): a thick one does not crawl from ridge to ridge over the brush, the border of
+    the bands stands on its own hair for the whole pass; at a thin one it drifts along the course."""
     n = len(paints)
     nr = with_.nr
     if n == 1:
@@ -48,32 +49,33 @@ def _layout(paints, layout, with_, Nc, ds_k, rng, thick=0.0, width_bands=None):
     shares = np.array([d_ for _, d_ in paints])
     W = with_.W
     if layout == 'mixture':
-        # волоски несут случайную из красок по долям; соседние чаще одну
+        # the hairs carry a random one of the paints by shares; neighbours more often the same
         indexes = np.empty(nr, dtype=np.intp)
         indexes[0] = rng.choice(n, p=shares)
         for k in range(1, nr):
             indexes[k] = indexes[k - 1] if rng.random() < 0.55 else rng.choice(n, p=shares)
         return np.broadcast_to(indexes, (Nc, nr))
     if layout == 'tip':
-        # первая краска — на всей кисти; остальные набраны углом: только с одного края
+        # the first paint — over the whole brush; the rest are picked at an angle: only from one edge
         sign = 1.0 if rng.random() < 0.5 else -1.0
-        spot = (sign * with_.center / W + 0.5)                    # 0 — «тот» край, 1 — дальний
+        spot = (sign * with_.center / W + 0.5)                    # 0 — 'that' edge, 1 — the far one
         edge = np.cumsum(shares[:0:-1])[::-1] if n > 1 else np.zeros(0)
         stroke_t = _noise(rng, Nc, n - 1, 90.0 / ds_k) * 0.035
         borders = np.concatenate([edge[None, :] + stroke_t + 0.03 * rng.standard_normal(n - 1)[None, :],
-                                  np.zeros((Nc, 1))], axis=1)   # убывают: [доля 2..n, доля 3..n, ..., 0]
+                                  np.zeros((Nc, 1))], axis=1)   # they decrease: [share 2..n, share 3..n, ..., 0]
         indexes = np.zeros((Nc, nr), dtype=np.intp)
         for q in range(1, n):
             indexes[spot[None, :] < borders[:, q - 1:q]] = q
         return indexes
     if layout not in ('bands', 'row'):
-        raise ValueError(f"раскладка: 'bands', 'row', 'mix', 'tip' или {MIXED_IN!r}")
-    # полосы поперёк кисти: в случайном порядке ('полосы') или в заданном, слева направо по ходу ('ряд');
-    # границы неровные и плывут вдоль мазка
+        raise ValueError(f"layout: 'bands', 'row', 'mix', 'tip' or {MIXED_IN!r}")
+    # bands across the brush: in a random order ('bands') or in a given one, left to right along the course ('row');
+    # the borders are uneven and drift along the pass
     if width_bands:
-        # п. 13: кисть набрана не по разу каждой краской, а мелко — краски лежат на ворсе полосками заданной ширины
-        # (px холста), чередуясь; ширина полоски гуляет, у краски с меньшей долей полоски уже. Граница стоит на своём
-        # гребне весь мазок (густая краска по ворсу не ползёт); рвётся полоска вдоль хода — в `_набор` (`кусок`)
+        # p. 13: the brush is not picked once with each paint but finely — the paints lie on the pile in strips of a given
+        # width (px of the canvas), alternating; the width of a strip wanders, at a paint with a smaller share the strips
+        # are narrower. The border stands on its own ridge for the whole pass (thick paint does not crawl over the pile);
+        # the strip tears along the course — in `_pick` (`piece`)
         indexes = np.empty(nr, dtype=np.intp)
         q = int(rng.choice(n, p=shares / shares.sum())) if layout == 'bands' else n - 1
         edge = -W / 2
@@ -94,14 +96,15 @@ def _layout(paints, layout, with_, Nc, ds_k, rng, thick=0.0, width_bands=None):
 
 
 def _convergence_along(sc, a, b, rim):
-    """К7б: доля хода sc, где краски пряди нет, — от a до b (b = inf — до конца хода), со сходом на длине кромка (px)
-    на каждом краю, серединой там, где был бы срез. Разность двух гладких ступеней: площадь — ровно b − a, и разрыв
-    короче кромки до полной соседней краски не доходит, а редеет. a, b — числа или по гребням (nr,): ответ (Nc, nr)."""
+    """K7b: the share of the pass sc where the paint of a strand is not there — from a to b (b = inf — to the end of the pass),
+    with a convergence over the length `rim` (px) at each edge, with its middle where the cut would have been. The
+    difference of two smooth steps: the area — exactly b − a, and a break shorter than the rim does not reach the full
+    neighbouring paint but thins. a, b — numbers or per ridge (nr,): the answer (Nc, nr)."""
     h = 0.5 * max(float(rim), 1e-6)
     a, b = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
     s = np.asarray(sc, dtype=np.float64).reshape((-1,) + (1,) * max(a.ndim, b.ndim))
 
-    def grade(x):                                           # гладкая ступень 0→1 на [−h, h]
+    def grade(x):                                           # a smooth step 0→1 on [−h, h]
         t = clamp((x + h) / (2.0 * h), 0.0, 1.0)
         return t * t * (3.0 - 2.0 * t)
 
@@ -109,9 +112,9 @@ def _convergence_along(sc, a, b, rim):
 
 
 def _hatchline(with_, sc, rng, W, threshold, inside_k=None):
-    """Тонкое место гребня (п. 2г): запас пустеет и возвращается на длине 0,35 ширины (не короче 9 px) — штрих вдоль
-    хода, 0..1 по (Nc, nr). Сытая кисть у самого входа кроет: первые 3–6 px тонкого места нет. Крайние гребни —
-    отдельно (`_край`)."""
+    """A thin place of a ridge (p. 2g): the supply empties and comes back over a length of 0.35 of the width (not shorter than
+    9 px) — a hatch along the course, 0..1 by (Nc, nr). A full brush covers right at the entry: the first 3–6 px have no
+    thin place. The outermost ridges — separately (`_edge_ridge`)."""
     Nc = len(sc)
     step_k = max(float(sc[1] - sc[0]), 1e-3) if Nc > 1 else 2.0
     if inside_k is None:
@@ -121,27 +124,29 @@ def _hatchline(with_, sc, rng, W, threshold, inside_k=None):
 
 
 def _pick(band, with_, path, ic, p, rng, W, n, shares, rng_d, piece=None, consumption=None):
-    """Как густые несмешанные краски набраны на кисть (версия 3, п. 2в). Краски взяты с палитры рядом и не
-    размешаны: у прядей одной полосы запас разный, узкая полоса кончается раньше удара или рвётся (её место
-    занимает соседняя краска или борозда до лежащего слоя); в прядях есть гребни соседней краски — прожилки;
-    слой гребня вдоль хода то толще, то тоньше. На дуге снаружи слой тоньше и рвётся раньше, внутри гуще.
-    П. 2г: прожилка — в главной полосе (краска с наибольшей долей в вызове, от 45 %) и уже у входа; тонкое
-    место — штрих. доли — доли красок из вызова.
+    """How thick unmixed paints are picked on the brush (version 3, p. 2v). The paints are taken from the palette nearby and
+    are not stirred: at the strands of one band the supply differs, a narrow band runs out before the jab or tears (its
+    place is taken by the neighbouring paint or by a groove down to the layer lying there); in the strands there are ridges
+    of the neighbouring paint — veins; the layer of a ridge along the course is now thicker, now thinner. On an arc the layer
+    is thinner outside and tears sooner, thicker inside. P. 2g: the vein — in the main band (the paint with the largest
+    share in the call, from 45 %) and already at the entry; the thin place — a hatch. `shares` — the shares of the paints from
+    the call.
 
-    полоса — номер краски на каждом гребне в начале мазка. Ответ, всё (Nc, nr), кроме соседа:
-    жилка — насколько гребень кладёт соседнюю краску вместо своей; сосед — её номер (nr,);
-    обрыв — 1, где гребень кладёт, 0 — где его краска кончилась и под ним борозда; тонко — множитель слоя.
-    К7б: прядь кончается не срезом поперёк хода, а сходом: краски на волосе становится меньше на той длине, на которой
-    пустеющий слой тоньшает (конец запаса — 0,5 ширины, разрыв — край `редеет`, 0,3 ширины; комок — 0,3 его длины), и
-    соседняя краска (или борозда) входит по мере того, как своя тает. Сход стоит серединой там, где был срез (`_сход_по`):
-    соседней краски в куске столько же, у каждого гребня свой край — по его запасу."""
+    `band` — the number of the paint on every ridge at the start of the pass. The answer, all (Nc, nr) except the neighbour:
+    `vein_share` — how much the ridge lays the neighbouring paint instead of its own; `neighbour_idx` — its number (nr,);
+    `break_` — 1 where the ridge lays, 0 — where its paint has run out and a groove is under it; `thin_factor` — the factor
+    of the layer. K7b: a strand ends not with a cut across the course but with a convergence: the paint on the hair becomes
+    less over the same length over which the emptying layer thins (the end of the supply — 0.5 of the width, a break — the
+    edge `thins`, 0.3 of the width; a clump — 0.3 of its length), and the neighbouring paint (or the groove) comes in as its
+    own melts away. The convergence stands with its middle where the cut was: there is as much neighbouring paint in the
+    piece, every ridge has its own edge — by its supply."""
     nr, ns = with_.nr, with_.ns
     Nc = len(ic)
     s0 = path['s'][int(np.argmax(p > 0.02))]
-    sc = path['s'][ic] - s0                                   # px пути от касания
+    sc = path['s'][ic] - s0                                   # px of the path from the touch
     L = max(float(sc[-1]), 1.0)
     step_k = max(float(sc[1] - sc[0]), 1e-3) if Nc > 1 else 2.0
-    # соседние краски слева и справа: прожилка — чаще ближней
+    # the neighbouring paints to the left and to the right: the vein — more often the nearer one
     lev = np.full(nr, -1)
     is_right = np.full(nr, -1)
     len_ = np.full(nr, 1e9)
@@ -159,24 +164,24 @@ def _pick(band, with_, path, ic, p, rng, W, n, shares, rng_d, piece=None, consum
     neighbour_idx = np.where(neighbour_idx >= 0, neighbour_idx, band)
     width_half = np.array([2.0 * with_.halfwidth[band == q].sum() for q in range(n)]) / W
     narrow_band = width_half[band] < 0.15
-    # дуга: + — внутренняя сторона (гребень сдвинут к центру поворота)
+    # the arc: + — the inner side (the ridge is shifted towards the centre of the turn)
     ds = path['ds']
     kr = _window(np.gradient(path['stroke_t'], ds), int(0.5 * W / ds))
     kr_sr = float(np.mean(kr[p > 0.1])) if (p > 0.1).any() else 0.0
     inwards = kr[ic][:, None] * with_.center[None, :]
-    # слой гребня вдоль хода: запас на прядях лежит неровно
-    # у входа кисть сыта и кроет; неровность запаса проступает, когда краска с гребней сходит
+    # the layer of a ridge along the course: the supply lies unevenly on the strands
+    # at the entry the brush is full and covers; the unevenness of the supply shows when the paint comes off the ridges
     convergence = (0.6 + 0.4 * clamp(sc / (3.0 * W), 0.0, 1.0))[:, None]
     thin_factor = 1.0 + convergence * (0.40 * _noise(rng, Nc, ns, W / step_k)[:, with_.strand] + 0.28 * _noise(rng, Nc, nr, 0.4 * W / step_k))
     thin_factor *= clamp(1.0 + 1.0 * inwards, 0.55, 1.45)
-    # на сколько хватает краски полосы у каждой пряди, px
+    # how far the paint of a band lasts at every strand, px
     u = rng.random(ns)[with_.strand]
     length = np.where(narrow_band, W * (0.6 + 1.6 * u), W * (3.0 + 6.0 * u)) * np.exp(0.15 * rng.standard_normal(nr))
     length *= clamp(1.0 + 2.5 * kr_sr * with_.center, 0.35, 1.3)
-    # К7б: своя краска гребня сходит на той же длине, на которой пустеющий слой тоньшает (0,5 ширины), серединой — у конца запаса
+    # K7b: the own paint of a ridge comes off over the same length over which the emptying layer thins (0.5 of the width), with its middle at the end of the supply
     skip = _convergence_along(sc, length, np.inf, 0.5 * W)
-    thin_factor *= clamp((length[None, :] - sc[:, None]) / (0.5 * W), 0.3, 1.0)     # пустея, слой тоньше
-    # прядь рвётся: узкая полоса где угодно, широкая — когда сытость у входа прошла (больше ширины хода)
+    thin_factor *= clamp((length[None, :] - sc[:, None]) / (0.5 * W), 0.3, 1.0)     # emptying, the layer is thinner
+    # a strand tears: a narrow band anywhere, a wide one — once the fullness at the entry is gone (more than a width of the pass)
     thins = np.zeros((Nc, nr))
     for q in range(ns):
         owns = np.nonzero(with_.strand == q)[0]
@@ -187,44 +192,48 @@ def _pick(band, with_, path, ic, p, rng, W, n, shares, rng_d, piece=None, consum
         for _ in range(rng.poisson((0.8 * L - s_kakogo) / (2.0 * W) * (0.7 if narrow_any else 0.3))):
             a = rng.uniform(s_kakogo, 0.8 * L)
             b = min(a + W * rng.uniform(0.15, 0.6), L - 0.3 * W)
-            for r in owns:                                    # гребни пряди рвутся не по линейке
+            for r in owns:                                    # the ridges of a strand tear not by a ruler
                 ar, br = a + rng.normal(0.0, 0.12 * W), b + rng.normal(0.0, 0.12 * W)
-                skip[:, r] = np.maximum(skip[:, r], _convergence_along(sc, ar, br, 0.3 * W))   # К7б: сходит на краю `редеет`
+                skip[:, r] = np.maximum(skip[:, r], _convergence_along(sc, ar, br, 0.3 * W))   # K7b: it comes off at the edge `thins`
                 thins[:, r] = np.maximum(thins[:, r], _window_along(sc, ar - 0.35 * W, br + 0.15 * W, 0.3 * W))
-    thin_factor *= 1.0 - 0.75 * thins                              # к разрыву слой тоньше: сквозь него лежащее
-    # где краски нет: у одних прядей соседняя полоса занимает место, у других открывается борозда
+    thin_factor *= 1.0 - 0.75 * thins                              # towards a break the layer is thinner: the lying layer shows through it
+    # where there is no paint: at some strands the neighbouring band takes the place, at others a groove opens
     groove = (rng.random(ns) < 0.4)[with_.strand]
     break_ = 1.0 - skip * groove[None, :]
     vein_share = skip * (~groove)[None, :]
     if piece:
-        # п. 13б: у кисти, набранной комками, запас пряди кончается не разом на весь остаток хода (нить соседней краски
-        # или борозда до конца удара), а комками: за своей длиной комки пряди мельче и реже (ниже)
+        # p. 13b: at a brush picked in clumps the supply of a strand does not run out all at once for the whole rest of the
+        # pass (a thread of the neighbouring paint or a groove to the end of the jab) but in clumps: beyond their length the
+        # clumps of the strand are smaller and rarer (below)
         break_, vein_share = np.ones((Nc, nr)), np.zeros((Nc, nr))
-        # п. 13: краска полосы лежит на ворсе комками, а не ровным слоем по всей длине волоса: комок сошёл на холст —
-        # гребень кладёт то, что под ним (краску, набранную раньше, — соседнюю) или ничего (борозда до лежащего слоя),
-        # пока по волосу не подошёл следующий. Комок — на всех гребнях своей полосы (п. 13б), у каждого гребня свой край:
-        # кусок краски в следе рваный. Длина куска `кусок` (px холста) — в среднем, при обычном нажиме: комок сходит
-        # по отданной краске (`расход` — что кисть отдала к шагу, px пути обычной руки), лёгкая рука тянет его дольше
+        # p. 13: the paint of a band lies on the pile in clumps and not as an even layer over the whole length of the hair: a
+        # clump has come down onto the canvas — the ridge lays what is under it (the paint picked earlier — the
+        # neighbouring one) or nothing (a groove down to the layer lying there) until the next one comes along the hair.
+        # The clump — on all the ridges of its band (p. 13b), every ridge has its own edge: the piece of paint in the track
+        # is torn. The length of a piece `piece` (px of the canvas) — on average, at a usual pressure: the clump comes off
+        # by the paint given away (`consumption` — what the brush gave away by a step, px of the path of a usual hand), a
+        # light hand drags it longer
         stroke_t = sc if consumption is None else consumption
         Lh = max(float(stroke_t[-1]), 1.0)
-        rim = 0.3 * piece                                  # К7б: комок сходит на трети своей длины, а не срезом
+        rim = 0.3 * piece                                  # K7b: a clump comes off over a third of its length and not as a cut
         r = 0
         while r < nr:
-            # п. 13б: комок сидит на всей ширине своей полосы — на всех её гребнях подряд
+            # p. 13b: a clump sits over the whole width of its band — on all its ridges in a row
             together = 1
             while r + together < nr and band[r + together] == band[r]:
                 together += 1
-            # комки полосы вдоль волоса: начало и длина каждого; длина — сколько в комке краски (в среднем `кусок`)
+            # the clumps of a band along the hair: the start and the length of each; the length — how much paint is in the clump (on average `piece`)
             clumps = []
             a = -piece * rng.uniform(0.0, 1.5)
-            enough = float(np.interp(float(np.mean(length[r:r + together])), sc, stroke_t))   # где запас полосы на исходе
+            enough = float(np.interp(float(np.mean(length[r:r + together])), sc, stroke_t))   # where the supply of the band is running out
             while a < Lh:
                 little = float(clamp((a - enough) / (4.0 * piece), 0.0, 1.0))
                 exists = piece * float(np.exp(0.5 * rng.standard_normal())) * (1.0 - 0.45 * little)
                 clumps.append((a, exists, rng.random() < 0.5))
                 a += exists + piece * rng.uniform(0.25, 1.1) * float(np.exp(0.4 * rng.standard_normal())) * (1.0 + 0.8 * little)
-            # край комка у каждого гребня свой, спереди и сзади: комок — капля, к бокам полосы короче, лежит на ворсе
-            # косо, и каждый гребень несёт свою долю — больше или меньше соседа; крайнему гребню достаётся не всякий комок
+            # the edge of a clump is its own at every ridge, in front and behind: the clump — a drop, shorter towards the sides of
+            # the band, it lies on the pile askew, and every ridge carries its own share — more or less than its neighbour;
+            # the outermost ridge does not get every clump
             nk = len(clumps)
             across = (with_.center[r:r + together] - with_.center[r:r + together].mean()) / max(with_.halfwidth[r:r + together].sum(), 1e-6)   # −1…1
             shorter = 0.5 * (1.0 - np.sqrt(clamp(1.0 - 0.8 * across ** 2, 0.0, 1.0)))[None, :] * np.array([e_ for _, e_, _ in clumps])[:, None]
@@ -255,60 +264,65 @@ def _pick(band, with_, path, ic, p, rng, W, n, shares, rng_d, piece=None, consum
                     else:
                         vein_share[:, j] = np.maximum(vein_share[:, j], w)
             r += together
-    # прожилки (п. 2г): краска на кисти не размешана ещё до касания — гребень соседней краски кладёт её с первого
-    # пикселя, а не когда своя сошла. У одних прядей примеси почти нет, у других до половины гребней. Прожилка
-    # тянется вдоль хода (не короче четырёх своих ширин), начало и конец сходят на нет — на четверти её длины (К7б: не 3 px); потом гребень опять свой
-    # в полосе уже трёх гребней чужой гребень или тонкое место — уже разрыв полосы (он считается выше)
+    # veins (p. 2g): the paint on the brush is not stirred already before the touch — a ridge of the neighbouring paint lays
+    # it from the first pixel and not when its own has come off. At some strands there is almost no admixture, at others up
+    # to half the ridges. A vein stretches along the course (not shorter than four of its widths), the start and the end
+    # fade out — over a quarter of its length (K7b: not 3 px); then the ridge is its own again
+    # in a band of three ridges a foreign ridge or a thin place — already a break of the band (it is counted above)
     ridges = np.array([np.count_nonzero(band == q) for q in range(n)])[band]
     wide = ridges >= 3
-    inside_k = (with_.dist * W / 2 < W / 2 - 3.0) & wide        # не у самого края кисти: край — в `_край`
-    # прожилки — в главной полосе (краска, которой в вызове больше всех и не меньше 45 % кисти): она набрана
-    # поверх прежних красок, и те в ней остались. Прожилка — в гребень (до 3,6 px), не у самого края кисти
+    inside_k = (with_.dist * W / 2 < W / 2 - 3.0) & wide        # not right at the edge of the brush: the edge — in `_edge_ridge`
+    # the veins — in the main band (the paint of which there is most in the call and not less than 45 % of the brush): it is
+    # picked over the previous paints and they have stayed in it. A vein — into a ridge (up to 3.6 px), not right at the
+    # edge of the brush
     main = (band == int(np.argmax(shares))) & (max(shares) >= 0.45)
     good = (neighbour_idx != band) & (2.0 * with_.halfwidth <= 3.6) & inside_k & main
-    # краски набраны рядом: чужого больше у границы полос, к середине широкой полосы — меньше
-    # (на втором-третьем гребне от неё; сам пограничный гребень чужим — это уже ступенька границы)
+    # the paints are picked next to each other: there is more of the foreign one at the border of the bands, towards the
+    # middle of a wide band — less (on the second or third ridge from it; the border ridge itself foreign — that is already
+    # a step of the border)
     to_gr = np.minimum(len_, dp)
     u_granicy = np.where(to_gr < 3.5, 0.04, np.exp(-np.maximum(to_gr - 7.0, 0.0) / (0.12 * W)))
     neighbour_idx = np.where(len_ < dp, lev, is_right)
     neighbour_idx = np.where(neighbour_idx >= 0, neighbour_idx, band)
-    # у одних прядей примеси почти нет, у других до половины гребней; какие гребни — решает место у границы
+    # at some strands there is almost no admixture, at others up to half the ridges; which ridges — the place at the border decides
     admixture = 0.6 * rng.random(ns) ** 1.5
     how_much = sum(int(np.floor(admixture[q] * np.count_nonzero((with_.strand == q) & good) + rng.random())) for q in range(ns))
     owns = np.nonzero(good)[0]
     veins = []
     if len(owns):
         weight = u_granicy[owns] / u_granicy[owns].sum()
-        # в главной полосе чужой гребень есть всегда: чистой полосы с палитры не набрать
+        # in the main band there is always a foreign ridge: a clean band cannot be picked from a palette
         n_pr = min(how_much, len(owns))
         veins = [int(r) for r in rng.choice(owns, size=max(n_pr, 1), replace=False, p=weight)]
         if piece:
-            veins = []                                         # п. 13б: чужую краску в полосе несут комки, нитью во весь ход она не идёт
+            veins = []                                         # p. 13b: the foreign paint in a band is carried by clumps, it does not go as a thread for the whole pass
     else:
         n_pr = 0
     for i, r in enumerate(veins):
         sh_ = 2.0 * with_.halfwidth[r]
-        # гребень набрал чужую краску до касания: прожилка чаще идёт от самого входа
+        # the ridge picked the foreign paint before the touch: the vein more often goes from the entry itself
         s_vhoda = i >= n_pr or rng.random() < 0.65
         a = -rng.uniform(0.0, 0.2 * W) if s_vhoda else rng.uniform(0.0, 0.9 * W)
         while a < L:
             dl_zh = max(4.0 * sh_, W * (rng.uniform(0.6, 1.4) if s_vhoda else rng.uniform(0.3, 1.0)))
-            vein_share[:, r] = np.maximum(vein_share[:, r], _convergence_along(sc, a, a + dl_zh, 0.25 * dl_zh))   # К7б: чужая на гребне кончается сходом
+            vein_share[:, r] = np.maximum(vein_share[:, r], _convergence_along(sc, a, a + dl_zh, 0.25 * dl_zh))   # K7b: the foreign one on the ridge ends with a convergence
             a += dl_zh + W * rng.uniform(0.6, 2.5)
             s_vhoda = False
-    # тонкое место (п. 2г): запас гребня пустеет и возвращается на длине хода, а не в одном пикселе — слой
-    # сходит почти на нет штрихом вдоль хода, и сквозь него видно лежащее. Крайние гребни — отдельно (`_край`)
+    # a thin place (p. 2g): the supply of a ridge empties and comes back over a length of the pass and not in one pixel — the
+    # layer comes off almost to nothing as a hatch along the course, and the lying layer shows through it. The outermost
+    # ridges — separately (`_edge_ridge`)
     thin_factor = clamp(thin_factor, 0.08, 1.5) * (1.0 - _HATCHLINE[2] * _hatchline(with_, sc, rng, W, _HATCHLINE[0], inside_k))
     return clamp(vein_share, 0.0, 1.0), neighbour_idx, break_, thin_factor, None if piece else _veins_along_spot(band, with_, sc, rng_d, W, n, main, wide)
 
 
 def _veins_along_spot(band, with_, sc, rng, W, n, main, wide):
-    """Прожилка и тонкое место в часть гребня (версия 3, п. 2д). У узкой кисти на полосу два-три гребня, и чужой
-    гребень целиком — уже разрыв полосы; в боковой полосе широкой кисти то же. Здесь прожилка соседней краски
-    занимает 1,2–2,6 px поперёк (часть гребня), идёт вдоль хода как у широкой кисти (чаще от самого входа) и лежит
-    в ближней к соседке трети полосы, не вплотную к границе; тонкое место — штрих в 1–1,8 px поперёк. Берутся
-    полосы шире 5 px, кроме главной полосы широкой кисти (её прожилки — целым гребнем, в `_набор`); крайние 2 px
-    кисти — дело `_край`. Ответ: (прожилка (Nc, nm), номер её краски (nm,), тонкое место (Nc, nm)) или None."""
+    """A vein and a thin place in a part of a ridge (version 3, p. 2d). At a narrow brush there are two or three ridges to a
+    band, and a whole foreign ridge — already a break of the band; in a side band of a wide brush the same. Here the vein of
+    the neighbouring paint takes 1.2–2.6 px across (a part of a ridge), goes along the course as at a wide brush (more often
+    from the entry itself) and lies in the third of the band nearest to the neighbour, not right against the border; the thin
+    place — a hatch 1–1.8 px across. Bands wider than 5 px are taken, except the main band of a wide brush (its veins — with a
+    whole ridge, in `_pick`); the outermost 2 px of the brush — the business of `_edge_ridge`. The answer: (the vein (Nc, nm),
+    its paint number (nm,), the thin place (Nc, nm)) or None."""
     Nc, nm = len(sc), with_.nm
     L = max(float(sc[-1]), 1.0)
     vein_map = np.zeros((Nc, nm))
@@ -329,7 +343,7 @@ def _veins_along_spot(band, with_, sc, rng, W, n, main, wide):
         if is_right - lev <= 5.0 or b - a < 2.5:
             continue
         if main[owns].any() and wide[owns].all() and len(owns) >= 4:
-            continue                                          # главная полоса широкой кисти: прожилки целым гребнем
+            continue                                          # the main band of a wide brush: the veins with a whole ridge
         neighbour_list = [(int(band[owns[0] - 1]), -1)] if owns[0] > 0 else []
         neighbour_list += [(int(band[owns[-1] + 1]), 1)] if owns[-1] < len(band) - 1 else []
         if neighbour_list and (main[owns].any() or rng.random() < _VEIN_SPOTS[0]):
@@ -339,18 +353,18 @@ def _veins_along_spot(band, with_, sc, rng, W, n, main, wide):
             u0 = (lev + indent) if side < 0 else (is_right - indent - sh_)
             u0 = float(clamp(u0, a, max(b - sh_, a)))
             window_u = across(u0, sh_)
-            # в главной полосе прожилка чаще идёт от самого входа (как у широкой кисти), в боковой — короче и реже от входа
+            # in the main band the vein more often goes from the entry itself (as at a wide brush), in a side one — shorter and less often from the entry
             s_vhoda = rng.random() < (0.65 if main[owns].any() else 0.3)
             x = -rng.uniform(0.0, 0.2 * W) if s_vhoda else rng.uniform(0.0, 0.9 * W)
             while x < L:
                 len_ = max(4.0 * sh_, W * (rng.uniform(0.6, 1.4) if s_vhoda and main[owns].any() else rng.uniform(0.3, 0.9)))
-                vein_map = np.maximum(vein_map, _convergence_along(sc, x, x + len_, 0.25 * len_)[:, None] * window_u[None, :])   # К7б: сходом
+                vein_map = np.maximum(vein_map, _convergence_along(sc, x, x + len_, 0.25 * len_)[:, None] * window_u[None, :])   # K7b: with a convergence
                 x += len_ + W * rng.uniform(0.6, 2.5)
                 s_vhoda = False
             whose[window_u > 0] = kr
             exists = True
         if not (wide[owns].all() and len(owns) >= 3):
-            # тонкое место: у полосы в два-три гребня — часть гребня по ширине и часть хода
+            # a thin place: at a band of two or three ridges — a part of a ridge across and a part of the pass
             x = rng.uniform(4.0, 4.0 + _VEIN_SPOTS[1] * W)
             while x < L:
                 sh_ = rng.uniform(1.0, 1.8)

@@ -1,24 +1,27 @@
-"""К-3, А-7: правка журнала задним числом — по фильтру, одной командой — и пересборка только затронутого.
+"""K-3, A-7: an edit of the journal after the fact — by a filter, with one command — and a rebuild of only what is
+touched.
 
-    python -m кисть.задним журнал.jsonl --out лист.png [фильтр] [правка]
+    python -m brush.retroactive journal.jsonl --out sheet.png [filter] [edit]
 
-Фильтр (всё вместе — «и»): `--lines 4-200`, `--layer`, `--stage`, `--object`, `--swatch` (замес), `--area x0 y0 x1 y1`
-(точка пути мазка в прямоугольнике, px журнала). Правка: `--delete`; `--color r g b`, `--set-swatch имя`, `--dL`, `--dC`,
-`--dh` (градусы), `--warmer` (b OKLab +), `--move dx dy`, `--load`, `--pressure`, `--pressure-mul`, `--size`. Прежний
-журнал — рядом, `<журнал>.до_правки` (`.2`, …); удалённая строка становится заметкой {"note": …, "deleted": строка}
-(номера строк и сиды прочих те же), в конце журнала — заметка о правке.
+The filter (all together — 'and'): `--lines 4-200`, `--layer`, `--stage`, `--object`, `--swatch` (a mix), `--area x0 y0 x1
+y1` (a point of the path of a pass inside the rectangle, px of the journal). The edit: `--delete`; `--color r g b`,
+`--set-swatch name`, `--dL`, `--dC`, `--dh` (degrees), `--warmer` (b OKLab +), `--move dx dy`, `--load`, `--pressure`,
+`--pressure-mul`, `--size`. The previous journal — next to it, `<journal>.until_edit` (`.2`, …); a deleted row becomes a note
+{"note": …, "deleted": row} (the row numbers and the seeds of the rest are the same), at the end of the journal — a note
+about the edit.
 
-Пересборка. Мазок читает и пишет холст только в своей рамке (`ядра.py`); рамки мазков пишет повтор
-(`собрать`, `<out>.точки/рамки.json`). Затронуто — правленые строки и всё позднее, что от них зависит по цепи:
-рамка пересекает рамку затронутого (у правленой строки — прежнюю и новую), кисть несёт подобранное затронутым мазком
-(без вытирания между ними), сушка или размачивание правленой строкой — её область. Чтобы затронутое легло как в
-полном повторе, кладутся и мазки, от которых оно зависит (раньше него, рамка пересекает или кисть та же) —
-«пересчитано»; прочие мазки только учитываются (сид, счётчик, слой) и не считаются. Основа — контрольная точка до первой
-правленой строки (нет — чистый холст). Итог — холст конца прежнего журнала, в рамках затронутого — пересобранный. Мягкой
-кисти, которая спрашивает, есть ли в слое сырое, ответ сверяется: не виден вне непосчитанного — честный повтор.
-Не взялось (нет точки конца или рамок, скотч, нож и снятие, правка пометки, холста или слоёв, рамка разошлась) —
-честный повтор с ближайшей точки (`собрать`), сказано в ответе. Итог бит в бит тот же, что полный повтор правленого
-журнала."""
+The rebuild. A pass reads and writes the canvas only in its own frame (`cores.py`); the frames of the passes are written by
+the replay (`repeat`, `<out>.points/frames.json`). Touched — the edited rows and everything later that depends on them by a
+chain: a frame crosses the frame of a touched one (at an edited row — the previous one and the new one), a brush carries
+what a touched pass picked (without a wipe between them), a drying or a wetting by an edited row — its area. So that the
+touched lies as in a full replay, the passes it depends on are laid too (earlier than it, a frame crosses or the brush is
+the same) — 'recounted'; the rest of the passes are only taken into account (the seed, the counter, the layer) and are not
+counted. The base — a checkpoint before the first edited row (if there is none — a clean canvas). The result — the canvas of
+the end of the previous journal, within the frames of the touched — rebuilt. For a soft brush, which asks whether there is
+wet in the layer, the answer is checked: not visible outside what is not counted — an honest replay. If it did not work out
+(no end point or frames, tape, the knife and a removal, an edit of a mark, the canvas or the layers, a frame diverged) — an
+honest replay from the nearest point (`repeat`), said in the answer. The result is bit for bit the same as a full replay of
+the edited journal."""
 import argparse
 import copy
 import json
@@ -34,22 +37,23 @@ from .replay import (assemble, points_folders, load_state, save_state, _hashes_s
                      _write_frames, _case_brushes, _write_point, _remove, PHYSICS)
 
 STROKE = ('ctrl', 'points', 'core')
-ALMOST_ALL = 0.9          # доля мазков после основы, с которой пересобирать затронутое дороже честного повтора
+ALMOST_ALL = 0.9          # the share of the passes after the base at which rebuilding the touched is dearer than an honest replay
 
 
 class Fix(dict):
-    """Ответ правки: 'edited' (строк), 'recounted' (мазков), 'strokes' (после основы), 'share' (пересчитанных от
-    всех мазков журнала), 'area' (доля листа под затронутым), 'time' с, 'how' ('touched' или 'честный повтор:
-    почему'), 'base' (строка точки или 0), 'frame' (x0, y0, x1, y1 затронутого), 'path' — PNG «до | после» 1:1."""
+    """The answer of an edit: 'fixed_report' (rows), 'recomputed' (passes), 'all_total' (after the base), 'share' (of the
+    recounted out of all the passes of the journal), 'area' (the share of the sheet under the touched), 'time_' in s, 'how'
+    ('affected' or 'an honest replay: why'), 'base' (the row of the point or 0), 'frame' (x0, y0, x1, y1 of the touched),
+    'path' — a PNG 'before | after' 1:1."""
 
     def __str__(self):
         d_ = self
-        return (f'правка: строк правлено {d_["fixed_report"]}, пересчитано {d_["recomputed"]} из {d_["all_total"]} мазков '
-                f'({100 * d_["share"]:.1f} %), площадь {100 * d_["area"]:.1f} % листа, {d_["time_"]:.1f} с; {d_["how"]}; '
-                f'основа — строка {d_["base"]}').replace('.', ',') + (f'; до | после: {d_["path"]}' if d_.get('path') else '')
+        return (f'edit: rows edited {d_["fixed_report"]}, recounted {d_["recomputed"]} of {d_["all_total"]} passes '
+                f'({100 * d_["share"]:.1f} %), the area {100 * d_["area"]:.1f} % of the sheet, {d_["time_"]:.1f} s; '
+                f'{d_["how"]}; the base — row {d_["base"]}') + (f'; before | after: {d_["path"]}' if d_.get('path') else '')
 
 
-# ------------------------------------------------------------------ правка строк по фильтру
+# ------------------------------------------------------------------ the edit of rows by a filter
 def _shift_tone(rgb, dL=0.0, dC=0.0, dh=0.0, warmer=0.0):
     from .eye import oklab, from_oklab
     L, a, b = oklab(np.asarray(rgb[:3], np.float64))
@@ -81,14 +85,15 @@ def _lines_range(v):
 def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None, mix=None, region=None, delete=False,
                    color=None, new_swatch=None, dL=0.0, dC=0.0, dh=0.0, warmer=0.0, shift=None, load=None,
                    pressure=None, nazhim_v=None, width=None):
-    """Правка строк журнала (список строк) у мазков по фильтру. Ответ — (новые строки, номера правленых, описание).
-    Мазок — строка с "ctrl", "points" или "core"; фильтр — диапазон строк ("4-200" или (4, 200)), слой, этап и объект
-    (без своих полей — от пометки выше), замес ("swatch"), область (точка пути внутри). Тон (dL, dC — OKLab, dh — °,
-    теплее — b OKLab) у мазка с замесом — от цвета замеса на его месте журнала, замес снимается."""
+    """The edit of the rows of a journal (a list of lines) at the passes by a filter. The answer — (the new lines, the
+    numbers of the edited ones, the description). A pass — a row with "ctrl", "points" or "core"; the filter — a range of
+    rows ("4-200" or (4, 200)), the layer, the stage and the object (without one's own fields — from the mark above), a mix
+    ("swatch"), an area (a point of the path inside). The tone (dL, dC — OKLab, dh — °, warmer — b OKLab) at a pass with a
+    mix — from the colour of the mix at its place of the journal, the mix is taken off."""
     range_ = _lines_range(stroki_s)
     if not any([delete, color is not None, new_swatch, dL, dC, dh, warmer, shift, load is not None, pressure is not None,
                 nazhim_v is not None, width is not None]):
-        raise ValueError('правка: не сказано, что править (удалить, цвет, замес, dL/dC/dh/теплее, сдвиг, нагрузка, нажим, ширина)')
+        raise ValueError('edit: it is not said what to edit (delete, colour, mix, dL/dC/dh/warmer, a shift, the load, the pressure, the width)')
     new_cells, fixed_report, txt, mixes = list(journal_rows), [], {'stage': None, 'object': None}, {}
     for number, line in enumerate(journal_rows, 1):
         with_ = line.strip()
@@ -115,7 +120,7 @@ def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None,
             continue
         was = dict(z_)
         if delete:
-            z_ = {'note': 'правка задним числом: мазок удалён', 'deleted': was}
+            z_ = {'note': 'an edit after the fact: the pass is deleted', 'deleted': was}
         else:
             if color is not None:
                 z_.pop('colors', None)
@@ -126,18 +131,18 @@ def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None,
             if dL or dC or dh or warmer:
                 if isinstance(z_.get('swatch'), str):
                     if z_['swatch'] not in mixes:
-                        raise ValueError(f'правка, строка {number}: замес {z_["swatch"]} выше не заведён')
+                        raise ValueError(f'edit, row {number}: the mix {z_["swatch"]} is not set up above')
                     z_['color'] = [float(v) for v in np.asarray(mixes[z_['swatch']], float)[:3]]
                     del z_['swatch']
                 if 'swatch' in z_:
-                    raise ValueError(f'правка, строка {number}: тон у набора с замесами — править замесы')
+                    raise ValueError(f'edit, row {number}: the tone of a picking with mixes — edit the mixes')
                 if 'colors' in z_:
                     z_['colors'] = [[_shift_tone(c[0], dL, dC, dh, warmer), c[1]] if isinstance(c[0], (list, tuple))
                                    else _shift_tone(c[:3], dL, dC, dh, warmer) + list(c[3:]) for c in z_['colors']]
                 elif 'color' in z_:
                     z_['color'] = _shift_tone(z_['color'], dL, dC, dh, warmer)
                 else:
-                    raise ValueError(f'правка, строка {number}: у мазка нет цвета (краска кисти) — тон не сдвинуть')
+                    raise ValueError(f'edit, row {number}: the pass has no colour (the paint of the brush) — the tone cannot be shifted')
             if shift is not None:
                 for k_ in STROKE:
                     if k_ in z_:
@@ -146,7 +151,7 @@ def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None,
                 z_['load'] = load
             if pressure is not None:
                 if 'ctrl' not in z_:
-                    raise ValueError(f'правка, строка {number}: нажим числом — у мазка с "ctrl"; у точек — нажим_в (множитель)')
+                    raise ValueError(f'edit, row {number}: the pressure as a number — at a pass with "ctrl"; at the points — pressure_mul (a factor)')
                 z_['pressure'] = float(pressure)
             if nazhim_v is not None:
                 if 'ctrl' in z_:
@@ -156,11 +161,11 @@ def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None,
                         z_[k_] = [list(p[:2]) + [round(min(max(p[2] * nazhim_v, 0.0), 1.0), 6)] + list(p[3:]) for p in z_[k_]]
             if width is not None:
                 if isinstance(z_.get('brush'), str):
-                    raise ValueError(f'правка, строка {number}: ширина именной кисти — в её строке "def"')
+                    raise ValueError(f'edit, row {number}: the width of a named brush — in its "def" row')
                 z_['size'] = float(width)
         if z_ != was:
             if load is not None or pressure is not None or nazhim_v is not None or width is not None:
-                z_.pop('lines', None)                         # К-14б: линии пучков хода сняты до правки — с новым нажимом они другие; зеркало возьмёт ход целиком
+                z_.pop('lines', None)                         # K-14b: the lines of the tufts of the pass are taken off before the edit — with a new pressure they are different; the mirror will take the pass whole
             new_cells[number - 1] = json.dumps(z_, ensure_ascii=False, separators=(',', ':')) + ('\n' if line.endswith('\n') else '')
             fixed_report.append(number)
     what = {k_: v for k_, v in dict(journal_rows=stroki_s, layer=layer, stage=stage, subject=subject, mix=mix, region=region,
@@ -175,16 +180,16 @@ def _supply(path):
         z_ = f'{path}.until_edit' + ('' if i == 1 else f'.{i}')
         if not os.path.exists(z_):
             return z_
-    raise RuntimeError(f'{path}: прежних журналов больше 999')
+    raise RuntimeError(f'{path}: more than 999 previous journals')
 
 
-# ------------------------------------------------------------------ зависимость мазков
+# ------------------------------------------------------------------ the dependence of passes
 def _crosses(r, frames):
     return any(q[0] < r[2] and q[2] > r[0] and q[1] < r[3] and q[3] > r[1] for q in frames)
 
 
 def _analysis(journal_rows, start_val, preset, scale):
-    """Строки после основы: номер -> (вид, ключ кисти, вытирает, запись)."""
+    """The rows after the base: the number -> (the kind, the key of the brush, whether it wipes, the entry)."""
     response, live_ones = {}, set()
     for number, line in enumerate(journal_rows, 1):
         with_ = line.strip()
@@ -207,7 +212,7 @@ def _analysis(journal_rows, start_val, preset, scale):
         elif case is not None:
             response[number] = ('brush_load', ('name', z_[case]), case != 'load_brush', z_)
         elif isinstance(z_.get('brush'), str) and not any(k_ in z_ for k_ in STROKE):
-            # строка кисти: подобранное с холста сбрасывают только "wipe" и "dirt" (вид и набор — нет)
+            # a brush row: only "wipe" and "dirt" throw away what is picked off the canvas (the look and the picking — not)
             response[number] = ('brush', ('name', z_['brush']), bool(z_.get('wipe')) or 'dirt' in z_, z_)
         elif not any(k_ in z_ for k_ in STROKE):
             response[number] = ('drying', None, False, z_)
@@ -218,14 +223,15 @@ def _analysis(journal_rows, start_val, preset, scale):
                 r_ = round(float(z_.get('size', 12.0)) * scale, 2)
                 key = ('cache', z_.get('preset', preset), r_, None if z_.get('brush_tone') is None else float(z_['brush_tone']))
             response[number] = ('stroke', key, bool(z_.get('wipe')), z_)
-    for number, (kind, key, wipes, z_) in list(response.items()):      # живая краска: вытирание грязи запаса не трогает
+    for number, (kind, key, wipes, z_) in list(response.items()):      # live paint: a wipe of dirt does not touch the supply
         if kind in ('stroke', 'brush') and key[0] == 'name' and key[1] in live_ones:
             response[number] = (kind, key, False, z_)
     return response
 
 
 def _affected(analysis, fixed_rows, frames_was, predict, full_brush, scale=1.0):
-    """Вперёд по журналу: затронутые мазки (номера), область затронутого (рамки), кисти, грязные к концу."""
+    """Forward along the journal: the touched passes (numbers), the area of the touched (frames), the brushes dirty to the
+    end."""
     D, dirty, mixes, A = [], set(), set(), set()
     for number in sorted(analysis):
         kind, key, wipes, z_ = analysis[number]
@@ -265,7 +271,8 @@ def _crosses_any(rr, D):
 
 
 def _dependent(analysis, A, frames):
-    """Назад по журналу: что ещё класть, чтобы затронутые легли как в полном повторе (рамки и кисти раньше них)."""
+    """Back along the journal: what else to lay so that the touched lie as in a full replay (the frames and the brushes
+    earlier than them)."""
     R, N, needed = set(), [], set()
     for number in sorted(analysis, reverse=True):
         kind, key, wipes, z_ = analysis[number]
@@ -273,7 +280,7 @@ def _dependent(analysis, A, frames):
             if wipes:
                 needed.discard(key)
             continue
-        if kind == 'removed':                  # удалённый мазок: под его прежней рамкой — то, что лежало до него
+        if kind == 'removed':                  # a deleted pass: under its previous frame — what lay before it
             if number in A:
                 N.extend(r for r in frames.get(number, []) if r is not None)
             continue
@@ -290,7 +297,7 @@ def _dependent(analysis, A, frames):
     return R
 
 
-# ------------------------------------------------------------------ пересборка
+# ------------------------------------------------------------------ the rebuild
 def _parameters(width, height, ground, scale, preset, seed):
     return {'physics': PHYSICS, 'width': width, 'height': height, 'ground': [float(v) for v in ground],
             'scale': float(scale), 'preset': preset, 'seed': int(seed), 'selection': None}
@@ -306,11 +313,12 @@ class _Honestly(Exception):
 
 def rebuild(old, new_cells, folder, fixed_rows, width=4800, height=3000, ground=(150, 141, 126), scale=1.0,
                 preset=None, seed=0, cores=None, print_=None, end_state=None, frames=None, frame_to=False):
-    """Пересобрать правленый журнал (`новые` — строки) после `старые`: затронутое — поверх холста конца прежнего,
-    точка конца и рамки — в `папка`. Живой холст (`папка` None): конец прежнего — `конец_сост` (состояние повтора:
-    'canvas', 'of_brush', …), рамки его мазков — `рамки`, основа — чистый холст, точек нет. кадр_до — в числах '_до':
-    (рамка, картинка) холста до правки по рамке затронутого с полем 16 px. Ответ — (состояние конца, словарь чисел,
-    рамка затронутого или None); рамки мазков правленого журнала — в состоянии, 'рамки_мазков'."""
+    """Rebuild the edited journal (`new_cells` — the lines) after `old`: the touched — over the canvas of the end of the
+    previous one, the end point and the frames — into `folder`. A living canvas (`folder` None): the end of the previous —
+    `end_state` (the state of the replay: 'canvas', 'of_brush', …), the frames of its passes — `frames`, the base — a clean
+    canvas, no points. `frame_to` — into the numbers of '_to': (the frame, the picture) of the canvas before the edit by
+    the frame of the touched with a field of 16 px. The answer — (the state of the end, a dict of numbers, the frame of
+    the touched or None); the frames of the passes of the edited journal — in the state, 'stroke_boxes'."""
     t0 = time.perf_counter()
     say = print_ or (lambda s: None)
     hs, hn = _hashes_str(old), _hashes_str(new_cells)
@@ -321,7 +329,7 @@ def rebuild(old, new_cells, folder, fixed_rows, width=4800, height=3000, ground=
     numbers = {'fixed_report': len(fixed_rows), 'all_total': strokes_total}
 
     def honestly(why):
-        if folder is None:                # живой холст: повтор правленого журнала целиком, рамки — по пути
+        if folder is None:                # a living canvas: a replay of the edited journal entirely, the frames — on the way
             state_dict = {'frames': {}}
             p0.repeat(new_cells, width, height, ground, scale, preset, seed, state=state_dict, cores=cores)
             state_dict['stroke_boxes'] = state_dict.pop('frames')
@@ -330,7 +338,7 @@ def rebuild(old, new_cells, folder, fixed_rows, width=4800, height=3000, ground=
             h_, n, state_dict, start_val = assemble(new_cells, folder, width, height, ground, scale, preset, seed, continue_=True, cores=cores)
         numbers.update(recomputed=sum(1 for i, with_ in enumerate(new_cells, 1) if i >= start_val and any(f'"{k_}"' in with_ for k_ in STROKE)
                                      and '"note"' not in with_),
-                     how=f'честный повтор: {why}', base=start_val - 1, area=1.0)
+                     how=f'an honest replay: {why}', base=start_val - 1, area=1.0)
         return state_dict, None
 
     points = [] if folder is None else [t_ for t_ in points_folders(folder) if t_[2].get('parameters') == parameters]
@@ -343,22 +351,23 @@ def rebuild(old, new_cells, folder, fixed_rows, width=4800, height=3000, ground=
     s0 = base[0] if base else 0
     try:
         if not end:
-            raise _Honestly('нет точки конца прежнего журнала (собрать его повтором с точками)')
+            raise _Honestly('there is no point of the end of the previous journal (replay it with points)')
         analysis = _analysis(new_cells, s0 + 1, preset, scale)
         was = _analysis(old, s0 + 1, preset, scale)
         for number, d_ in list(analysis.items()) + list(was.items()):
             if d_[0] == 'border' or (d_[0] in ('mark', 'canvas') and number in fixed_rows):
-                raise _Honestly(f'строка {number}: {"скотч, слои, нож или снятие" if d_[0] == "border" else "правка пометки или холста"}'
-                              ' — зависимость не по рамкам')
+                what_ = 'tape, layers, the knife or a removal' if d_[0] == 'border' else 'an edit of a mark or of the canvas'
+                raise _Honestly(f'row {number}: {what_} — the dependence is not by frames')
         frames_was = dict(frames) if folder is None else _read_frames(folder, hs)
         no = [n_ for n_, d_ in was.items() if d_[0] == 'stroke' and n_ not in frames_was]
         if no:
-            raise _Honestly(f'рамок прежнего повтора нет у {len(no)} мазков (строка {no[0]}) — '
-                          + ('холст взят из .npz или мазки легли мимо этого холста' if folder is None else 'повтор с точками их пишет'))
+            raise _Honestly(f'the frames of the previous replay are not there at {len(no)} passes (row {no[0]}) — '
+                          + ('the canvas was taken from .npz or the passes lay past this canvas' if folder is None else
+                             'a replay with points writes them'))
         header = next((json.loads(with_) for with_ in new_cells if '"canvas"' in with_ and not with_.strip().startswith('#')), {})
         sh_, in_ = header.get('canvas', (width, height))
         full_brush = (0, 0, int(sh_ * scale), int(in_ * scale))
-        for n_ in fixed_rows:                                   # удалённый мазок — его прежняя рамка и кисть
+        for n_ in fixed_rows:                                   # a deleted pass — its previous frame and brush
             if n_ in was and was[n_][0] == 'stroke' and analysis.get(n_, ('',))[0] != 'stroke':
                 analysis[n_] = ('removed',) + was[n_][1:]
         predict = {}
@@ -377,11 +386,11 @@ def rebuild(old, new_cells, folder, fixed_rows, width=4800, height=3000, ground=
             R = _dependent(analysis, A, frames_R)
             past = {n_ for n_, d_ in analysis.items() if d_[0] == 'stroke' and n_ not in R}
             if attempt == 0 and len(R) >= ALMOST_ALL * max(len(R) + len(past), 1):
-                raise _Honestly(f'затронуто почти всё ({len(R)} мазков из {len(R) + len(past)} после основы) — честный повтор '
-                              'дешевле прохода со склейкой')
+                raise _Honestly(f'almost everything is touched ({len(R)} passes of {len(R) + len(past)} after the base) — an honest '
+                              'replay is cheaper than a pass with splicing')
             response = _pass(new_cells, base, s0, past, parameters, cores, frames_was)
             if response is None:
-                raise _Honestly('мягкой кисти не видно сырого слоя вне непосчитанного')
+                raise _Honestly('a soft brush does not see the wet layer outside what is not counted')
             state_res, ramki_n = response
             new_val = False
             for n_ in R:
@@ -391,12 +400,12 @@ def rebuild(old, new_cells, folder, fixed_rows, width=4800, height=3000, ground=
                         predict[n_] = predict.get(n_, []) + fact
                         new_val = True
                 elif fact != [r for r in frames_was.get(n_, []) if r is not None]:
-                    raise _Honestly(f'строка {n_}: рамка незатронутого мазка разошлась с прежней')
+                    raise _Honestly(f'row {n_}: the frame of an untouched pass has diverged from the previous one')
             if not new_val:
                 break
-            say(f'правка: рамки затронутого шире прежних — попытка {attempt + 2}')
+            say(f'edit: the frames of the touched are wider than the previous ones — attempt {attempt + 2}')
         else:
-            raise _Honestly('рамки затронутого не сошлись за 4 попытки')
+            raise _Honestly('the frames of the touched did not come together in 4 attempts')
         result = end_state if end_state is not None else load_state(end[0][1])
         if frame_to:
             rr = [r for r in D if r[2] > r[0] and r[3] > r[1]]
@@ -405,8 +414,8 @@ def rebuild(old, new_cells, folder, fixed_rows, width=4800, height=3000, ground=
                                                      max(r[2] for r in rr), max(r[3] for r in rr)))
         frame = _fold(result, state_res, D, dirty)
     except _Honestly as e:
-        say(f'правка: {e} — честный повтор')
-        if frame_to and end and end[0][1] is not None:     # «до» — весь лист с точки конца прежнего, пока она есть
+        say(f'edit: {e} — an honest replay')
+        if frame_to and end and end[0][1] is not None:     # 'before' — the whole sheet from the point of the end of the previous one, while it is there
             h0 = load_state(end[0][1])['canvas']
             numbers['_to'] = _frame(h0, (0, 0, h0.width, h0.height), 0)
         state_res, _ = honestly(str(e))
@@ -425,11 +434,11 @@ def rebuild(old, new_cells, folder, fixed_rows, width=4800, height=3000, ground=
     result['line'] = state_res['line']
     result['stroke_boxes'] = frames
     if folder is not None:
-        for row_iter, path, d_ in points_folders(folder):         # точки после правки — не этого журнала
+        for row_iter, path, d_ in points_folders(folder):         # the points after the edit — not of this journal
             if row_iter >= f:
                 _remove([path[:-4] + '.json', path])
         _write_point(folder, result['line'], {k_: v for k_, v in result.items() if k_ != 'stroke_boxes'}, hn[result['line']],
-                        parameters, 'конец журнала (правка)')
+                        parameters, 'the end of the journal (an edit)')
         _write_frames(folder, hn, frames)
     area = _area(D, full_brush)
     numbers.update(recomputed=len(R), how='affected', base=s0, area=area, time_=time.perf_counter() - t0,
@@ -446,8 +455,9 @@ def _shift_row(zs, zn, scale):
 
 
 def _pass(journal_rows, base, s0, past, parameters, cores, frames_was):
-    """Повтор правленого журнала с основы: мазки `мимо` — учтены, не положены. Ответ (состояние, рамки) или None —
-    мягкой кисти ответ «есть ли в слое сырое» не виден вне рамок непосчитанного."""
+    """A replay of the edited journal from the base: the passes `past` — taken into account, not laid. The answer (the
+    state, the frames) or None — at a soft brush the answer 'is there wet in the layer' is not visible outside the frames of
+    what is not counted."""
     state = load_state(base[1]) if base else {}
     frames, skipped, doubt = {}, [], []
     analysis = {}
@@ -468,7 +478,7 @@ def _pass(journal_rows, base, s0, past, parameters, cores, frames_was):
             if not wet_amount.any():
                 doubt.append(number)
 
-    skipped.extend(sorted(past))       # консервативно: рамки всех непосчитанных мазков после основы
+    skipped.extend(sorted(past))       # conservatively: the frames of all the passes not counted after the base
     state.update(frames=frames, past=past, before=before)
     p0.repeat(journal_rows, parameters['width'], parameters['height'], parameters['ground'], parameters['scale'],
                  parameters['preset'], parameters['seed'], state=state, start_val=s0 + 1, cores=cores)
@@ -480,13 +490,13 @@ def _pass(journal_rows, base, s0, past, parameters, cores, frames_was):
 
 
 def _fold(result, state_res, D, dirty):
-    """Холст конца прежнего журнала, в рамках затронутого — пересобранный; кисти, грязные от затронутого, — пересобранные;
-    палитра, счётчики и сиды — пересборки (она шла по всем строкам)."""
+    """The canvas of the end of the previous journal, within the frames of the touched — rebuilt; the brushes dirty from the
+    touched — rebuilt; the palette, the counters and the seeds — of the rebuild (it went over all the rows)."""
     from .canvas import Layer
     hi, hp = result['canvas'], state_res['canvas']
     hp._border()
     if list(hi._layers) != list(hp._layers):
-        raise _Honestly(f'слои разошлись: {list(hi._layers)} и {list(hp._layers)}')
+        raise _Honestly(f'the layers have diverged: {list(hi._layers)} and {list(hp._layers)}')
     rr = [r for r in D if r[2] > r[0] and r[3] > r[1]]
     mask = None
     for name, sp in hp._layers.items():
@@ -496,13 +506,14 @@ def _fold(result, state_res, D, dirty):
             if b is None and a is None:
                 continue
             if b is None or a is None:
-                # массив по надобности (`пропуск`, `текучая`) заводит мазок, которому он нужен. Нет у пересборки, есть у
-                # прежнего: его завели мазки вне пересчитанного (тогда вне затронутого он не пуст — берётся прежний, в
-                # затронутом пуст) или только прежние затронутые (вне затронутого пуст — у полного повтора его нет).
-                # Есть у пересборки, нет у прежнего: завели только затронутые — заводится пустым, в затронутом — новый.
+                # an array made as needed (`skip`, `runny`) is made by the pass that needs it. Not there at the rebuild but there
+                # at the previous one: the passes outside the recounted made it (then outside the touched it is not empty — the
+                # previous one is taken, in the touched it is empty) or only the previous touched ones did (empty outside the
+                # touched — a full replay does not have it). There at the rebuild but not at the previous one: only the touched
+                # made it — it is made empty, in the touched — a new one.
                 empty = Layer._EMPTY.get(field)
                 if empty is None:
-                    raise _Honestly(f'слой «{name}»: массив «{field}» есть только в одном холсте')
+                    raise _Honestly(f'the layer «{name}»: the array «{field}» is there in only one canvas')
                 shape = (a if b is None else b).shape[:2]
                 if mask is None or mask.shape != shape:
                     mask = np.zeros(shape, bool)
@@ -511,7 +522,7 @@ def _fold(result, state_res, D, dirty):
                 if b is None:
                     outside = np.asarray(a)[~mask]
                     if not (outside != empty).any():
-                        setattr(si, field, None)              # завели только прежние затронутые: у полного повтора его нет
+                        setattr(si, field, None)              # only the previous touched ones made it: a full replay does not have it
                         continue
                     for r in rr:
                         a[r[1]:r[3], r[0]:r[2]] = empty
@@ -545,7 +556,8 @@ def _area(D, full_brush):
 
 
 def _frame(h_, frame, field=16):
-    """Холст в рамке (с полем, по холсту) со светом, sRGB uint8: (рамка с полем, картинка)."""
+    """The canvas in a frame (with a field, by the canvas) with light, sRGB uint8: (the frame with the field, the
+    picture)."""
     from .eye import _kind
     x0, y0, x1, y1 = frame
     r = (max(x0 - field, 0), max(y0 - field, 0), min(x1 + field, h_.width), min(y1 + field, h_.height))
@@ -553,7 +565,7 @@ def _frame(h_, frame, field=16):
 
 
 def to_after(until, became, path):
-    """PNG «до | после» 1:1: до — (рамка, картинка) от `_кадр`, стало — холст после правки."""
+    """A PNG 'before | after' 1:1: before — (the frame, the picture) from `_frame`, after — the canvas after the edit."""
     from .variants import _png
     r, a = until
     b = _frame(became, r, 0)[1]
@@ -564,20 +576,21 @@ def to_after(until, became, path):
 
 def fix(journal, out=None, folder=None, width=4800, height=3000, ground=(150, 141, 126), scale=1.0, preset=None,
             seed=0, cores=None, print_=None, path_png=None, **retouch):
-    """Правка журнала-файла по фильтру и пересборка затронутого (шапка модуля). папка — точки повтора (без неё —
-    `<out>.точки/`); out — PNG листа после правки. `**правка` — доводы `править_строки`. Ответ — `Правка`."""
+    """An edit of a journal file by a filter and a rebuild of the touched (the header of the module). `folder` — the points
+    of the replay (without it — `<out>.points/`); `out` — a PNG of the sheet after the edit. `**retouch` — the arguments
+    of `fix_lines`. The answer — `Fix`."""
     if folder is None:
         if out is None:
-            raise ValueError('правка: нужна папка точек или out (точки — в <out>.точки/)')
+            raise ValueError('edit: a folder of points or out is needed (the points — in <out>.points/)')
         folder = os.path.splitext(out)[0] + '.points'
     with open(journal, encoding='utf-8') as f:
         old = f.readlines()
     new_cells, fixed_rows, what = fix_lines(old, **retouch)
     if not fixed_rows:
-        raise ValueError(f'правка: под фильтр {what} не попал ни один мазок — журнал не тронут')
+        raise ValueError(f'edit: not a single pass fell under the filter {what} — the journal is not touched')
     if new_cells and not new_cells[-1].endswith('\n'):
         new_cells[-1] += '\n'
-    new_cells.append(json.dumps({'note': 'правка задним числом', 'edit': what, 'lines': len(fixed_rows)}, ensure_ascii=False) + '\n')
+    new_cells.append(json.dumps({'note': 'an edit after the fact', 'edit': what, 'lines': len(fixed_rows)}, ensure_ascii=False) + '\n')
     supply = _supply(journal)
     os.replace(journal, supply)
     with open(journal, 'w', encoding='utf-8') as f:
@@ -597,8 +610,8 @@ def fix(journal, out=None, folder=None, width=4800, height=3000, ground=(150, 14
 
 
 def _transfer(h_, hp):
-    """Честный повтор живого холста: поля слоёв, слои и счёт повтора `хп` — в холст `х` (на месте: его процессы и
-    общая память те же)."""
+    """An honest replay of a living canvas: the fields of the layers, the layers and the count of the replay `hp` — into the
+    canvas `h_` (in place: its processes and the shared memory are the same)."""
     from .canvas import Layer, _to_common
     h_._border(writing=True)
     hp._border()
@@ -630,25 +643,26 @@ def _transfer(h_, hp):
 
 
 def fix_canvas(h_, cores=None, path_png=None, print_=None, **retouch):
-    """`Холст.править`: правка журнала живого холста (`журнал=`) по фильтру и пересборка затронутого на нём самом.
-    Рамки мазков холст помнит сам по номеру строки журнала; основа — чистый холст (точек нет), мазки вне затронутого
-    только учитываются. Кисти пользователя — те же объекты: что на них после правки, — как в полном повторе."""
+    """`Canvas.fix`: an edit of the journal of a living canvas (`journal=`) by a filter and a rebuild of the touched on it
+    itself. The canvas remembers the frames of the passes by the number of the row of the journal; the base — a clean canvas
+    (no points), the passes outside the touched are only taken into account. The brushes of the user — the same objects:
+    what is on them after the edit — as in a full replay."""
     zh_ = getattr(h_, 'journal', None)
     if zh_ is None:
-        raise ValueError('править: у холста нет журнала — правка идёт по нему (Холст(…, журнал=путь)); '
-                         'журнал-файл — python -m кисть.задним')
+        raise ValueError('fix: the canvas has no journal — the edit goes by it (Canvas(…, journal=path)); '
+                         'a journal file — python -m brush.retroactive')
     if h_.__dict__.get('_only_in') is not None:
-        raise ValueError('править: в куске `варианты` нельзя — править до варианты или после взять')
+        raise ValueError('fix: not inside a `variants` piece — edit before the variants or take one after')
     h_._border(writing=True)
     zh_._f_.flush()
     with open(zh_.path, encoding='utf-8') as f:
         old = f.readlines()
     new_cells, fixed_rows, what = fix_lines(old, **retouch)
     if not fixed_rows:
-        raise ValueError(f'править: под фильтр {what} не попал ни один мазок — журнал не тронут')
+        raise ValueError(f'fix: not a single pass fell under the filter {what} — the journal is not touched')
     if new_cells and not new_cells[-1].endswith('\n'):
         new_cells[-1] += '\n'
-    new_cells.append(json.dumps({'note': 'правка задним числом', 'edit': what, 'lines': len(fixed_rows)}, ensure_ascii=False) + '\n')
+    new_cells.append(json.dumps({'note': 'an edit after the fact', 'edit': what, 'lines': len(fixed_rows)}, ensure_ascii=False) + '\n')
     brushes = {z_[1]: z_[0] for z_ in zh_.brushes.values()}
     end = {'canvas': h_, 'cache': {}, 'brushes': dict(brushes), 'scale': 1.0, 'seed': 0, 'preset': None,
              'line': _end_lines(old)}
@@ -656,22 +670,22 @@ def fix_canvas(h_, cores=None, path_png=None, print_=None, **retouch):
     until = None
     state_res, numbers, frame = rebuild(old, new_cells, None, fixed_rows, h_.full_width, h_.full_height, h_.ground_srgb, 1.0,
                                      None, 0, cores, print_, end_state=end, frames=frames, frame_to=bool(path_png))
-    if state_res is not end:                             # честный повтор: его холст — в этот
+    if state_res is not end:                             # an honest replay: its canvas — into this one
         if path_png:
             until = _frame(h_, (0, 0, h_.width, h_.height), 0)
         _transfer(h_, state_res['canvas'])
-    for name, k_ in state_res.get('brushes', {}).items():      # кисти пользователя — те же объекты, с тем, что на них теперь
+    for name, k_ in state_res.get('brushes', {}).items():      # the brushes of the user — the same objects, with what is on them now
         my_brush = brushes.get(name)
         if my_brush is not None and k_ is not my_brush:
-            k_._left, k_._picked                       # чтение досчитывает мазки кисти на ядрах
-            for field in {p_ for p_ in (*k_.__dict__, *my_brush.__dict__) if p_.startswith('_')}:      # грязь, краска, набор — как лежат
+            k_._left, k_._picked                       # reading counts up the passes of the brush on the cores
+            for field in {p_ for p_ in (*k_.__dict__, *my_brush.__dict__) if p_.startswith('_')}:      # the dirt, the paint, the picking — as they lie
                 if field in k_.__dict__:
                     my_brush.__dict__[field] = k_.__dict__[field]
                 else:
                     my_brush.__dict__.pop(field, None)
     h_._frames = {n_: v for n_, v in state_res.get('stroke_boxes', {}).items() if n_ is not None}
     h_.__dict__.pop('_mark', None)
-    h_._snapshots = []                                    # снимки до правки — не этого журнала
+    h_._snapshots = []                                    # the snapshots before the edit — not of this journal
     h_.__dict__['_fixes'] = h_.__dict__.get('_fixes', 0) + 1
     supply = _supply(zh_.path)
     zh_._f_.close()
@@ -692,9 +706,9 @@ def fix_canvas(h_, cores=None, path_png=None, print_=None, **retouch):
 
 
 def main(argv=None):
-    p_ = argparse.ArgumentParser(prog='python -m кисть.задним', description='Правка журнала задним числом и пересборка затронутого.')
+    p_ = argparse.ArgumentParser(prog='python -m brush.retroactive', description='An edit of the journal after the fact and a rebuild of the touched.')
     p_.add_argument('journal')
-    p_.add_argument('--out', required=True, help='PNG листа; точки повтора — <out>.точки/')
+    p_.add_argument('--out', required=True, help='a PNG of the sheet; the points of the replay — <out>.points/')
     p_.add_argument('--checkpoints', default=None)
     p_.add_argument('--lines'); p_.add_argument('--layer'); p_.add_argument('--stage'); p_.add_argument('--object')
     p_.add_argument('--swatch'); p_.add_argument('--area', nargs=4, type=float)
@@ -704,7 +718,7 @@ def main(argv=None):
     p_.add_argument('--move', nargs=2, type=float); p_.add_argument('--load'); p_.add_argument('--pressure', type=float)
     p_.add_argument('--pressure-mul', type=float); p_.add_argument('--size', type=float)
     p_.add_argument('--scale', type=float, default=1.0); p_.add_argument('--preset'); p_.add_argument('--seed', type=int, default=0)
-    p_.add_argument('--cores', type=int); p_.add_argument('--before-after', default=None, help='PNG «до | после» по рамке затронутого')
+    p_.add_argument('--cores', type=int); p_.add_argument('--before-after', default=None, help="a PNG 'before | after' by the frame of the touched")
     but_ = p_.parse_args(argv)
     load = but_.load
     if load is not None:

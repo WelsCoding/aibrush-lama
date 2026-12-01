@@ -1,33 +1,36 @@
-"""З-2 (В-6): предел светлоты — сколько выйдет L у поля рядов краски по подложке и где его потолок, до кладки.
-Счёт — живой стенд: поле кладётся на своём холсте этой самой кистью, краской и по такой же подложке, 16 раз.
+"""Z-2 (V-6): the limit of lightness — what L a field of rows of paint over an underlayer will give and where its ceiling
+is, before laying down. The count — a living bench: the field is laid on its own canvas with this very brush, paint and
+over the same underlayer, 16 times.
 
-Откуда предел (замер смены Движка 228). Белила (255, 255, 251) мягкой 6 мм нагрузкой 0,5 по высохшему сливочному
-дают L 249–250, а не 254,6, и тремя проходами не светлее. Покрытие при этом 0,997–1,0: подложка почти не видна.
-Светлоту съедает тон прядей: краска на кисти недомешана (`Кисть.разброс_тона`), тон пряди — множитель к цвету
-краски, в среднем около 1, а светлее белого пряди быть не может. Тёмные пряди темнят, светлые обрезаны
-белым, и среднее выходит ниже краски. С `разброс_тона=0` те же ряды дают 254,5, с 0,2 — 252,9. Новый проход тоже
-кладёт пряди своего тона, поэтому проходы потолок не поднимают. Тёмная краска упирается в обратное: сквозь просветы
-видна светлая подложка.
+Where the limit comes from (a measurement of the Engine 228 change). White (255, 255, 251) with a soft 6 mm at a load of
+0.5 over dried cream gives L 249–250 and not 254.6, and three passes are no lighter. The coverage here is 0.997–1.0: the
+underlayer is almost invisible. The lightness is eaten by the tone of the strands: the paint on the brush is under-mixed
+(`Brush.spread_tone`), the tone of a strand — a factor to the colour of the paint, on average about 1, and lighter than
+white a strand cannot be. Dark strands darken, light ones are clipped by white, and the mean comes out below the paint. With
+`spread_tone=0` the same rows give 254.5, with 0.2 — 252.9. A new pass also lays strands of its own tone, so passes do not
+raise the ceiling. A dark paint runs into the opposite: the light underlayer shows through the gaps.
 
-Стенд (З-2б, смена Движка 230; в мм — тот же при любом `px_на_мм`). Грунт (200, 190, 170); подложка — слой плоской
-12,5 мм нагрузкой 0,6 цветом подложки, её ходы — свои у каждого сида: рельеф подложки водит ход (мастихин 4 мм
-белилами по серой — σ поля 2,7 L по одной подложке и 9 L по разным). По сухой она высушена, поле идёт в слой над
-ней и сохнет после каждого прохода; по сырой поле идёт в её же слой. Поле — ряды (`_геометрия`: не меньше 7, у узкой
-кисти больше) прямых ходов жестом 'lift' через четверть ширины кисти, ход — 40 мм или 6,67 ширины; замер — средняя
-светлота окна посередине поля, как у `х.средний`, без света и со светом рельефа.
+The bench (Z-2b, the change of Engine 230; in mm — the same at any `px_on_mm`). The ground (200, 190, 170); the underlayer —
+a layer laid flat 12.5 mm wide at a load of 0.6 in the colour of the underlayer, its passes — their own at every seed: the
+relief of the underlayer steers the pass (a palette knife 4 mm with white over grey — a σ of the field of 2.7 L over one
+underlayer and 9 L over different ones). Dry it is dried, the field goes into the layer above it and dries after every pass;
+wet the field goes into its own layer. The field — rows (`_geometry`: not fewer than 7, at a narrow brush more) of straight
+passes with the gesture 'lift' every quarter of the width of the brush, a pass — 40 mm or 6.67 widths; the measurement — the
+mean lightness of the window in the middle of the field, as at `h.mean`, without light and with the light of the relief.
 
-Сиды. Прогноз — среднее 16 полей сидов `СИДЫ` (свои у стенда: подложка и ходы у каждого свои). Предел и заказ `L=` —
-перебор нагрузок `НАГРУЗКИ` и проходов 1–3 тремя сидами `СИДЫ_ПОИСКА`, найденная точка считается заново сидами
-`СИДЫ`, и в ответ идёт этот второй счёт: лучшая из шумных сама завышена. Проходы — из одного прогона поля.
+Seeds. The forecast — the mean of 16 fields of the seeds `SEEDS` (their own at the bench: the underlayer and the passes are
+each one's own). The limit and the order `L=` — a sweep of the loads `LOADS` and of 1–3 passes with three seeds
+`SEEDS_SEARCH`, the point found is counted anew with the seeds `SEEDS`, and that second count goes into the answer: the best
+of noisy ones is overrated by itself. The passes — out of one run of the field.
 
-Подложка держится в памяти процесса (`_ПОДЛОЖКИ`, не больше `ПАМЯТЬ_МБ`): одна на сид, на все нагрузки и вызовы.
-Сухая тёмная подложка (линейный цвет не выше `ПЕРЕКРАСКА`) не кладётся заново, а перекрашивается из серой L 180:
-геометрия слоя от цвета не зависит, цвет слоя — линейный цвет краски на тон прядей (сверено кладкой: до тысячных L).
-Светлую перекрасить нельзя — светлые пряди обрезаны белым до смешения рядов (перекраска врёт до 2,4 L), она кладётся
-своим цветом.
+The underlayer is kept in the memory of the process (`_UNDERLAYER`, no more than `MEMORY_MB`): one per seed, for all loads
+and calls. A dry dark underlayer (a linear colour not above `REPAINT`) is not laid anew but repainted out of a grey L 180:
+the geometry of a layer does not depend on the colour, the colour of the layer — the linear colour of the paint by the tone
+of the strands (checked against laying down: down to thousandths of L). A light one cannot be repainted — light strands are
+clipped by white before the rows mix (the repaint lies by up to 2.4 L), it is laid in its own colour.
 
-Счёт идёт в процессах (`ПРОЦЕССОВ`, не больше ядер и `KIST_CORES`); из процесса-потомка пула — в нём самом. Только
-счёт: холст, кисть и журнал модели не трогаются.
+The count goes in processes (`PROCESSES`, no more than the cores and `KIST_CORES`); out of a child process of the pool — in
+it itself. The count only: the canvas, the brush and the journal of the model are not touched.
 """
 import math
 import os
@@ -40,24 +43,24 @@ import numpy as np
 
 from . import calibration as cal
 
-# ----------------------------------------------------------------- стенд
-PX_ON_MM = 8.0                 # px/мм стенда, если не дан свой; длины ниже — в px при 8 px/мм
+# ----------------------------------------------------------------- the bench
+PX_ON_MM = 8.0                 # px/mm of the bench, if its own is not given; the lengths below — in px at 8 px/mm
 GROUND = (200, 190, 170)
-UNDER_WIDTH = 100               # px: плоская подложки (12,5 мм)
-UNDER_PAINT = 180.0             # L серой подложки-основы для перекраски
-REPAINT = 0.4               # линейный цвет подложки не выше — перекраской основы (sRGB до 168), выше — кладкой
-STEP = 0.25                     # шаг рядов поля, доля ширины кисти
-ROWS = 7                      # рядов поля у кисти 6 мм и шире
-LENGTH = 320                    # px: ход не короче (40 мм); у кисти шире 6 мм — 6,67 ширины (жест 'подъём' сходит на 2–4 ширинах)
-FIELD_X = (0.25, 0.75)          # окно замера вдоль хода — доли длины хода
-PASSES = 3                   # проходов в переборе предела и заказа
-PROHODOV_NAIB = 8              # проходов в вызове не больше
-LOADS = (0.1, 0.15, 0.2, 0.28, 0.4, 0.6, 0.9)      # нагрузки перебора предела и заказа
-SEEDS = tuple(range(41001, 41017))                     # 16 полей прогноза и ответа
-SEEDS_SEARCH = tuple(range(42001, 42004))              # перебор предела и заказа
+UNDER_WIDTH = 100               # px: the flat of the underlayer (12.5 mm)
+UNDER_PAINT = 180.0             # L of the grey base underlayer for the repaint
+REPAINT = 0.4               # a linear colour of the underlayer not above this — by repainting the base (sRGB up to 168), above — by laying down
+STEP = 0.25                     # the step of the rows of the field, a share of the width of the brush
+ROWS = 7                      # rows of the field at a brush 6 mm and wider
+LENGTH = 320                    # px: a pass not shorter than this (40 mm); at a brush wider than 6 mm — 6.67 widths (the gesture 'lift' comes off over 2–4 widths)
+FIELD_X = (0.25, 0.75)          # the window of the measurement along the pass — shares of the length of the pass
+PASSES = 3                   # passes in the sweep of the limit and the order
+PROHODOV_NAIB = 8              # passes in a call — no more than this
+LOADS = (0.1, 0.15, 0.2, 0.28, 0.4, 0.6, 0.9)      # the loads of the sweep of the limit and the order
+SEEDS = tuple(range(41001, 41017))                     # 16 fields of the forecast and the answer
+SEEDS_SEARCH = tuple(range(42001, 42004))              # the sweep of the limit and the order
 PROCESSES = 10
-CANVAS_MP = 6.0                 # холст поля не больше, Мп
-MEMORY_MB = 400                # подложки в памяти процесса не больше
+CANVAS_MP = 6.0                 # the canvas of the field no more than this, Mp
+MEMORY_MB = 400                # underlayers in the memory of the process no more than this
 
 
 def _grey(L):
@@ -65,7 +68,7 @@ def _grey(L):
 
 
 def _geometry(W, px=PX_ON_MM):
-    """(рядов, полуокно поперёк px, длина хода px) поля кистью W px при px/мм."""
+    """(rows, the half-window across in px, the length of the pass in px) of the field with a brush W px at px/mm."""
     m_ = float(px) / PX_ON_MM
     h = max(0.5 * W, min(16.0 * m_, 3.0 * W))
     rows = max(ROWS, int(math.ceil(2.0 * (h + STEP * W) / (STEP * W))) + 1)
@@ -73,7 +76,7 @@ def _geometry(W, px=PX_ON_MM):
 
 
 def _sizes(W, px=PX_ON_MM):
-    """(Ш, В, окно, рядов, y0, длина) холста поля кистью W px."""
+    """(the width, the height, the window, the rows, y0, the length) of the canvas of the field with a brush W px."""
     m_ = float(px) / PX_ON_MM
     rows, h, length = _geometry(W, px)
     y0 = 30.0 * m_ + W / 2
@@ -84,7 +87,8 @@ def _sizes(W, px=PX_ON_MM):
 
 
 def _canvas(W, under, wet, seed, px=PX_ON_MM):
-    """Холст поля кистью W px по подложке `под` (L или sRGB), её ходы — свои у сида. Ответ: (холст, окно, рядов, y0, длина)."""
+    """The canvas of the field with a brush W px over the underlayer `under` (L or sRGB), its passes — their own at the seed.
+    The answer: (the canvas, the window, the rows, y0, the length)."""
     from .canvas import Canvas
     from .brush import Brush
     from .path import gesture
@@ -105,7 +109,7 @@ def _canvas(W, under, wet, seed, px=PX_ON_MM):
 
 
 def _rows(h_, k_, W, rows, y0, length, paint, load, pressure, seed, pass_, layer, px=PX_ON_MM):
-    """Один проход поля: `рядов` ходов кистью к краской (L, sRGB или `Краска`)."""
+    """One pass of the field: `rows` passes of the brush with the paint (L, sRGB or `Paint`)."""
     from .path import gesture
     from .paint import Paint
     m_ = float(px) / PX_ON_MM
@@ -123,8 +127,9 @@ def _rows(h_, k_, W, rows, y0, length, paint, load, pressure, seed, pass_, layer
 
 
 def field(preset, width_mm, load, pressure, paint, underlayer, seed, passes=1, wet=False):
-    """Одно живое поле стенда кистью пресета при 8 px/мм, подложка кладкой своим цветом: (L, L со светом) окна после
-    `проходов` проходов (по сухой каждый сохнет, по сырой — подряд в слой подложки). Для сверки со стороны."""
+    """One living field of the bench with the brush of a preset at 8 px/mm, the underlayer laid down in its own colour:
+    (L, L with light) of the window after `passes` passes (dry each dries, wet — one after another into the layer of the
+    underlayer). For checking from outside."""
     from .brush import Brush
     W = float(width_mm) * PX_ON_MM
     k_ = Brush.from_file(os.path.join(cal._PRESETS, preset + '.json'), width=W)
@@ -136,14 +141,14 @@ def field(preset, width_mm, load, pressure, paint, underlayer, seed, passes=1, w
     return h_.mean(window)['L'], h_.mean(window, light=True)['L']
 
 
-# ----------------------------------------------------------------- подложки в памяти
-_UNDERLAYER = OrderedDict()      # (Ш, В, px, сырая, цвет или None — основа, сид) -> холст с подложкой, pickle
-_MEASURES = OrderedDict()        # (ключ точки, нагрузка, сиды, проходов) -> замер
+# ----------------------------------------------------------------- underlayers in memory
+_UNDERLAYER = OrderedDict()      # (width, height, px, wet, colour or None — the base, the seed) -> the canvas with the underlayer, pickle
+_MEASURES = OrderedDict()        # (the key of the point, the load, the seeds, the passes) -> the measurement
 _MEASUREMENTS = 256
 
 
 def _repaint(col):
-    """Можно ли сухую подложку sRGB `цв` перекрасить из основы: ни одна прядь не дойдёт до белого."""
+    """Whether a dry underlayer of sRGB `col` can be repainted out of the base: not a single strand will reach white."""
     from .paint import to_linear
     return float(np.max(to_linear(np.asarray(col, np.float64)))) <= REPAINT
 
@@ -167,7 +172,7 @@ def _remember(key, b_):
 
 
 def _tight(needed):
-    """Выкинуть давние подложки сверх `ПАМЯТЬ_МБ` (нужные этому счёту остаются)."""
+    """Throw out old underlayers beyond `MEMORY_MB` (the ones this count needs stay)."""
     all_total = sum(len(b_) for b_ in _UNDERLAYER.values())
     for key in list(_UNDERLAYER):
         if all_total <= MEMORY_MB * 1e6:
@@ -177,7 +182,7 @@ def _tight(needed):
 
 
 def _take_underlayer(W, px, col, wet, seed):
-    """Свой холст с подложкой цвета `цв` (sRGB) сида — из памяти; основа перекрашена."""
+    """Its own canvas with an underlayer of the colour `col` (sRGB) of the seed — out of memory; the base is repainted."""
     from .paint import to_linear
     key = _key_underlayer(W, px, col, wet, seed)
     h_ = pickle.loads(_UNDERLAYER[key])
@@ -189,7 +194,7 @@ def _take_underlayer(W, px, col, wet, seed):
 
 
 def _field_piece(z_):
-    """Поле сида: {'L', 'Lс' — [проход], 'tone', 'coverage', 'thickness' — [проход] (по сырой — nan)}."""
+    """The field of a seed: {'L', 'Ls' — [pass], 'tone', 'coverage', 'thickness' — [pass] (wet — nan)}."""
     from .eye import lightness
     from .paint import from_linear
     brush, W, px, paint, under, wet, load, pressure, passes, seed = z_
@@ -220,7 +225,8 @@ def _processes(n):
 
 
 def _at_once(f_, zz):
-    """ф по списку заданий — в процессах (fork: подложки потомкам видны из памяти), порядок ответов — как у заданий."""
+    """`f_` over a list of tasks — in processes (fork: the underlayers are visible to the children out of memory), the order
+    of the answers — as of the tasks."""
     zz = list(zz)
     n = _processes(len(zz))
     if n > 1:
@@ -236,7 +242,8 @@ def _at_once(f_, zz):
 
 
 class _Point:
-    """Кисть, краска, подложка, нажим, сырая — всё, кроме нагрузки и проходов: счёт полей с памятью."""
+    """The brush, the paint, the underlayer, the pressure, wet — everything except the load and the passes: the count of
+    fields with memory."""
 
     def __init__(self, brush, W, px, paint, under, wet, pressure):
         self.brush, self.W, self.px, self.paint, self.under, self.wet, self.pressure = brush, W, px, paint, under, wet, pressure
@@ -244,20 +251,20 @@ class _Point:
                                   under, wet, pressure))
 
     def measures(self, pairs, passes):
-        """{(нагрузка, сиды): замер} для пар (нагрузка, сиды), не короче `проходов` проходов."""
+        """{(the load, the seeds): the measurement} for the pairs (the load, the seeds), not shorter than `passes` passes."""
         r_ = self.measures_at_once([(n_, ss, passes) for n_, ss in dict.fromkeys(pairs)])
         return {(n_, ss): z_ for (n_, ss, _), z_ in r_.items()}
 
     def _ready(self, n_, ss, passes):
-        for p_ in range(passes, PROHODOV_NAIB + 1):          # счёт с большим числом проходов годится: проходы — подряд
+        for p_ in range(passes, PROHODOV_NAIB + 1):          # a count with a larger number of passes does too: the passes go one after another
             z_ = _MEASURES.get((self.key, n_, ss, p_))
             if z_ is not None:
                 return z_
         return None
 
     def measures_at_once(self, triples):
-        """{(нагрузка, сиды, проходов): {'L', 'Lс', 'tone', 'coverage', 'thickness' — [сид][проход]}}; чего нет в памяти —
-        считается одним заходом в процессы."""
+        """{(the load, the seeds, the passes): {'L', 'Ls', 'tone', 'coverage', 'thickness' — [seed][pass]}}; what is not in
+        memory is counted in one go into the processes."""
         triples = list(dict.fromkeys(triples))
         no = [t_ for t_ in triples if self._ready(*t_) is None]
         if no:
@@ -280,13 +287,13 @@ class _Point:
         return {t_: self._ready(*t_) for t_ in triples}
 
 
-# ----------------------------------------------------------------- вызов
+# ----------------------------------------------------------------- the call
 def _L(color, who):
-    """(L, sRGB) цвета (sRGB 0–255, `Краска`, `цвет(L, C, h)`) или числа L (серый)."""
+    """(L, sRGB) of a colour (sRGB 0–255, `Paint`, `color(L, C, h)`) or of a number L (grey)."""
     from .eye import lightness
     if isinstance(color, (int, float, np.floating)) and not isinstance(color, bool):
         if not 0.0 <= float(color) <= 255.0:
-            raise ValueError(f'предел_светлоты: {who} L {float(color):g} — светлота 0–255')
+            raise ValueError(f'limit_lightness: {who} L {float(color):g} — lightness 0–255')
         c_ = np.asarray(_grey(color), np.float64)
     else:
         try:
@@ -294,70 +301,75 @@ def _L(color, who):
         except (TypeError, ValueError):
             c_ = np.zeros(0)
         if c_.shape != (3,) or not np.all(np.isfinite(c_)) or c_.min() < 0.0 or c_.max() > 255.0:
-            raise ValueError(f'предел_светлоты: {who}={color!r} — нужен sRGB (r, g, b) 0–255 или светлота L числом')
+            raise ValueError(f'limit_lightness: {who}={color!r} — needs sRGB (r, g, b) 0–255 or a lightness L as a number')
     return float(lightness(c_)), tuple(float(v) for v in c_)
 
 
 def _sign(Lk, Lp):
-    """+1 — краска светлее подложки (предел сверху), −1 — темнее (предел снизу)."""
+    """+1 — the paint is lighter than the underlayer (the limit from above), −1 — darker (the limit from below)."""
     return 1.0 if Lk >= Lp else -1.0
 
 
 def limit_lightness(brush, color, underlayer, load=None, pressure=0.6, passes=1, wet=False, L=None, light=False,
                     px_on_mm=None, limit=False):
-    """З-2 (В-6): что даст поле плотных рядов краской `цвет` этой кистью по подложке — до кладки, живым стендом.
+    """Z-2 (V-6): what a field of dense rows of the paint `color` with this brush over an underlayer will give — before
+    laying down, with a living bench.
 
-    кисть — любая, как есть (копией): ширина в мм (`ширина_мм`) или px при `px_на_мм` (без него 8). цвет — sRGB
-    (r, g, b), `Краска` (с видом) или светлота L числом; подложка — sRGB или L. нагрузка — нагрузка ходов (число
-    больше 0 и до 1 или имя; без неё — нагрузка кисти); нажим — рука (`жест`, 0,05–1); проходов — 1–8: по сухой каждый
-    по высохшему прежнему, по сырой — подряд; сырая — подложка сырая, ход в её слой. свет — L со светом рельефа
-    (`х.средний(…, свет=True)`), иначе без.
+    `brush` — any, as it is (by a copy): the width in mm (`width_mm`) or in px at `px_on_mm` (8 without one). `color` —
+    sRGB (r, g, b), `Paint` (with a look) or the lightness L as a number; `underlayer` — sRGB or L. `load` — the load of
+    the passes (a number larger than 0 and up to 1 or a name; without it — the load of the brush); `pressure` — the hand
+    (`gesture`, 0.05–1); `passes` — 1–8: dry each over the dried previous one, wet — one after another; `wet` — the
+    underlayer is wet, the pass goes into its layer. `light` — L with the light of the relief (`h.mean(…, light=True)`),
+    otherwise without.
 
-    Три вызова. Прогноз (без `L` и `предел`) — 16 полей стенда в этой точке. `предел=True` — прогноз и предел: перебор
-    нагрузок `НАГРУЗКИ` и проходов 1–3 тремя сидами, найденная точка заново — 16 сидами ответа. `L=` — заказ: нагрузка
-    (из `НАГРУЗКИ`) и число проходов, что его дают дешевле всего (меньше проходов, затем меньше нагрузка), ответ — счёт
-    этой точки 16 сидами; недостижимое — `ValueError` с ближайшим достижимым.
+    Three calls. The forecast (without `L` and `limit`) — 16 fields of the bench at this point. `limit=True` — the forecast
+    and the limit: a sweep of the loads `LOADS` and of 1–3 passes with three seeds, the point found anew — with the 16 seeds
+    of the answer. `L=` — the order: the load (out of `LOADS`) and the number of passes that give it most cheaply (fewer
+    passes, then a smaller load), the answer — the count of this point with 16 seeds; an unreachable one — a `ValueError`
+    with the nearest reachable one.
 
-    Ответ — словарь: 'L' (среднее 16 полей стенда), 'σ_поля' (разброс одного поля по сиду), 'ошибка_прогноза'
-    (σ_поля / 4 — на столько не известно само среднее), 'σ' (обе вместе: на сколько одно поле уходит от 'L'), 'of_seeds',
-    'load', 'passes', 'краска_L', 'подложка_L', 'по_проходам' (L после 1…`проходов` проходов), 'reason' (на
-    сколько уводит от краски: по сухой — 'strand_tone' и 'подложка', по сырой — 'смешение с сырой подложкой'; со
-    `свет=True` — ещё 'свет рельефа'), 'tone' (L слоя хода без подложки), 'coverage', 'thickness' (слоя хода; по сырой —
-    None), 'words'; с `предел=True` — ещё 'limit_' (светлее у светлой краски, темнее у тёмной не вышло), 'предел_нагрузка',
-    'предел_проходов', 'предел_ошибка'. Одни доводы — один ответ.
+    The answer — a dict: 'L' (the mean of 16 fields of the bench), 'sigma_field' (the scatter of one field by seed),
+    'forecast_error' (sigma_field / 4 — that much the mean itself is not known to), 'sigma' (both together: that much one
+    field departs from 'L'), 'seed_count', 'load', 'passes', 'paint_L', 'underlay_L', 'by_passes' (L after 1…`passes`
+    passes), 'cause' (how much it leads away from the paint: dry — 'strand_tone' and 'underlayer', wet — 'mixed with the wet
+    underlayer'; with `light=True` — also 'the light of the relief'), 'tone' (L of the layer of the pass without the
+    underlayer), 'coverage', 'thickness' (of the layer of the pass; wet — None), 'words'; with `limit=True` — also 'limit'
+    (lighter at a light paint, darker at a dark one did not come out), 'limit_load', 'limit_passes', 'limit_error'. The same
+    arguments — the same answer.
 
-    Стенд не считает (`ValueError`): нагрузку 0 и выше 1, нажим вне 0,05–1, проходов вне 1–8, холст поля больше
-    `ХОЛСТ_МП` Мп (широкая кисть при большом `px_на_мм`)."""
+    The bench does not count (a `ValueError`): a load of 0 and above 1, a pressure outside 0.05–1, passes outside 1–8, a
+    canvas of the field larger than `CANVAS_MP` Mp (a wide brush at a large `px_on_mm`)."""
     from .tool import LOADS as NAMES
     from .brush import Brush
     from .paint import Paint
     if not isinstance(brush, Brush):
-        raise ValueError(f'предел_светлоты: нужна кисть (`Кисть.из_файла(…, ширина=…)`), а не {brush!r}')
+        raise ValueError(f'limit_lightness: a brush is needed (`Brush.from_file(…, width=…)`), not {brush!r}')
     px = float(px_on_mm or PX_ON_MM)
     if not px > 0.0:
-        raise ValueError(f'предел_светлоты: px_на_мм {px:g} — больше 0')
+        raise ValueError(f'limit_lightness: px_on_mm {px:g} — larger than 0')
     W = float(brush.width_mm) * px if brush.width_mm is not None else float(brush.width)
     SH_, V_ = _sizes(W, px)[:2]
     if SH_ * V_ > CANVAS_MP * 1e6:
-        raise ValueError(f'предел_светлоты: стенд не считает поле кистью {W / px:g} мм при {px:g} px/мм — холст поля '
-                         f'{SH_ * V_ / 1e6:.1f} Мп, потолок {CANVAS_MP:g}; меньше `px_на_мм` — то же поле в мм')
+        raise ValueError(f'limit_lightness: the bench does not count a field with a brush of {W / px:g} mm at {px:g} px/mm — '
+                         f'the canvas of the field {SH_ * V_ / 1e6:.1f} Mp, the ceiling {CANVAS_MP:g}; a smaller '
+                         f'`px_on_mm` — the same field in mm')
     pressure = float(pressure)
     if not 0.05 <= pressure <= 1.0:
-        raise ValueError(f'предел_светлоты: нажим {pressure:g} — от 0,05 до 1; ближайшее — {min(max(pressure, 0.05), 1.0):g}')
+        raise ValueError(f'limit_lightness: the pressure {pressure:g} — from 0.05 to 1; the nearest — {min(max(pressure, 0.05), 1.0):g}')
     (Lk, c_k), (Lp, c_p) = _L(color, 'color'), _L(underlayer, 'underlayer')
     paint = color if isinstance(color, Paint) else Paint(c_k)
     wet = bool(wet)
     passes = int(passes)
     if not 1 <= passes <= PROHODOV_NAIB:
-        raise ValueError(f'предел_светлоты: проходов {passes} — стенд считает 1–{PROHODOV_NAIB}')
+        raise ValueError(f'limit_lightness: {passes} passes — the bench counts 1–{PROHODOV_NAIB}')
     if L is not None and load is not None:
-        raise ValueError('предел_светлоты: с заказом L= нагрузку не давай — она и подбирается')
+        raise ValueError('limit_lightness: with the order L= do not give the load — it is what is being picked')
 
     def count(n_):
         v = float(NAMES[n_]) if isinstance(n_, str) and n_ in NAMES else n_
         if isinstance(v, (str, bool)) or not 0.0 < float(v) <= 1.0:
-            raise ValueError(f'предел_светлоты: нагрузка {n_!r} — число больше 0 и до 1 или имя ({", ".join(NAMES)}); '
-                             'вытертой кистью (0) поле не кладётся')
+            raise ValueError(f'limit_lightness: the load {n_!r} — a number larger than 0 and up to 1 or a name '
+                             f'({", ".join(NAMES)}); with a wiped brush (0) the field is not laid')
         return float(v)
 
     n0 = None if L is not None else count(brush.load if load is None else load)
@@ -367,14 +379,15 @@ def limit_lightness(brush, color, underlayer, load=None, pressure=0.6, passes=1,
     var = [(n_, p_) for n_ in LOADS for p_ in range(1, PASSES + 1)]
 
     def exactly(n_, p_):
-        """Точка сидами ответа: замер [сид][проход] не короче п проходов."""
+        """The point with the seeds of the answer: the measurement [seed][pass] not shorter than n passes."""
         return t_.measures([(n_, SEEDS)], p_)[(n_, SEEDS)]
 
     def mean(n_, p_):
         return float(exactly(n_, p_)[key][:, p_ - 1].mean())
 
     def sweep():
-        """Нагрузки и проходы сидами перебора (разом — поля своей точки сидами ответа): ({точка: L}, лучшая)."""
+        """The loads and the passes with the seeds of the sweep (at once — the fields of their own point with the seeds of the
+        answer): ({the point: L}, the best one)."""
         owns = [(n0, SEEDS, passes)] if n0 is not None else []
         lock = t_.measures_at_once([(n_, SEEDS_SEARCH, PASSES) for n_ in LOADS] + owns)
         val = {(n_, p_): float(lock[(n_, SEEDS_SEARCH, PASSES)][key][:, p_ - 1].mean()) for n_, p_ in var}
@@ -389,13 +402,13 @@ def limit_lightness(brush, color, underlayer, load=None, pressure=0.6, passes=1,
         err = sigmap / math.sqrt(len(v))
         if wet:
             Lt = cov = thick = None
-            cause = {'смешение с сырой подложкой': round(Lb - Lk, 2)}
+            cause = {'mixed with the wet underlayer': round(Lb - Lk, 2)}
         else:
             Lt, cov, thick = (float(np.nanmean(z_[q][:, k])) for q in ('tone', 'coverage', 'thickness'))
             cause = {'strand_tone': round(Lt - Lk, 2), 'underlayer': round(Lb - Lt, 2)}
         if light:
-            cause['свет рельефа'] = round(Ls - Lb, 2)
-        return {'L': round(float(v.mean()), 2), 'sigma': round(math.hypot(sigmap, err), 2), 'σ_field': round(sigmap, 2),
+            cause['the light of the relief'] = round(Ls - Lb, 2)
+        return {'L': round(float(v.mean()), 2), 'sigma': round(math.hypot(sigmap, err), 2), 'sigma_field': round(sigmap, 2),
                 'forecast_error': round(err, 2), 'seed_count': len(v), 'load': n_, 'passes': p_,
                 'paint_L': round(Lk, 2), 'underlay_L': round(Lp, 2), 'tone': None if Lt is None else round(Lt, 2),
                 'coverage': None if cov is None else round(cov, 4), 'thickness': None if thick is None else round(thick, 4),
@@ -405,18 +418,19 @@ def limit_lightness(brush, color, underlayer, load=None, pressure=0.6, passes=1,
 
     def words(d_):
         main = max(d_['cause'], key=lambda k_: abs(d_['cause'][k_]))
-        return (f'выйдет L {d_["L"]:.1f} ±{d_["sigma"]:.1f} (нагрузка {d_["load"]:g}, проходов {d_["passes"]}): одно поле '
-                f'гуляет на {d_["σ_field"]:.1f}, само среднее {d_["seed_count"]} полей стенда известно до '
+        return (f'that will give L {d_["L"]:.1f} ±{d_["sigma"]:.1f} (load {d_["load"]:g}, passes {d_["passes"]}): one field '
+                f'wanders by {d_["sigma_field"]:.1f}, the mean itself of {d_["seed_count"]} fields of the bench is known to '
                 f'{d_["forecast_error"]:.1f}; ' +
-                (f'предел {d_["limit"]:.1f} ±{d_["limit_error"]:.1f} нагрузкой {d_["limit_load"]:g}, проходов '
+                (f'the limit {d_["limit"]:.1f} ±{d_["limit_error"]:.1f} by a load of {d_["limit_load"]:g}, passes '
                  f'{d_["limit_passes"]}; ' if 'limit' in d_ else '') +
-                f'краска L {Lk:.1f}; больше всего уводит {main} ({d_["cause"][main]:+.1f} L)' +
-                (f' — разброс_тона {rt:g}: недомешанная краска, пряди светлее белого не бывают'
+                f'paint L {Lk:.1f}; most of all it leads away {main} ({d_["cause"][main]:+.1f} L)' +
+                (f' — spread_tone {rt:g}: under-mixed paint, strands are never lighter than white'
                  if main == 'strand_tone' and zn > 0 else '') +
-                ('' if 'limit' in d_ else '; где потолок — `предел=True`'))
+                ('' if 'limit' in d_ else '; where the ceiling is — `limit=True`'))
 
     def s_predelom(d_, best):
-        """Предел — найденная точка заново сидами ответа; своя точка вызова, если вышла дальше неё."""
+        """The limit — the point found anew with the seeds of the answer; the own point of the call, if it came out further
+        than it."""
         pr = mean(*best)
         if zn * (d_['L'] - pr) > 0.0:
             best, pr = (d_['load'], d_['passes']), d_['L']
@@ -435,7 +449,7 @@ def limit_lightness(brush, color, underlayer, load=None, pressure=0.6, passes=1,
         return d_
     target = float(L)
     val, best = sweep()
-    # дешевле: меньше проходов, затем меньше нагрузка; точка перебора считается заново сидами ответа и должна заказ взять
+    # cheaper: fewer passes, then a smaller load; the point of the sweep is counted anew with the seeds of the answer and must take the order
     good = sorted((in_ for in_ in var if zn * (val[in_] - target) >= 0.0), key=lambda in_: (in_[1], in_[0]))
     choice = None
     for in_ in good[:2]:
@@ -450,21 +464,21 @@ def limit_lightness(brush, color, underlayer, load=None, pressure=0.6, passes=1,
         pr_osh = float(exactly(*best)[key][:, best[1] - 1].std(ddof=1)) / math.sqrt(len(SEEDS))
         advice = ''
         if zn > 0 and rt > 0.0 and pr_L < Lk - 0.5:
-            # та же точка краской без недомеса — сидами перебора: сколько съедает тон прядей
+            # the same point with paint without the under-mixing — with the seeds of the sweep: how much the tone of the strands eats
             even = _Point(brush.with_(spread_tone=0.0), W, px, paint, c_p, wet, pressure)
             L0 = float(even.measures([(best[0], SEEDS_SEARCH)], best[1])[(best[0], SEEDS_SEARCH)][key][:, best[1] - 1].mean())
             if L0 - pr_L > 0.5:
                 if target < L0:
-                    advice = (f'; ближе к краске — краской ровнее: около `кисть.с(разброс_тона='
-                             f'{rt * (L0 - target) / (L0 - pr_L):.2f})` (с разброс_тона {rt:g} тон прядей съедает '
-                             f'{L0 - pr_L:.1f} L, с 0 выйдет около {L0:.1f})')
+                    advice = (f'; closer to the paint — with an evener paint: about `brush.with_(spread_tone='
+                             f'{rt * (L0 - target) / (L0 - pr_L):.2f})` (with a spread_tone of {rt:g} the tone of the '
+                             f'strands eats {L0 - pr_L:.1f} L, with 0 it will give about {L0:.1f})')
                 else:
-                    advice = (f'; тон прядей съедает {L0 - pr_L:.1f} L, но и краской без недомеса (`разброс_тона=0`) '
-                             f'выйдет около {L0:.1f}')
-        where = (f'кисть «{brush.name}» {W / px:g} мм, нажим {pressure:g}, краска L {Lk:.1f}, подложка L {Lp:.1f} '
-               f'{"wet" if wet else "dry"}{", со светом" if light else ""}')
-        raise ValueError(f'предел_светлоты: L {target:g} недостижимо — {where}: {"largest" if zn > 0 else "smallest"} '
-                         f'{pr_L:.1f} ±{pr_osh:.1f} нагрузкой {best[0]:g}, проходов {best[1]}{advice}')
+                    advice = (f'; the tone of the strands eats {L0 - pr_L:.1f} L, but with paint without the under-mixing '
+                             f'(`spread_tone=0`) it will give about {L0:.1f}')
+        where = (f'the brush «{brush.name}» {W / px:g} mm, a pressure of {pressure:g}, paint L {Lk:.1f}, underlayer L '
+               f'{Lp:.1f} {"wet" if wet else "dry"}{", with light" if light else ""}')
+        raise ValueError(f'limit_lightness: L {target:g} is unreachable — {where}: {"largest" if zn > 0 else "smallest"} '
+                         f'{pr_L:.1f} ±{pr_osh:.1f} by a load of {best[0]:g}, passes {best[1]}{advice}')
     d_ = otvet_dlya(*choice)
     if limit:
         s_predelom(d_, best)
