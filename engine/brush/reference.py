@@ -1,7 +1,7 @@
-"""Поиск по справочнику движка: python -m кисть.справка <слово> [слово …].
+"""Search the engine reference: python -m brush.reference <word> [word …].
 
-Печатает строки `СПРАВОЧНИК.md`, где есть все слова (без учёта регистра), с заголовком раздела над ними.
-Без слов — список разделов."""
+Prints the lines of `REFERENCE.md` that hold every word (case-insensitive), with the section heading above them.
+With no words — the list of sections."""
 import os
 import sys
 
@@ -9,7 +9,7 @@ REFERENCE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 
 
 def find(words, path=REFERENCE):
-    """Список (раздел, строка) со всеми словами; без слов — заголовки разделов."""
+    """List of (section, line) for every line with all the words; with no words — the section headings."""
     words = [with_.lower() for with_ in words]
     section, response = '', []
     with open(path, encoding='utf-8') as f_:
@@ -29,7 +29,7 @@ def main(argv=None):
     words = sys.argv[1:] if argv is None else argv
     found = find(words)
     if not found:
-        print(f'нет в справочнике: {" ".join(words)}')
+        print(f'not in the reference: {" ".join(words)}')
         return 1
     was = None
     for section, line in found:

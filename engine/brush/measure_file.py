@@ -1,9 +1,11 @@
-"""Мн-4: мерка образца — файлом рядом с картинкой: `<картинка>.мерка-<ключ>.npz`. Второй вызов `мерка(путь, …)` не считает.
+"""Mn-4: a sample measure lives in a file next to the picture: `<picture>.measure-<key>.npz`. A second call of
+`measure(path, …)` does not compute it again.
 
-Ключ имени — доводы мерки (px/мм, окно, область, предел, сторона); внутри — хеш файла картинки и хеш кода мерки: сменилось
-что-то одно — мерка считается заново и файл переписывается. В файле — числа и массивы без pickle: чужой файл кода не
-выполнит. Карты, что из снимка считаются за доли секунды ('картинка', 'тон в пятне'), не пишутся — считаются, когда их
-спросят. Папка только для чтения — мерка считается без файла."""
+The name key is the measure's arguments (px/mm, window, region, limit, side); inside are the hash of the picture file and
+the hash of the measure code: when either changes, the measure is computed again and the file rewritten. The file holds
+numbers and arrays without pickle: a foreign file cannot run code. Maps that take fractions of a second from a snapshot
+('picture', 'tone in the spot') are not written — they are computed when asked for. A read-only folder — the measure is
+computed without a file."""
 import hashlib
 import json
 import os
@@ -19,7 +21,7 @@ _NE_TOT = (OSError, ValueError, KeyError, TypeError, IndexError, EOFError, zipfi
 
 
 def _code():
-    """Хеш кода мерки: числа от прежнего кода не берутся."""
+    """Hash of the measure code: numbers from older code are never reused."""
     if not _CODE:
         h = hashlib.sha256()
         for and_ in _MODULES:
@@ -30,7 +32,7 @@ def _code():
 
 
 class File:
-    """Место мерок одной картинки: `взять(что, доводы)` — записанное или None, `записать(что, доводы, данные)`."""
+    """Where the measures of one picture live: `take(what, args)` — what was written, or None; `write(what, args, data)`."""
 
     def __init__(self, path):
         self.path = os.path.abspath(os.path.expanduser(str(path)))
@@ -66,7 +68,7 @@ class File:
 
 
 def _kind(resp_, arrays):
-    """Данные для JSON: тип, которого у JSON нет, — [имя типа, значение]; массивы — отдельно, под номером."""
+    """JSON-ready data: a type JSON lacks becomes [type name, value]; arrays go separately, under a number."""
     if isinstance(resp_, np.ndarray):
         name = f'm_{len(arrays)}'
         journal_rows = resp_.dtype == object
@@ -80,11 +82,11 @@ def _kind(resp_, arrays):
         return ['list_' if isinstance(resp_, list) else 'tuple', [_kind(v, arrays) for v in resp_]]
     if resp_ is None or isinstance(resp_, (bool, int, float, str)):
         return resp_
-    raise TypeError(f'мерка файлом: {type(resp_).__name__}')
+    raise TypeError(f'measure from file: {type(resp_).__name__}')
 
 
 def _already(a):
-    """Целые — в самом узком типе, куда они входят."""
+    """Integers go into the narrowest type that holds them."""
     if a.dtype == np.int64 and a.size:
         for t_ in (np.uint8, np.uint16, np.int32):
             if a.min() >= np.iinfo(t_).min and a.max() <= np.iinfo(t_).max:

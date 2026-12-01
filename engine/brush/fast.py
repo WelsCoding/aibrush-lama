@@ -1,7 +1,9 @@
-"""Е-3: те же действия numpy без обёрток — на мазок их тысячи, и в ¼ обёртка стоит дороже счёта.
+"""E-3: the same numpy work without wrappers — one stroke makes thousands of such calls, and at a quarter of the cost a
+wrapper costs more than the work itself.
 
-`зажать(a, lo, hi)` — `np.clip(a, lo, hi)` бит в бит: тот же ufunc `clip`, что зовёт `np.clip` (и `minimum` / `maximum`,
-когда граница None), без проверок `_wrapfunc` и `_clip`. Целые массивы — через `np.clip` (у него свои правила границ)."""
+`clamp(a, lo, hi)` is `np.clip(a, lo, hi)` bit for bit: the same `clip` ufunc that `np.clip` calls (and `minimum` /
+`maximum` when a bound is None), without the `_wrapfunc` and `_clip` checks. Integer arrays go through `np.clip`
+(it has its own rules for bounds)."""
 import numpy as np
 
 try:
@@ -26,8 +28,8 @@ def _pairs(sh_, n):
 
 
 def cover(a, sh_, value=0, edge=False):
-    """`np.pad(a, ш)` (`constant_values=значение`) или `np.pad(a, ш, mode='edge')` при `край` — бит в бит, без разбора
-    режимов `np.pad`: на мазок их сотни."""
+    """`np.pad(a, sh)` (`constant_values=value`) or `np.pad(a, sh, mode='edge')` when `edge` — bit for bit, without
+    numpy looking at the pad modes: a stroke makes hundreds of them."""
     a = np.asarray(a)
     sh_ = _pairs(sh_, a.ndim)
     shape = tuple(n + d_ + p_ for n, (d_, p_) in zip(a.shape, sh_))
@@ -47,10 +49,10 @@ def cover(a, sh_, value=0, edge=False):
     return b
 
 
-# Е-2: выборка полей хода по отсчётам следа (ii, jj — `np.nonzero` следа (N, nm), г — гребень волоска, i0/i1 — шаг
-# переноса шага пути). `A[ii, jj]`, `A[i[ii], г[jj]]` и `(A[i0] * f0 + A[i1] * f1)[:, г][ii, jj]` — те же числа одним
-# `take` по плоскому номеру, без промежуточного поля (N, nm): копия, а не счёт — бит в бит. Плоские номера одного хода
-# считаются раз на ход (сверка по самим массивам, `is`; держится не больше 24 наборов).
+# E-2: gather stroke fields by trace samples (ii, jj — `np.nonzero` of the trace (N, nm), g — the hair ridge, i0/i1 —
+# the transfer step of a path step). `A[ii, jj]`, `A[i[ii], g[jj]]` and `(A[i0] * f0 + A[i1] * f1)[:, g][ii, jj]` give the
+# same numbers with one flat-index `take`, without an intermediate (N, nm) field: a copy, not maths — bit for bit. Indices
+# of one stroke are computed once per stroke (checked against the arrays by `is`; at most 24 sets are kept).
 _REP = {}
 
 
@@ -65,7 +67,7 @@ def _numbers(ii, jj, key, arrays, count):
 
 
 def along_counts(A, ii, jj):
-    """`A[ii, jj]` поля (N, m) или (N, m, C)."""
+    """`A[ii, jj]` for a field of shape (N, m) or (N, m, C)."""
     if type(A) is not np.ndarray or A.ndim < 2 or A.shape[0] * A.shape[1] == 0:
         return A[ii, jj]
     m = A.shape[1]
@@ -78,7 +80,7 @@ def along_counts(A, ii, jj):
 
 
 def along_ridge(A, i, g_, ii, jj):
-    """`A[i[ii], г[jj]]` поля шагов переноса (Nc, nr) или (Nc, nr, C)."""
+    """`A[i[ii], g[jj]]` for a transfer-step field (Nc, nr) or (Nc, nr, C)."""
     if type(A) is not np.ndarray or A.ndim < 2:
         return A[i[ii], g_[jj]]
     nr = A.shape[1]
@@ -91,12 +93,12 @@ def along_ridge(A, i, g_, ii, jj):
 
 
 def between_steps(A, i0, i1, f0, f1, g_, ii, jj):
-    """`(A[i0] * f0 + A[i1] * f1)[:, г][ii, jj]` поля шагов переноса A (Nc, nr): шаг пути — меж двух шагов переноса."""
+    """`(A[i0] * f0 + A[i1] * f1)[:, g][ii, jj]` for the transfer-step field A (Nc, nr): a path step lies between two transfer steps."""
     return along_hairs(A[i0] * f0 + A[i1] * f1, g_, ii, jj)
 
 
 def along_hairs(T, g_, ii, jj):
-    """`T[:, г][ii, jj]` поля шагов пути по гребням T (N, nr)."""
+    """`T[:, g][ii, jj]` for the path-step field over ridges T (N, nr)."""
     if type(T) is not np.ndarray or T.ndim != 2:
         return T[:, g_][ii, jj]
     nr = T.shape[1]
