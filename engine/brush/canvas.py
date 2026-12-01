@@ -922,10 +922,10 @@ class Canvas:
         self._layer(layer)
         p_ = self._p_()
         if p_ is not None:
-            from .palette import imena_cveta
+            from .palette import color_names
             pick = brush._pick
             c_ = color if color is not None else (pick[0] if pick is not None and pick[2] is brush._paint else None)
-            mix = imena_cveta(c_) is not None
+            mix = color_names(c_) is not None
         label = None if p_ is None else p_.stroke_accepted(self, points, brush, load, layer, self._subject if subject is None else subject,
                                                        new_layer, paints, name_brushes if zh_ is not None else None, mix,
                                                        self._stage if stage is None else stage)

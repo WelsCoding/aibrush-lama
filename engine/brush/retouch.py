@@ -1,41 +1,47 @@
-"""М-3: правка высохшей краски — `размочить` и `прижать` (в журнале — строка {"wet": …} и строка с "tool": "knife").
+"""M-3: the correction of dried paint — `soften` and `press` (in the journal — a line {"wet": …} and a line with "tool":
+"knife").
 
-Высохшее ни кисть, ни нож без краски, ни тряпка не берут (Ф-3: сухое не мнётся). У живописца на это два приёма.
+Neither a brush, nor a knife without paint, nor a rag takes the dried paint (F-3: a dry one does not crumple). The painter has
+two tricks for that.
 
-**Размочить** — масло (или растворитель) поверх сухого: верх плёнки набухает и снова берётся кистью, тряпкой и ножом.
-Масло входит сверху и неглубоко: за раз сырым становится не больше `_РАЗМОЧ[0]` толщины (h) от поверхности — у тонкого
-письма это весь слой, у пастозного вала только кожа, тело под ней стоит твёрдым. Влажность слоя — доля его толщины,
-что сыра и лежит сверху (так её читают нож и снятие): размоченное — `доля` × достигнутая глубина. Повторный вызов
-глубже не идёт (масло стоит на той же коже), слой выше забирает глубину на свою толщину. Схват (`схватить`) снимается
-в ту же меру: корка размягчается на достигнутой доле толщины.
+**Soften** — oil (or a solvent) over the dry paint: the top of the film swells and is taken by the brush, the rag and the knife
+again. The oil enters from above and not deep: at one go no more than `_SOFTEN[0]` of the thickness (h) from the surface
+becomes wet — in thin painting that is the whole layer, in an impasto ridge only the skin, the body under it stands hard. The
+wetness of a layer — the share of its thickness that is wet and lies on top (so the knife and the removal read it): what is
+softened — `share` × the depth reached. A repeated call does not go deeper (the oil stands on the same skin), a layer above
+takes the depth for its own thickness. The set (`set_`) is taken off by the same measure: the crust softens by the share of
+the thickness reached.
 
-**Прижать** — ход ножа плашмя по сухому: нож срезает то, что выше его плоскости, и оставляет ровную площадку.
-Плоскость — не линия под рукой, а лезвие: оно лежит на холсте подошвой (`_ПРИЖИМ[1]` мм по ходу × ширина кромки).
-Опора лезвия — краска под подошвой, а не грунт рядом (М-3-2): точка от четверти самой высокой под подошвой держит
-лезвие в полную меру, тоньше — в меру своей толщины, голый грунт не держит и вниз лезвие не тянет. Слабый нажим — нож
-едет по вершинам (среднее высот верхних 15 % опоры) и ничего не берёт; с нажимом лезвие садится к телу краски под
-собой (медиана высот опоры): нажим 0,6 — полпути от вершин к телу, от 0,9 — до тела. Тело мазка нож не срывает: ниже
-этой медианы лезвие не идёт, сколько ни дави, — и там, где кромка косо сходит с вала и большей частью висит над
-грунтом, оно стоит на вале. Тонкий слой рядом с валом опора слабая: вал на ровном слое срезается до него, вал на
-голом грунте — до своей середины. `глубина` (мм) — осторожный ход: ниже самой высокой точки под подошвой больше чем
-на столько лезвие за ход не садится. Слой, названный в `слой`, под целой краской другого слоя не режется. Всё, что выше плоскости, — сухое и сырое — уходит
-на нож и с холста: сухая крошка валика не даёт. Цвет остаётся цветом слоя (срез открывает нутро того же мазка), где
-слой срезан насквозь — открывается то, что под ним; грунт и зерно нож не режет. Случайных чисел нет."""
+**Press** — a pass of the knife flat over the dry paint: the knife cuts off what is above its plane and leaves an even
+platform. The plane is not a line under the hand but a blade: it lies on the canvas by its sole (`_PRESS[1]` mm along the
+course × the width of the edge). The support of the blade — the paint under the sole, not the ground beside it (M-3-2): a
+point from a quarter of the highest one under the sole holds the blade in full measure, a thinner one — in the measure of its
+thickness, bare ground does not hold and does not pull the blade down. A weak pressure — the knife rides over the peaks (the
+mean of the heights of the upper 15 % of the support) and takes nothing; with pressure the blade sits down to the body of the
+paint under it (the median of the heights of the support): a pressure of 0.6 — half the way from the peaks to the body, from
+0.9 — down to the body. The body of a pass the knife does not tear off: below this median the blade does not go, however hard
+one presses, — and where the edge comes off a ridge aslant and for the most part hangs over the ground, it stands on the
+ridge. A thin layer beside a ridge is a weak support: a ridge on an even layer is cut down to it, a ridge on bare ground — to
+its own middle. `depth` (mm) — a careful pass: below the highest point under the sole the blade does not sit by more than
+that in one pass. A layer named in `layer` is not cut under the whole paint of another layer. Everything above the plane —
+dry and wet — goes onto the knife and off the canvas: dry crumb gives no roller. The colour stays the colour of the layer
+(the cut opens the inside of the same pass), where the layer is cut through — what is under it opens; the ground and the
+grain the knife does not cut. There are no random numbers."""
 import numpy as np
 
 from .fast import clamp
 from .removal import _step, _remove
 
-MM_ON_H = 0.4                # мм краски в единице толщины h (`холст.ММ_НА_H`)
-_SOFTEN = (0.25,)            # на столько h от поверхности масло размягчает сухое (0,1 мм — кожа плёнки)
-_PRESS = (None, 4.0, 0.3, 0.9, 0.03, 0.15, 0.02, 0.25)   # [0] глубина по умолчанию, мм: ниже самой высокой точки под подошвой нож за ход не идёт (None — предела нет: глубину ведёт нажим); [1] длина подошвы ножа по ходу, мм; [2] нажим, до которого нож едет по вершинам; [3] нажим, с которого лезвие сидит на теле; [4] нажим, ниже которого нож холста не касается (как `_НОЖ[7]`); [5] доля высот под подошвой, чьё среднее — «вершины»; [6] h, тоньше которого срез не считается следом; [7] доля самой высокой точки под подошвой, от которой краска держит лезвие в полную меру (тоньше — в меру толщины, голый грунт не держит)
+MM_ON_H = 0.4                # mm of paint in a unit of thickness h (`Canvas.MM_ON_H`)
+_SOFTEN = (0.25,)            # by so many h from the surface the oil softens the dry paint (0.1 mm — the skin of the film)
+_PRESS = (None, 4.0, 0.3, 0.9, 0.03, 0.15, 0.02, 0.25)   # [0] the depth by default, mm: below the highest point under the sole the knife does not go in one pass (None — there is no limit: the pressure leads the depth); [1] the length of the sole of the knife along the course, mm; [2] the pressure up to which the knife rides over the peaks; [3] the pressure from which the blade sits on the body; [4] the pressure below which the knife does not touch the canvas (as in `_KNIFE[7]`); [5] the share of the heights under the sole whose mean is the peaks; [6] h, thinner than which a cut is not counted as a trace; [7] the share of the highest point under the sole from which the paint holds the blade in full measure (thinner — in the measure of the thickness, bare ground does not hold)
 _PIECE = 256
 
 
 def soften(canvas, share, layer=None, region=None):
-    """Вернуть сухому верху краски влажность (шапка модуля). доля 0–1; слой — имя или None (все: глубина считается
-    от поверхности, верхние слои её забирают); область — (x0, y0, x1, y1) или None. Ответ: площадь, где влажность
-    выросла, px."""
+    """To give the dry top of the paint wetness again (the header of the module). share 0–1; layer — a name or None (all of
+    them: the depth is counted from the surface, the upper layers take it); region — (x0, y0, x1, y1) or None. The answer:
+    the area where the wetness grew, px."""
     share = float(clamp(share, 0.0, 1.0))
     if share <= 0.0:
         return 0
@@ -47,7 +53,7 @@ def soften(canvas, share, layer=None, region=None):
     for y0 in range(gy.start, gy.stop, _PIECE):
         for x0 in range(gx.start, gx.stop, _PIECE):
             where = (slice(y0, min(y0 + _PIECE, gy.stop)), slice(x0, min(x0 + _PIECE, gx.stop)))
-            above = None                                           # толщина слоёв над текущим
+            above = None                                           # the thickness of the layers above the current one
             for name in names[::-1]:
                 with_ = canvas.layers[name]
                 h = np.asarray(with_.thickness[where], np.float64)
@@ -55,7 +61,7 @@ def soften(canvas, share, layer=None, region=None):
                     continue
                 if layer is None or name == layer:
                     depth = _SOFTEN[0] if above is None else np.maximum(_SOFTEN[0] - above, 0.0)
-                    reached_mask = np.minimum(h, depth)               # толщина слоя, до которой дошло масло
+                    reached_mask = np.minimum(h, depth)               # the thickness of the layer the oil has reached
                     w = np.asarray(with_.wetness[where], np.float64)
                     wet_amount = np.maximum(h * w, share * reached_mask)
                     w2 = np.where(h > 1e-9, clamp(wet_amount / np.maximum(h, 1e-9), 0.0, 1.0), w)
@@ -72,10 +78,10 @@ def soften(canvas, share, layer=None, region=None):
 
 
 class Pressed:
-    """Ответ `х.прижать`: `прямоугольник` (x0, y0, x1, y1) хода ножа; `под_ножом` — px под лезвием; `срезано` — px, где
-    нож снял краску; `на_нож` — объём срезанного, h·px² (ушёл с холста), `мм3` — он же в мм³; `доля` — срезанное к
-    краске, лежавшей под ножом; `глубже` — самый глубокий срез, мм; `сырого` — доля сырой краски в срезанном;
-    `почему` — слово, если нож ничего не снял."""
+    """The answer of `c.press`: `rectangle` (x0, y0, x1, y1) of the course of the knife; `under_knife` — px under the blade;
+    `cut` — px where the knife took the paint off; `on_knife` — the volume of what was cut, h·px² (it left the canvas), `mm3`
+    — the same in mm³; `share` — what was cut against the paint that lay under the knife; `deeper` — the deepest cut, mm;
+    `wet` — the share of wet paint in what was cut; `why` — a word if the knife took nothing off."""
     __slots__ = ('rectangle', 'under_knife', 'cut', 'on_knife', 'mm3', 'share', 'deeper', 'wet', 'why', '_cells')
 
     def __init__(self, **fields):
@@ -87,34 +93,35 @@ class Pressed:
 
     def __repr__(self):
         if not self.cut:
-            return f'Прижато(ничего не срезано: {self.why})'
-        return (f'Прижато(срезано {self.cut} px из {self.under_knife} под ножом, на нож {self.on_knife:.1f} h·px² '
-                f'({self.mm3:.2f} мм³, {self.share:.0%} краски под ножом), глубже всего {self.deeper:.2f} мм'
-                + (f', сырого в срезанном {self.wet:.0%}' if self.wet else '') + ')')
+            return f'Pressed(nothing was cut: {self.why})'
+        return (f'Pressed(cut {self.cut} px of {self.under_knife} under the knife, onto the knife {self.on_knife:.1f} h·px² '
+                f'({self.mm3:.2f} mm³, {self.share:.0%} of the paint under the knife), the deepest {self.deeper:.2f} mm'
+                + (f', wet in what was cut {self.wet:.0%}' if self.wet else '') + ')')
 
 
 def _plane(S, p, depth_h, px_on_mm):
-    """Высота лезвия на каждом шаге хода (N,). S (N, nu) — толщина краски под кромкой по шагам (шаг 0,5 px),
-    p (N,) — нажим. Подошва — окно шагов длиной `_ПРИЖИМ[1]` мм вокруг кромки. Опора лезвия — краска под подошвой:
-    голый грунт рядом не держит и не тянет вниз. Тело — высота, ниже
-    которой лежит половина опоры (медиана высот с весом точки: от `_ПРИЖИМ[7]` самой высокой — 1, тоньше — в меру
-    толщины), вершины — среднее высот верхних `_ПРИЖИМ[5]` опоры. Где нож оторван (нажим ниже `_ПРИЖИМ[4]`) или под подошвой краски нет — +inf.
-    Окна читаются через px (каждый второй шаг и каждая вторая точка кромки) и считаются кусками шагов: память хода —
-    десятки МБ при любой длине."""
+    """The height of the blade at every step of the course (N,). S (N, nu) — the thickness of the paint under the edge by the
+    steps (a step of 0.5 px), p (N,) — the pressure. The sole — a window of steps `_PRESS[1]` mm long around the edge. The
+    support of the blade — the paint under the sole: bare ground beside it neither holds nor pulls down. The body — the
+    height below which half of the support lies (the median of the heights with the weight of a point: from `_PRESS[7]` of
+    the highest — 1, thinner — in the measure of the thickness), the peaks — the mean of the heights of the upper
+    `_PRESS[5]` of the support. Where the knife is lifted (a pressure below `_PRESS[4]`) or there is no paint under the
+    sole — +inf. The windows are read through px (every second step and every second point of the edge) and counted in
+    pieces of steps: the memory of a course — tens of MB at any length."""
     N, nu = S.shape
     half = max(1, int(round(0.5 * _PRESS[1] * px_on_mm / 0.5)))
-    half += half % 2                                                 # чётная: окно через шаг симметрично вокруг кромки
+    half += half % 2                                                 # even: the window through a step is symmetric around the edge
     touches_flag = p >= _PRESS[4]
-    Sk = np.where(touches_flag[:, None], S, 0.0)[:, ::2]               # под оторванным ножом краска в опору не идёт
+    Sk = np.where(touches_flag[:, None], S, 0.0)[:, ::2]               # under a lifted knife the paint does not go into the support
     Sk = np.pad(Sk, ((half, half), (0, 0)))
-    m = (half + 1) * Sk.shape[1]                                    # точек в окне
+    m = (half + 1) * Sk.shape[1]                                    # points in the window
     top, body, peak = np.full(N, np.inf), np.full(N, np.inf), np.full(N, np.inf)
     piece = max(1, int(4e6 // m))
     for i0 in range(0, N, piece):
         i1 = min(i0 + piece, N)
         windows = np.lib.stride_tricks.sliding_window_view(Sk[i0:i1 + 2 * half], 2 * half + 1, axis=0)[:, :, ::2].reshape(i1 - i0, m)
         row = np.sort(windows, axis=1)
-        retains = clamp(row / np.maximum(_PRESS[7] * row[:, -1:], 1e-12), 0.0, 1.0)   # вес точки в опоре: от четверти самой высокой — полный, тоньше — в меру толщины, грунт — ноль
+        retains = clamp(row / np.maximum(_PRESS[7] * row[:, -1:], 1e-12), 0.0, 1.0)   # the weight of a point in the support: from a quarter of the highest — full, thinner — in the measure of the thickness, ground — zero
         accumulates = np.cumsum(retains, axis=1)
         all_total = accumulates[:, -1]
         exists = row[:, -1] > 1e-9
@@ -125,14 +132,16 @@ def _plane(S, p, depth_h, px_on_mm):
         peak[i0:i1] = np.where(exists, row[:, -1], np.inf)
     force = clamp((p - _PRESS[2]) / (_PRESS[3] - _PRESS[2]), 0.0, 1.0)
     with np.errstate(invalid='ignore'):
-        z = np.maximum(body + (top - body) * (1.0 - force), np.where(force > 0.0, peak - depth_h * np.maximum(force, 1e-9), np.inf))   # глубже `глубина` под самой высокой точкой под подошвой лезвие за ход не садится
+        z = np.maximum(body + (top - body) * (1.0 - force), np.where(force > 0.0, peak - depth_h * np.maximum(force, 1e-9), np.inf))   # deeper than `depth` below the highest point under the sole the blade does not sit in one pass
     return np.where(touches_flag & (force > 0.0) & np.isfinite(body), z, np.inf)
 
 
 def press(canvas, points, width, layer=None, depth=None):
-    """Ход ножа плашмя по лежащей краске: срезать всё выше плоскости лезвия (шапка модуля). точки — (x, y, нажим, …);
-    ширина — длина кромки, px; слой — имя (режется только он и только там, где над ним нет краски другого слоя) или None (сверху вниз все); глубина — мм, не глубже
-    стольких под самой высокой точкой под ножом за ход (None — предела нет, глубину ведёт нажим). Ответ — `Прижато`."""
+    """A pass of the knife flat over the paint lying there: to cut off everything above the plane of the blade (the header of
+    the module). points — (x, y, pressure, …); width — the length of the edge, px; layer — a name (only it is cut, and only
+    where there is no paint of another layer above it) or None (all of them, from the top down); depth — mm, not deeper than
+    that below the highest point under the knife in one pass (None — there is no limit, the pressure leads the depth). The
+    answer — `Pressed`."""
     if not width > 0:
         raise ValueError('press: the knife width must be above zero')
     depth_mm = _PRESS[0] if depth is None else float(depth)
@@ -157,9 +166,9 @@ def press(canvas, points, width, layer=None, depth=None):
     names = list(canvas.layers)
     cuts = [name for name in names if layer is None or name == layer]
     if not cuts:
-        return empty(f'слоя {layer!r} нет' if layer is not None else 'there is no paint on the canvas')
+        return empty(f'there is no layer {layer!r}' if layer is not None else 'there is no paint on the canvas')
     surface = np.asarray(canvas.relief(by0, by1, bx0, bx1, full_level=True), np.float64)
-    # --- кромка по шагам: какие пиксели под ней и на какой высоте она идёт
+    # --- the edge by the steps: which pixels are under it and at what height it goes
     nu = max(2, int(np.ceil(W / 0.5)))
     uu = (np.arange(nu) + 0.5) * (W / nu) - W / 2
     ax, ay = -d[:, 1], d[:, 0]
@@ -167,7 +176,7 @@ def press(canvas, points, width, layer=None, depth=None):
     iy = np.floor(y[:, None] + uu[None, :] * ay[:, None] - by0).astype(np.intp)
     ok = (ix >= 0) & (ix < bw) & (iy >= 0) & (iy < bh)
     S = np.where(ok, surface[clamp(iy, 0, bh - 1), clamp(ix, 0, bw - 1)], np.nan)
-    S = np.where(np.isnan(S), 0.0, S)                              # за краем холста краски нет
+    S = np.where(np.isnan(S), 0.0, S)                              # beyond the edge of the canvas there is no paint
     z = _plane(S, p, np.inf if depth_mm is None else depth_mm / MM_ON_H, pm)
     Z = np.full(bh * bw, np.inf)
     q = (iy * bw + ix)[ok]
@@ -177,16 +186,16 @@ def press(canvas, points, width, layer=None, depth=None):
     Z, under = Z.reshape(bh, bw), under.reshape(bh, bw)
     excess = np.where(np.isfinite(Z), np.maximum(surface - Z, 0.0), 0.0)
     if not (excess > 1e-9).any():
-        resp_ = empty('нож едет по вершинам: выше плоскости лезвия ничего нет (нажим от 0,3 сажает лезвие ниже; '
-                  'ровное место срезать нечем)' if excess.size and under.any() else 'nothing under the knife')
+        resp_ = empty('the knife rides over the peaks: there is nothing above the plane of the blade (a pressure from 0.3 '
+                  'sits the blade lower; an even place has nothing to cut)' if excess.size and under.any() else 'nothing under the knife')
         resp_.under_knife = int(under.sum())
         return resp_
-    # --- срез: сверху вниз по слоям, не больше толщины слоя
+    # --- the cut: from the top down the layers, no more than the thickness of a layer
     canvas._to_records((bx0 + canvas.x0, by0 + canvas.y0, bx1 + canvas.x0, by1 + canvas.y0))
     lay = 0.0
     removed_total, wet = np.zeros((bh, bw)), 0.0
     left = excess.copy()
-    above = np.zeros((bh, bw))                                     # толщина слоёв над текущим, которые не режутся
+    above = np.zeros((bh, bw))                                     # the thickness of the layers above the current one, which are not cut
     for name in names[::-1]:
         with_ = canvas.layers[name]
         h = np.asarray(with_.thickness[where], np.float64)
@@ -194,10 +203,10 @@ def press(canvas, points, width, layer=None, depth=None):
             above = above + h
             continue
         lay += float(h[under].sum())
-        remove = np.where(above > 1e-6, 0.0, np.minimum(left, h))   # под целой краской другого слоя нож не достаёт: там слой не режется
+        remove = np.where(above > 1e-6, 0.0, np.minimum(left, h))   # under the whole paint of another layer the knife does not reach: there the layer is not cut
         if (remove > 0.0).any():
             wet += float(np.minimum(remove, h * np.asarray(with_.wetness[where], np.float64)).sum())
-            if with_.skip is not None:                             # не кроющая плёнка тоньше — светлее
+            if with_.skip is not None:                             # a non-covering film thinner — lighter
                 share = np.where(h > 1e-6, clamp((h - remove) / np.maximum(h, 1e-6), 0.0, 1.0), 1.0)
                 with_.skip[where] = np.power(np.asarray(with_.skip[where], np.float64), share[..., None]).astype(np.float32)
             _remove(with_, where, remove.astype(np.float32))
@@ -206,10 +215,10 @@ def press(canvas, points, width, layer=None, depth=None):
     volume = float(removed_total.sum())
     trace = removed_total > _PRESS[6]
     if volume <= 0.0:
-        resp_ = empty('выше плоскости лезвия краски слоя нет — там грунт или другой слой')
+        resp_ = empty('above the plane of the blade there is no paint of the layer — the ground or another layer is there')
         resp_.under_knife = int(under.sum())
         return resp_
-    ys, xs = np.nonzero(trace)                                    # зеркалу С18: срезано px по клеткам 32 px (`подсказки.КЛЕТКА`)
+    ys, xs = np.nonzero(trace)                                    # to the mirror of C18: the px cut by cells of 32 px (`hints.CELL`)
     indexes, how_much = np.unique(((ys + by0 + canvas.y0) // 32) * 100000 + (xs + bx0 + canvas.x0) // 32, return_counts=True)
     return Pressed(_cells=dict(zip(indexes.tolist(), how_much.tolist())),
                    rectangle=(bx0 + canvas.x0, by0 + canvas.y0, bx1 + canvas.x0, by1 + canvas.y0), under_knife=int(under.sum()),

@@ -1,19 +1,22 @@
-"""О-1 (Д-1, К-13 баланса): на сколько мм пути хватит того, что на кисти, — `к.хватит(…)`, до кладки.
+"""O-1 (D-1, C-13 of the balance): how many mm of the path what is on the brush will cover — `b.enough(…)`, before laying.
 
-Живая краска (`к.набрать(цвет, количество)`) тратится от хода к ходу; модель узнавала, когда добирать, только пробой.
-Здесь проба — на своём стенде в памяти, копией кисти: кисть модели, её холст и журнал не трогаются.
+Live paint (`b.pick(color, amount)`) is spent pass by pass; the model learned when to pick more only by a test. Here the
+test is on a bench of its own in memory, with a copy of the brush: the brush of the model, its canvas and its journal are
+not touched.
 
-Почему стенд, а не таблица. Путь кисти зависит не только от пресета и ширины: от нагрузки, нажима, того, сколько на
-кисти и что на кончиках. Таблица на каждую кисть не снимется; серия ходов стенда — 0,05–0,2 с на ход. От px холста путь
-в мм не зависит (Р-1: запас ворса — в мм; `плоская` 6 мм — 174, 178 и 179 мм при 4, 8 и 16 px/мм), кроме кисти, узкой
-на этом холсте (уже 24 px: её физика держит px — `круглая` 3 мм проходит 51 мм при 4 px/мм и 132 при 8 и 16).
+Why a bench and not a table. The path of a brush depends not only on the preset and the width: on the load, the pressure,
+how much is on the brush and what is on the tips. A table for every brush will not be taken; a series of passes on the
+bench — 0.05–0.2 s per pass. The path in mm does not depend on the px of the canvas (R-1: the supply of the pile — in mm;
+`flat` 6 mm — 174, 178 and 179 mm at 4, 8 and 16 px/mm), except for a brush narrow on this canvas (24 px and narrower: its
+physics holds px — `round_` 3 mm goes 51 mm at 4 px/mm and 132 at 8 and 16).
 
-Стенд: чистый гладкий грунт `ГРУНТ`, масштаб — холста модели (`холст=` или `px_на_мм=`); ходы прямо по `ход_мм`
-(умолчание 40 мм) один за другим без добора, каждый своим рядом (сырое прошлого хода под следующим не лежит); сид
-серии — один на все её ходы (`СИДЫ`, 12 серий). Мерка — `о.закрыто` хода. Порог — `доля` (умолчание 0,5) от закрытого
-первым ходом той же кисти полной свежей загрузкой (`набрать(…, 1)`) той же нагрузкой и нажимом. «Хватит на N мм» —
-путь до места, где закрыто ходов переходит порог: закрыто хода стоит в его середине, между серединами — линейно; до
-середины первого — от закрытого свежей кистью. Ответ — среднее серий, разброс — их σ.
+The bench: clean smooth ground `GROUND`, the scale — of the canvas of the model (`canvas=` or `px_on_mm=`); passes straight
+along `stroke_t_mm` (40 mm by default) one after another without picking, each in its own row (the wet of the previous pass
+does not lie under the next one); the seed of a series — one for all its passes (`SEEDS`, 12 series). The measure —
+`r_.closed` of a pass. The threshold — `share` (0.5 by default) of what the first pass of the same brush closed with a full
+fresh load (`pick(…, 1)`) with the same load and pressure. "Enough for N mm" — the path up to the place where the closed of
+the passes crosses the threshold: the closed of a pass stands in its middle, between the middles — linearly; up to the
+middle of the first — from what a fresh brush closed. The answer — the mean of the series, the spread — their σ.
 """
 import math
 import warnings
@@ -21,13 +24,13 @@ import warnings
 import numpy as np
 
 GROUND = (235, 232, 225)
-SEEDS = tuple(7 * s + 3 for s in range(12))     # сид серии (тот же, что у стенда Приёмки 277 `путь12с.py`)
+SEEDS = tuple(7 * s + 3 for s in range(12))     # the seed of a series (the same as in the bench of Acceptance 277 `path12s.py`)
 SHARE = 0.5
 STROKE_T_MM = 40.0
 STROKES_MM = (5.0, 400.0)
-TO_MM = 2000.0                                  # дальше не меряется: «хватит больше 2000 мм»
-FIELD_MM = 4.0                                   # от края стенда до хода, мм
-ROWS = 12                                      # рядов на одном холсте стенда (дальше — новый)
+TO_MM = 2000.0                                  # not measured further: "it will cover more than 2000 mm"
+FIELD_MM = 4.0                                   # from the edge of the bench to the pass, mm
+ROWS = 12                                      # rows on one canvas of the bench (further — a new one)
 
 
 def _px(brush, canvas, px_on_mm):
@@ -35,8 +38,8 @@ def _px(brush, canvas, px_on_mm):
         return float(canvas.px_on_mm)
     if px_on_mm:
         return float(px_on_mm)
-    raise ValueError('хватит: дай холст= (или px_на_мм=) — стенд кладёт ходы в px холста, а кисть, узкая на нём '
-                     '(уже 24 px), держит px: `круглая` 3 мм полной загрузкой проходит 51 мм при 4 px/мм и 132 при 8')
+    raise ValueError('enough: give canvas= (or px_on_mm=) — the bench lays the passes in px of the canvas, and a brush narrow '
+                     'on it (24 px and narrower) holds px: `round_` 3 mm with a full load goes 51 mm at 4 px/mm and 132 at 8')
 
 
 def _width_px(k_, px):
@@ -44,7 +47,7 @@ def _width_px(k_, px):
 
 
 class _Stand:
-    """Ряды ходов одной серии: холст за холстом по `РЯДОВ` рядов, кисть — своя копия."""
+    """The rows of the passes of one series: canvas after canvas, `ROWS` rows each, the brush — its own copy."""
 
     def __init__(self, brush, px, stroke_t_mm, pressure, load, thinner, seed):
         self.k_, self.px, self.L, self.pressure, self.seed = brush, px, float(stroke_t_mm), pressure, int(seed)
@@ -77,7 +80,7 @@ class _Stand:
 
 
 def _fresh(brush):
-    """Та же кисть с той же краской полной свежей загрузкой, без подобранного на кончиках."""
+    """The same brush with the same paint at a full fresh load, without anything picked up on the tips."""
     from .tool import Loaded
     from .numbers import _BASKETS
     n_ = brush.with_()
@@ -87,7 +90,7 @@ def _fresh(brush):
 
 
 def _path(z_, threshold, L, z0):
-    """мм до места, где закрыто переходит порог: з — закрыто ходов по порядку (последний — ниже порога или нет)."""
+    """The mm up to the place where the closed crosses the threshold: `z_` — the closed of the passes in order (whether the last one is below the threshold or not)."""
     xs = [0.0] + [(i + 0.5) * L for i in range(len(z_))]
     ys = [z0] + list(z_)
     for i in range(1, len(ys)):
@@ -100,35 +103,36 @@ def _path(z_, threshold, L, z0):
 
 def enough(brush, pressure=None, share=SHARE, load=None, stroke_t_mm=STROKE_T_MM, thinner=None,
            canvas=None, px_on_mm=None):
-    """О-1: `к.хватит(…)` — на сколько мм пути хватит живой краски, что сейчас на кисти, — до кладки; кисть, холст и
-    журнал не трогаются. Ходы по `ход_мм` этой кистью, этим нажимом (None — как ход точками (x, y)) и нагрузкой (None —
-    кисти) без добора, пока `закрыто` хода не упадёт ниже `доля` закрытого свежей полной кистью той же нагрузки. Масштаб
-    — холста (`холст=` или `px_на_мм=`, обязателен: стенд — в px холста). Ответ — словарь: 'mm', 'strokes_', 'разброс_мм',
-    'закрыто_свежей', 'threshold', 'закрыто_ходов' (среднее серий по ходам), 'remaining', 'more' (если за `ДО_ММ` не
-    кончилась), … Справочник «Краска на кисти»."""
+    """O-1: `b.enough(…)` — how many mm of the path the live paint now on the brush will cover — before laying; the brush, the
+    canvas and the journal are not touched. Passes along `stroke_t_mm` with this brush, this pressure (None — as a pass by
+    points (x, y)) and load (None — of the brush) without picking, until `closed` of a pass falls below `share` of what a
+    fresh full brush of the same load closed. The scale — of the canvas (`canvas=` or `px_on_mm=`, required: the bench is in
+    px of the canvas). The answer — a dict: 'mm', 'stroke_count', 'spread_mm', 'closed_fresh', 'threshold',
+    'closed_passes' (the mean of the series over the passes), 'remaining', 'more' (if it did not run out within `TO_MM`),
+    … The reference "Paint on the brush"."""
     from .tool import Loaded
     kr = brush._paint
     if not isinstance(kr, Loaded):
-        raise ValueError('хватит: краска на кисти не живая — ' + (
-            'кисть не набрана: `к.набрать(цвет, количество)`' if kr is None else
-            'набрана без количества (или ход с цветом): кисть полна на каждом ходе, хватит её всегда; '
-            'живая — `к.набрать(цвет, 1)`'))
+        raise ValueError('enough: the paint on the brush is not live — ' + (
+            'the brush is not picked: `b.pick(color, amount)`' if kr is None else
+            'picked without an amount (or a pass with a colour): the brush is full on every pass, it will always cover; '
+            'live — `b.pick(color, 1)`'))
     if brush.shape == 'palette_knife':
-        raise ValueError('хватит: мастихин краску не тратит ворсом — путь не меряется')
+        raise ValueError('enough: the palette knife does not spend paint with its pile — the path is not measured')
     px = _px(brush, canvas, px_on_mm)
     L = float(stroke_t_mm)
     if not (STROKES_MM[0] <= L <= STROKES_MM[1]):
-        raise ValueError(f'хватит: ход_мм {L:g} — от {STROKES_MM[0]:g} до {STROKES_MM[1]:g}; ближайшее — '
+        raise ValueError(f'enough: stroke_t_mm {L:g} — from {STROKES_MM[0]:g} to {STROKES_MM[1]:g}; the nearest — '
                          f'{min(max(L, STROKES_MM[0]), STROKES_MM[1]):g}')
     d_ = float(share)
     if not 0.0 < d_ < 1.0:
-        raise ValueError(f'хватит: доля {share} — от 0 до 1, не включая (0,5 — вдвое беднее свежей кисти)')
+        raise ValueError(f'enough: share {share} — from 0 to 1, not including (0.5 — half as rich as a fresh brush)')
     if pressure is not None and not (0.05 <= float(pressure) <= 1.0):
-        raise ValueError(f'хватит: нажим {float(pressure):g} — от 0,05 до 1; None — как ход точками (x, y)')
+        raise ValueError(f'enough: pressure {float(pressure):g} — from 0.05 to 1; None — as a pass by points (x, y)')
     if thinner is not None and not (0.0 <= float(thinner) <= 1.0):
-        raise ValueError(f'хватит: разбавитель {float(thinner):g} — от 0 до 1')
+        raise ValueError(f'enough: thinner {float(thinner):g} — from 0 to 1')
     until = int(math.ceil(TO_MM / L))
-    series_all = []                                  # (стенд, закрыто свежей, закрыто ходов, мм или None)
+    series_all = []                                  # (the bench, the closed of a fresh one, the closed of the passes, the mm or None)
     for seed in SEEDS:
         z0 = _Stand(_fresh(brush), px, L, pressure, load, thinner, seed).stroke_t()
         st, z_, n = _Stand(brush.copy(), px, L, pressure, load, thinner, seed), [], None
@@ -136,7 +140,7 @@ def enough(brush, pressure=None, share=SHARE, load=None, stroke_t_mm=STROKE_T_MM
             z_.append(st.stroke_t())
             n = _path(z_, d_ * z0, L, z0)[0]
         series_all.append([st, z0, z_, n])
-    longer = max(len(with_[2]) for with_ in series_all)     # закрыто по ходам — у всех серий до одного хода
+    longer = max(len(with_[2]) for with_ in series_all)     # the closed over the passes — for all the series up to one pass
     for with_ in series_all:
         while len(with_[2]) < longer:
             with_[2].append(with_[0].stroke_t())
@@ -151,28 +155,29 @@ def enough(brush, pressure=None, share=SHARE, load=None, stroke_t_mm=STROKE_T_MM
              'closed_passes': along_strokes, 'remaining': brush.remaining, 'stroke_t_mm': L, 'px_on_mm': px,
              'pressure': None if pressure is None else float(pressure), 'seed_count': len(SEEDS)}
     if reached < len(SEEDS):
-        resp_['more'] = (f'в {len(SEEDS) - reached} сериях из {len(SEEDS)} закрыто не упало ниже порога за {TO_MM:g} мм: '
-                       f'хватит больше {TO_MM:g} мм')
+        resp_['more'] = (f'in {len(SEEDS) - reached} series of {len(SEEDS)} the closed did not fall below the threshold within {TO_MM:g} mm: '
+                       f'it will cover more than {TO_MM:g} mm')
     return resp_
 
 
 class Load(float):
-    """О-1: ответ `нагрузка_для` у кисти с живой краской — то же число (им и кладут) с полями остатка."""
+    """O-1: the answer of `load_for` for a brush with live paint — the same number (they lay with it) with the fields of the remainder."""
     enough = enough_mm = on_stroke_t = None
 
     def __reduce__(self):
         return float, (float(self),)
 
 
-PX_FORECAST = 8.0                               # px холста прогнозов без `px_на_мм` (как у калибровки)
+PX_FORECAST = 8.0                               # the px of the canvas of forecasts without `px_on_mm` (as in the calibration)
 
 
 def with_remainder(response, brush, pressure, thinner, px_on_mm, length, plan=False):
-    """О-1: прогноз (`нагрузка_для` — число, `план_покрытия` — словарь) и остаток кисти: у кисти без живой краски — ответ
-    как есть (бит в бит), иначе — с путём остатка `хватит` этой нагрузкой и нажимом. длина — мм хода (ряда)."""
+    """O-1: a forecast (`load_for` — a number, `plan_coverage` — a dict) and the remainder of the brush: for a brush without
+    live paint — the answer as it is (bit for bit), otherwise — with the path of the remainder by `enough` with this load
+    and pressure. `length` — the mm of the pass (of the row)."""
     from .tool import Loaded
     if length is not None and not float(length) > 0.0:
-        raise ValueError(f'длина {length} — мм хода (ряда), больше 0')
+        raise ValueError(f'length {length} — the mm of the pass (of the row), more than 0')
     if not isinstance(getattr(brush, '_paint', None), Loaded):
         return response
     n_ = response['load'] if plan else float(response)

@@ -120,8 +120,8 @@ def color_lines(color):
     списком — по краске набора). None — "color": null (мазок набранной краской)."""
     if color is None:
         return {'color': None}
-    from .palette import imena_cveta
-    names = imena_cveta(color)         # М-1: мазок замесом палитры — рядом с цветом имя ("swatch")
+    from .palette import color_names
+    names = color_names(color)         # М-1: мазок замесом палитры — рядом с цветом имя ("swatch")
     d_ = _color_lines(color)
     if names is not None:
         d_['swatch'] = names

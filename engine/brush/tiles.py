@@ -1,20 +1,22 @@
-"""2в, Е-6: поле слоя плитками — плитка заводится, когда в неё пишут не то, что в ней лежит; ровная — одним числом.
+"""2c, E-6: the field of a layer in tiles — a tile is created when something other than what lies in it is written into
+it; an even one — as a single number.
 
-Поле (`Слой.цвет`, `покрытие`, `толщина`, `влажность`, `схват`, `пропуск`, `текучая`) — `Плитки`: читается и пишется,
-как массив numpy (срезы, маски, индексы, арифметика, функции numpy). Срез — копия (собранная из плиток), не вид: менять
-поле — только присваиванием `поле[срез] = …`. Значения те же, бит в бит.
+A field (`Layer.color`, `coverage`, `thickness`, `wetness`, `grip`, `skip_`, `fluid`) — `Tiles`: read and written like a
+numpy array (slices, masks, indices, arithmetic, numpy functions). A slice is a copy (assembled from the tiles), not a
+view: to change the field — only by assigning `field[slice] = …`. The values are the same, bit for bit.
 
-Устройство: арена (плиток по высоте, по ширине, ПЛИТКА, ПЛИТКА[, 3]) — память, которую система даёт страницами, когда
-в них пишут (`np.zeros` или общий mmap ядер), и таблица состояний плиток: 0 — нетронутая (`пусто`), 1 — ровная
-(число в таблице чисел), 2 — своя (в арене). Нетронутую и ровную плитку чтение в арене не трогает — её страницы
-не берутся. На ядрах арена и таблицы — в общей памяти: процесс счёта пишет мазок прямо в них (`окно`); два мазка,
-что идут разом, плиток не делят (`ядра.py` сверяет рамки по сетке плиток)."""
+The construction: an arena (tiles in height, in width, `TILE`, `TILE`[, 3]) — memory the system gives out in pages when
+they are written to (`np.zeros` or the shared mmap of cores), and a table of the states of the tiles: 0 — untouched
+(`empty`), 1 — even (the number in the table of numbers), 2 — its own (in the arena). Reading an untouched or an even
+tile does not touch the arena — its pages are not taken. On cores the arena and the tables are in shared memory: the
+process of the count writes a stroke straight into them (`window`); two strokes that go at once do not share tiles
+(`cores.py` checks the frames against the grid of tiles)."""
 import mmap
 
 import numpy as np
 from numpy.lib.mixins import NDArrayOperatorsMixin
 
-TILE = 64          # сторона плитки, px: «роса» стенда 2в — 11 МБ полей; меньше плитка — больше счёта склейки
+TILE = 64          # the side of a tile, px: the "dew" of the bench 2c — 11 MB of fields; a smaller tile — more assembling to count
 
 
 def _bits(a):
@@ -26,11 +28,11 @@ def _bit(v):
 
 
 def _memory(shape, type_, shared):
-    """Нули: свои или в общей памяти процессов (анонимный mmap): страницы берутся, когда в них пишут."""
+    """Zeros: its own or in the shared memory of the processes (an anonymous mmap): the pages are taken when they are written to."""
     n = int(np.prod(shape)) * np.dtype(type_).itemsize
     if n < 1 << 16:
         return _memory_small(shape, type_, shared)
-    # своя — тоже mmap, не np.zeros: numpy советует системе большие страницы (2 МБ) — одна плитка взяла бы 2 МБ
+    # its own one — also an mmap, not np.zeros: numpy advises the system huge pages (2 MB) — one tile would take 2 MB
     m_ = mmap.mmap(-1, n, flags=mmap.MAP_SHARED if shared else mmap.MAP_PRIVATE)
     return np.frombuffer(m_, dtype=type_, count=int(np.prod(shape))).reshape(shape)
 
@@ -43,14 +45,15 @@ def _memory_small(shape, type_, shared):
 
 
 def along_grid(r):
-    """Прямоугольник (x0, y0, x1, y1) -> он же, расширенный до границ плиток."""
+    """A rectangle (x0, y0, x1, y1) -> the same, expanded to the borders of the tiles."""
     T = TILE
     return (r[0] // T * T, r[1] // T * T, -(-r[2] // T) * T, -(-r[3] // T) * T)
 
 
 class Tiles(NDArrayOperatorsMixin):
-    """Поле слоя (В, Ш) или (В, Ш, 3) float32 плитками ПЛИТКА×ПЛИТКА (шапка модуля). `байт` — сколько памяти полей
-    занято на деле; `окно(гy, гx)` — вид на прямоугольник (та же память, свои координаты)."""
+    """The field of a layer (H, W) or (H, W, 3) float32 in `TILE`×`TILE` tiles (the header of the module). `byte` — how much
+    memory of the fields is really taken; `window(gy, gx)` — a view of a rectangle (the same memory, its own
+    coordinates)."""
 
     __array_priority__ = 20
     dtype = np.dtype(np.float32)
@@ -68,9 +71,9 @@ class Tiles(NDArrayOperatorsMixin):
         self._number = _memory(n_, np.float32, shared)
         self._arena = _memory(n_ + (T, T) + shape[2:], np.float32, shared)
 
-    # ---------------------------------------------------------------- вид и копии
+    # ---------------------------------------------------------------- views and copies
     def window(self, gy, gx):
-        """Вид на прямоугольник поля (срезы без шага): пишет в ту же память."""
+        """A view of a rectangle of the field (slices without a step): it writes into the same memory."""
         y0, y1, _ = gy.indices(self.shape[0])
         x0, x1, _ = gx.indices(self.shape[1])
         in_ = object.__new__(Tiles)
@@ -83,7 +86,7 @@ class Tiles(NDArrayOperatorsMixin):
         if (self._oy, self._ox) != (0, 0) or self.shape[:2] != self._full:
             return Tiles.from_(np.asarray(self), self.empty).__getstate__()
         state_res = np.array(self._state)
-        state_res[state_res == 3] = 1                          # копия: прежнего в арене у неё нет
+        state_res[state_res == 3] = 1                          # a copy: it has no former contents in the arena
         return {'shape': self.shape, 'empty': float(self.empty), 'state_res': state_res, 'count': np.array(self._number),
                 'tiles': self._arena[state_res == 2]}
 
@@ -99,7 +102,7 @@ class Tiles(NDArrayOperatorsMixin):
         return n_
 
     def own_paint(self, shared=False):
-        """Копия поля: своя память (общая=False) или общая память процессов."""
+        """A copy of the field: its own memory (shared=False) or the shared memory of the processes."""
         d_ = self.__getstate__()
         n_ = Tiles(d_['shape'], d_['empty'], shared)
         n_._state[...] = d_['state_res']
@@ -108,8 +111,9 @@ class Tiles(NDArrayOperatorsMixin):
         return n_
 
     def cutout(self, gy, gx):
-        """2г: копия прямоугольника (срезы без шага) плитками той же сетки: своя память — только его плитки (тронутые —
-        копией, ровные — числом); ответ — окно на прямоугольник, координаты окна — как у среза."""
+        """2g: a copy of a rectangle (slices without a step) in tiles of the same grid: its own memory — only its tiles (the
+        touched ones — by a copy, the even ones — by a number); the answer — a window onto the rectangle, the coordinates
+        of the window — as in the slice."""
         T = TILE
         y0, y1, _ = gy.indices(self.shape[0])
         x0, x1, _ = gx.indices(self.shape[1])
@@ -120,14 +124,14 @@ class Tiles(NDArrayOperatorsMixin):
         n_ = Tiles((max(min(ty1 * T, self._full[0]) - ty0 * T, 0), max(min(tx1 * T, self._full[1]) - tx0 * T, 0)) + self.shape[2:],
                    self.empty)
         with_ = np.array(self._state[ty0:ty1, tx0:tx1])
-        with_[with_ == 3] = 1                                  # копия: прежнего в арене у неё нет
+        with_[with_ == 3] = 1                                  # a copy: it has no former contents in the arena
         n_._state[...] = with_
         n_._number[...] = self._number[ty0:ty1, tx0:tx1]
         n_._arena[with_ == 2] = self._arena[ty0:ty1, tx0:tx1][with_ == 2]
         return n_.window(slice(Y0 - ty0 * T, Y1 - ty0 * T), slice(X0 - tx0 * T, X1 - tx0 * T))
 
     def base(self):
-        """2г: всё поле, на которое смотрит окно (своё — оно само): (поле, сдвиг окна по y, по x)."""
+        """2g: the whole field the window looks at (its own — itself): (the field, the shift of the window in y, in x)."""
         resp_ = object.__new__(Tiles)
         resp_.__dict__.update(self.__dict__)
         resp_._oy = resp_._ox = 0
@@ -135,7 +139,7 @@ class Tiles(NDArrayOperatorsMixin):
         return resp_, self._oy, self._ox
 
     def is_outside(self, gy, gx):
-        """2г: есть ли не ноль в поле вне прямоугольника (срезы без шага) — по плиткам, без сборки поля."""
+        """2g: whether there is a non-zero in the field outside the rectangle (slices without a step) — by tiles, without assembling the field."""
         T = TILE
         y0, y1, _ = gy.indices(self.shape[0])
         x0, x1, _ = gx.indices(self.shape[1])
@@ -143,10 +147,10 @@ class Tiles(NDArrayOperatorsMixin):
         oy, ox = self._oy, self._ox
         for ty in range(oy // T, (oy + H - 1) // T + 1) if H and W else ():
             for tx in range(ox // T, (ox + W - 1) // T + 1):
-                ya, yb = max(ty * T, oy) - oy, min(ty * T + T, oy + H) - oy      # плитка в координатах окна
+                ya, yb = max(ty * T, oy) - oy, min(ty * T + T, oy + H) - oy      # a tile in the coordinates of the window
                 xa, xb = max(tx * T, ox) - ox, min(tx * T + T, ox + W) - ox
                 if y0 <= ya and yb <= y1 and x0 <= xa and xb <= x1:
-                    continue                                                    # вся внутри прямоугольника
+                    continue                                                    # the whole one is inside the rectangle
                 with_ = self._state[ty, tx]
                 if with_ != 2:
                     if (self.empty if with_ == 0 else self._number[ty, tx]) != 0:
@@ -161,13 +165,13 @@ class Tiles(NDArrayOperatorsMixin):
 
     @classmethod
     def from_(cls, a, empty=0.0, shared=False):
-        """Поле плитками из массива (В, Ш[, 3]): плитки, равные `пусто`, — без памяти, ровные — числом."""
+        """A field in tiles from an array (H, W[, 3]): the tiles equal to `empty` — without memory, the even ones — by a number."""
         a = np.asarray(a, np.float32)
         p_ = cls(a.shape, empty, shared)
         p_._write(0, a.shape[0], 0, a.shape[1], a)
         return p_
 
-    # ---------------------------------------------------------------- как массив
+    # ---------------------------------------------------------------- as an array
     @property
     def ndim(self):
         return len(self.shape)
@@ -178,7 +182,7 @@ class Tiles(NDArrayOperatorsMixin):
 
     @property
     def nbytes(self):
-        """Как у массива numpy: размер поля целиком. Занятое на деле — `байт`."""
+        """As in a numpy array: the size of the whole field. Really taken — `byte`."""
         return 4 * self.size
 
     @property
@@ -189,7 +193,7 @@ class Tiles(NDArrayOperatorsMixin):
         return self.shape[0]
 
     def __repr__(self):
-        return f'Tiles({self.shape}, своих плиток {int((self._state == 2).sum())}, {self.byte / 1e6:.1f} МБ)'
+        return f'Tiles({self.shape}, own tiles {int((self._state == 2).sum())}, {self.byte / 1e6:.1f} MB)'
 
     def __array__(self, dtype=None, copy=None):
         a = self._assemble(0, self.shape[0], 0, self.shape[1])
@@ -198,7 +202,7 @@ class Tiles(NDArrayOperatorsMixin):
     def copy(self):
         return np.asarray(self)
 
-    def __getattr__(self, name):       # .sum(), .max(), .astype(), .any(axis=…) … — у собранного поля
+    def __getattr__(self, name):       # .sum(), .max(), .astype(), .any(axis=…) … — of the assembled field
         if name.startswith('_'):
             raise AttributeError(name)
         return getattr(np.asarray(self), name)
@@ -229,9 +233,9 @@ class Tiles(NDArrayOperatorsMixin):
             return True
         return bool(self._arena[with_ == 2].any())
 
-    # ---------------------------------------------------------------- плитки
+    # ---------------------------------------------------------------- tiles
     def _key(self, key):
-        """Ключ среза -> (y0, y1, x0, x1, шаг, хвост, сжать) прямоугольника в координатах окна; None — не прямоугольник."""
+        """A slice key -> (y0, y1, x0, x1, the step, the tail, the axes to squeeze) of the rectangle in the coordinates of the window; None — not a rectangle."""
         if not isinstance(key, tuple):
             key = (key,)
         if any(k is Ellipsis for k in key):
@@ -247,7 +251,7 @@ class Tiles(NDArrayOperatorsMixin):
             if isinstance(k, (int, np.integer)) and not isinstance(k, (bool, np.bool_)):
                 k = int(k) + (n if k < 0 else 0)
                 if not 0 <= k < n:
-                    raise IndexError(f'индекс {k} вне поля {n}')
+                    raise IndexError(f'the index {k} is outside the field {n}')
                 axes.append((k, k + 1))
                 step.append(1)
                 compress.append(axis)
@@ -263,7 +267,7 @@ class Tiles(NDArrayOperatorsMixin):
         return axes[0][0], axes[0][1], axes[1][0], axes[1][1], tuple(step), tail, tuple(compress)
 
     def _assemble(self, y0, y1, x0, x1):
-        """Прямоугольник окна -> массив (своя память)."""
+        """A rectangle of the window -> an array (its own memory)."""
         T = TILE
         out = np.empty((max(y1 - y0, 0), max(x1 - x0, 0)) + self.shape[2:], np.float32)
         if y1 <= y0 or x1 <= x0:
@@ -287,7 +291,7 @@ class Tiles(NDArrayOperatorsMixin):
         k_ = self._key(key)
         if k_ is None:
             if isinstance(key, tuple) and len(key) == 2 and all(isinstance(k, np.ndarray) and k.dtype.kind in 'iu' for k in key):
-                iy, ix = key                          # индексы точек: собрать их прямоугольник
+                iy, ix = key                          # the indices of points: assemble their rectangle
                 if iy.size == 0 or ix.size == 0:
                     return np.asarray(self)[key]
                 y0, x0, y1, x1 = int(iy.min()), int(ix.min()), int(iy.max()) + 1, int(ix.max()) + 1
@@ -306,7 +310,7 @@ class Tiles(NDArrayOperatorsMixin):
 
     def __setitem__(self, key, v):
         k_ = self._key(key)
-        if k_ is None or k_[5] or k_[4] != (1, 1):          # маска, индексы, шаг, третья ось: через собранное поле
+        if k_ is None or k_[5] or k_[4] != (1, 1):          # a mask, indices, a step, the third axis: through the assembled field
             a = np.asarray(self)
             a[key] = v
             self._write(0, self.shape[0], 0, self.shape[1], a)
@@ -321,7 +325,7 @@ class Tiles(NDArrayOperatorsMixin):
         self._write(y0, y1, x0, x1, v)
 
     def _tiles(self, y0, y1, x0, x1):
-        """Плитки прямоугольника окна: (ty, tx, срез в плитке, срез в прямоугольнике, плитка ли целиком)."""
+        """The tiles of a rectangle of the window: (ty, tx, the slice in the tile, the slice in the rectangle, whether the tile is whole)."""
         T = TILE
         oy, ox = self._oy, self._ox
         H, W = self._full
@@ -335,18 +339,18 @@ class Tiles(NDArrayOperatorsMixin):
                        (slice(ya - Y0, yb - Y0), slice(xa - X0, xb - X0)), all_)
 
     def _write(self, y0, y1, x0, x1, v):
-        """Записать v (форма прямоугольника, float32) в прямоугольник окна."""
+        """Write v (the shape of the rectangle, float32) into a rectangle of the window."""
         if y1 <= y0 or x1 <= x0:
             return
         for ty, tx, in_tile, v_kuske, all_ in self._tiles(y0, y1, x0, x1):
             self._v_plitku(ty, tx, in_tile, v[v_kuske], all_)
 
     def _v_plitku(self, ty, tx, in_tile, part, all_):
-        # состояния: 0 — нетронутая (в арене нули), 1 — ровная (в арене нули), 2 — своя, 3 — ровная, в арене прежнее
+        # the states: 0 — untouched (zeros in the arena), 1 — even (zeros in the arena), 2 — its own, 3 — even, the former contents in the arena
         with_ = self._state[ty, tx]
         if with_ != 2 or all_:
             b_ = _bits(part)
-            if all_ and (b_ == b_.flat[0]).all():        # плитка переписана целиком и ровно: числом
+            if all_ and (b_ == b_.flat[0]).all():        # the tile is rewritten whole and evenly: by a number
                 b0 = int(b_.flat[0])
                 if b0 == _bit(self.empty) and with_ == 0:
                     return
@@ -356,15 +360,15 @@ class Tiles(NDArrayOperatorsMixin):
             if with_ != 2:
                 was = _bit(self._number[ty, tx] if with_ in (1, 3) else self.empty)
                 if (b_ == was).all():
-                    return                              # пишут то, что в ровной плитке и лежит
-                if with_ == 3 or was != 0:                  # в арене нетронутой и ровной (1) — нули: нулей не писать
+                    return                              # what lies in an even tile is written there
+                if with_ == 3 or was != 0:                  # in the arena of an untouched and an even (1) tile — zeros: do not write zeros
                     self._arena[ty, tx] = np.uint32(was).view(np.float32)
                 self._state[ty, tx] = 2
         self._arena[ty, tx][in_tile] = part
 
     def elementwise(self, where, f):
-        """Применить к прямоугольнику `где` (срезы без шага) функцию f поэлементно (вычесть, обрезать…) — по плиткам,
-        без сборки поля; ровная плитка остаётся числом."""
+        """Apply a function f elementwise to a rectangle `where` (slices without a step) (subtract, clip…) — by tiles, without
+        assembling the field; an even tile stays a number."""
         y0, y1, x0, x1, step, tail, compress = self._key(where)
         assert step == (1, 1) and not tail and not compress
         if y1 <= y0 or x1 <= x0:
@@ -381,7 +385,7 @@ class Tiles(NDArrayOperatorsMixin):
 
 
 def elementwise(field, where, f):
-    """f поэлементно на прямоугольнике `где` поля: у плиток — по плиткам, у массива (участок) — на месте."""
+    """f elementwise on a rectangle `where` of the field: for tiles — by tiles, for an array (a piece) — in place."""
     if isinstance(field, Tiles):
         field.elementwise(where, f)
     else:

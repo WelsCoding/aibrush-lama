@@ -1,51 +1,55 @@
-"""Свет по рельефу краски: нормаль из наклона карты толщины, свет сверху слева,
-матовая часть и слабый блик; Г-2 — переотражение светлой краски, перелив света, что выше белого, к соседям, и
-поверхность (матовое, полуматовое, лак) ключом вывода. Всё в линейном свете."""
+"""Light over the relief of the paint: the normal from the slope of the thickness map, the light from the upper left, the
+matte part and a weak glare; G-2 — the re-reflection of light paint, the overflow of the light that is above white to the
+neighbours, and the surface (matte, semi-matte, varnish) by an output key. Everything in linear light."""
 import numpy as np
 
 from .numbers import _SHADOW
 
-FORCE_ALONG_DEFAULT = 0.40   # сдержанно: на тонкой краске рельеф едва виден, на пастозной читается
-HEIGHT_RELIEF = 2.4       # во сколько пикселей «высоты» идёт единица толщины h
-_LIGHT = np.array([-0.55, -0.62, 0.56])       # сверху слева (y растёт вниз)
+FORCE_ALONG_DEFAULT = 0.40   # restrained: on thin paint the relief is barely seen, on impasto it reads
+HEIGHT_RELIEF = 2.4       # into how many px of height a unit of thickness h goes
+_LIGHT = np.array([-0.55, -0.62, 0.56])       # from the upper left (y grows downwards)
 _LIGHT = _LIGHT / np.linalg.norm(_LIGHT)
 _HALFVECTOR = _LIGHT + np.array([0.0, 0.0, 1.0])
 _HALFVECTOR = _HALFVECTOR / np.linalg.norm(_HALFVECTOR)
 _SHEEN = 24.0
 _GLARE_FLAT = float(_HALFVECTOR[2] ** _SHEEN)
-# п. 20, падающая тень: луч идёт от точки к свету; в плоскости холста — на 1 px, вверх — на столько px высоты
+# p. 20, the cast shadow: the ray goes from the point to the light; in the plane of the canvas — by 1 px, upwards — by so many px of height
 _K_SVETU = (float(_LIGHT[0] / np.hypot(_LIGHT[0], _LIGHT[1])), float(_LIGHT[1] / np.hypot(_LIGHT[0], _LIGHT[1])))
 _LIFT_RAY = float(_LIGHT[2] / np.hypot(_LIGHT[0], _LIGHT[1]))
-SHADOW_ALONG_DEFAULT = 0.0    # выключена; рабочая сила, когда её зовут без числа, — `ТЕНЬ_РАБОЧАЯ`
+SHADOW_ALONG_DEFAULT = 0.0    # off; the working force when it is called without a number — `SHADOW_WORKING`
 SHADOW_WORKING = _SHADOW[7]
-_STEPS = 4              # ступеней сглаживания рельефа для дальних преград: σ, 2σ, 4σ, 8σ
-# Г-2, белила под светом. Шершавая грань отдаёт зрителю сверху меньше света, чем плоская: с наклона свет уходит вбок,
-# на соседние грани, а у граней к свету матовый множитель упирается в белое. Светлая краска возвращает ушедшее:
-# недостача света окна D = 1 − (матовый множитель, сглаженный гауссом σ ПЕРЕЛИВ px) (не меньше 0) приходит назад на
-# долю альбедо — цвет c светит c · (м + ПЕРЕОТРАЖЕНИЕ · c · D). ПЕРЕОТРАЖЕНИЕ 1 — белое возвращает всю недостачу
-# (свет окна сохраняется, светлее плоского шершавое не станет); тёмная краска (c → 0) почти ничего, тень борозд прежняя.
+_STEPS = 4              # steps of smoothing of the relief for far obstacles: σ, 2σ, 4σ, 8σ
+# G-2, white lead under light. A rough facet gives the viewer above less light than a flat one: from a slope the light goes
+# aside, onto the neighbouring facets, and at the facets turned to the light the matte factor runs into white. Light paint
+# gives back what went away: the shortfall of the light of the window D = 1 − (the matte factor, smoothed by a gaussian of σ
+# FLOW px) (not less than 0) comes back by the share of the albedo — the colour c shines c · (m + RE_REFLECTION · c · D).
+# RE_REFLECTION 1 — white gives back the whole shortfall (the light of the window is kept, a rough one will not become
+# lighter than a flat one); dark paint (c → 0) almost nothing, the shadow of the grooves stays as it was.
 RE_REFLECTION = 1.0
-# Свет выше белого (1 в линейном) экран не покажет; обрезанный, он пропадал, а тёмные грани оставались — белила серели
-# (−6,4 L под светом 0,4, тычки в три слоя −12). Избыток каждого канала переливается поровну в соседние пиксели, где
-# до белого есть место (гаусс σ ПЕРЕЛИВ px; на холсте 8 px/мм — 1 мм): разница тонов между ними не сжимается, тычки
-# отдельные, свет окна сохраняется, белое не выше белого.
+# Light above white (1 in linear) a screen will not show; clipped, it went away, and the dark facets stayed — white lead
+# went grey (−6.4 L under a light of 0.4, dabs in three layers −12). The excess of every channel overflows equally into
+# the neighbouring pixels where there is room up to white (a gaussian of σ FLOW px; on a canvas of 8 px/mm — 1 mm): the
+# difference of tones between them is not squeezed, the dabs stay separate, the light of the window is kept, white is not
+# above white.
 FLOW = 8.0
-# Г-2, поверхность ключом вывода: (блеск — показатель блика, доля блика на силу света, насыщение — степень цвета
-# в линейном (масло и лак убирают рассеяние с поверхности: цвет глубже), дымка — доля рассеяния с сухой поверхности
-# (белёсый налёт матового)). None — умолчание: слабый узкий блик без дымки (на глаз сухое, как 'матовое'); журнал и слои ключ не трогает.
+# G-2, the surface by an output key: (sheen — the exponent of the glare, the share of the glare per the force of the light,
+# saturation — the exponent of the colour in linear (oil and varnish take the scattering off the surface: the colour is
+# deeper), haze — the share of the scattering off a dry surface (the whitish film of a matte one)). None — the default: a
+# weak narrow glare without haze (to the eye dry, like 'matte'); the journal and the layers are not touched by the key.
 SURFACE = {
     None: (24.0, 0.10, 1.0, 0.0),
     'matte': (6.0, 0.02, 1.0, 0.035),
     'semi_matte': (16.0, 0.40, 1.06, 0.0),
     'varnish': (40.0, 1.20, 1.12, 0.0),
 }
-FIELD_SHADOWS = int(_SHADOW[6]) + sum(int(np.ceil(3.0 * v)) for v in [_SHADOW[1]] + [_SHADOW[1] * 2 ** k * np.sqrt(3.0) for k in range(_STEPS - 1)]) + 1   # px: столько соседей нужно точке, чтобы её тень не зависела от обреза
+FIELD_SHADOWS = int(_SHADOW[6]) + sum(int(np.ceil(3.0 * v)) for v in [_SHADOW[1]] + [_SHADOW[1] * 2 ** k * np.sqrt(3.0) for k in range(_STEPS - 1)]) + 1   # px: so many neighbours a point needs for its shadow not to depend on the crop
 
 
 def _smooth(a, σ):
-    """Гауссово сглаживание (В, Ш) с повтором края; ядро обрезано на 3σ.
-    М-9: суммы копятся кусками по `_СТРОК` строк — кусок с ядром лежит в кэше процессора; порядок сложения у каждого
-    пикселя прежний, значения те же бит в бит, а счёт широкой полосы вчетверо быстрее."""
+    """Gaussian smoothing (H, W) with the edge repeated; the kernel is cut at 3σ.
+    M-9: the sums are accumulated in pieces of `_STR` rows — a piece with the kernel lies in the cache of the processor; the
+    order of addition at every pixel is the former one, the values are the same bit for bit, and counting a wide band is
+    four times faster."""
     r = int(np.ceil(3.0 * σ))
     if r < 1:
         return a
@@ -68,16 +72,17 @@ def _smooth(a, σ):
     return a
 
 
-_STR = 8     # М-9: строк в куске `_сгладить`
+_STR = 8     # M-9: rows in a piece of `_smooth`
 
 
 def shadow_relief(h, force):
-    """П. 20. Множитель падающей тени по карте толщины h (В, Ш): 1 — точка видит свет, 1 − сила — в полной тени.
+    """P. 20. The factor of the cast shadow over the thickness map h (H, W): 1 — the point sees the light, 1 − force — in full
+    shadow.
 
-    Точка темнеет, когда на луче от неё к свету (`_СВЕТ`) рельеф стоит выше луча; полутень — по тому, на сколько
-    преграда выше луча, и шире с расстоянием до преграды. Считается только из h; на плоском — ровно 1.
-    За краем массива преград нет; чтобы кусок совпал с тем же местом целого, вызывающий даёт поле
-    `ПОЛЕ_ТЕНИ` px (или край холста)."""
+    A point darkens when on the ray from it to the light (`_LIGHT`) the relief stands above the ray; the penumbra — by how
+    much the obstacle is above the ray, and wider with the distance to the obstacle. It is counted from h only; on a flat
+    one — exactly 1. Beyond the edge of the array there are no obstacles; for a piece to match the same place of the whole,
+    the caller gives a field of `FIELD_SHADOWS` px (or the edge of the canvas)."""
     h = np.asarray(h, dtype=np.float32)
     one = np.ones(h.shape, np.float32)
     if not force or h.size == 0:
@@ -88,15 +93,15 @@ def shadow_relief(h, force):
     if step_count < 1:
         return one
     V_, SH_ = H.shape
-    # источник света не точка: чем дальше преграда, тем шире её полутень и вбок — дальние преграды берутся
-    # с рельефа, сглаженного сильнее (σ, 2σ, 4σ, …; между ступенями — по прямой)
+    # the light source is not a point: the farther the obstacle, the wider its penumbra and to the side — far obstacles are
+    # taken from the relief smoothed more strongly (σ, 2σ, 4σ, …; between the steps — linearly)
     grade_count, fields = [H], []
     while σ * 2 ** (len(grade_count) - 1) < σ + aside * step_count and len(grade_count) < _STEPS:
         k = len(grade_count)
         grade_count.append(_smooth(grade_count[-1], σ * 2 ** (k - 1) * np.sqrt(3.0)))
     for a in grade_count:
-        fields.append(np.pad(a, step_count + 1, mode='constant', constant_values=-1e6))   # за краем преград нет
-    above = np.zeros_like(H)                     # наибольшая доля тени по лучу
+        fields.append(np.pad(a, step_count + 1, mode='constant', constant_values=-1e6))   # beyond the edge there are no obstacles
+    above = np.zeros_like(H)                     # the greatest share of the shadow along the ray
     for t in range(1, step_count + 1):
         ox, oy = t * _K_SVETU[0], t * _K_SVETU[1]
         ix, iy = int(np.floor(ox)), int(np.floor(oy))
@@ -113,33 +118,35 @@ def shadow_relief(h, force):
             v *= np.float32(weight)
             with_ = v if with_ is None else with_ + v
         with_ -= H
-        with_ -= np.float32(t * _LIFT_RAY + threshold)   # на столько преграда выше луча, px высоты; ниже порога тени не кладёт
-        with_ *= np.float32(1.0 / (softness + growth * t))   # полутень шире с расстоянием
+        with_ -= np.float32(t * _LIFT_RAY + threshold)   # by so much the obstacle is above the ray, px of height; below the threshold it casts no shadow
+        with_ *= np.float32(1.0 / (softness + growth * t))   # the penumbra is wider with the distance
         np.clip(with_, 0.0, 1.0, out=with_)
-        with_ *= np.float32(1.0 - t / (limit + 1.0))   # дальняя тень слабее, к пределу сходит на нет
+        with_ *= np.float32(1.0 - t / (limit + 1.0))   # the far shadow is weaker, it fades to nothing towards the limit
         np.maximum(above, with_, out=above)
     above = above * above * (3.0 - 2.0 * above)
     return (1.0 - np.float32(force) * above).astype(np.float32)
 
 
 def surface_output(surface):
-    """Г-2: (блеск, доля блика, насыщение, дымка) ключа поверхности; неизвестный ключ — ValueError с перечнем."""
+    """G-2: (sheen, the share of the glare, the saturation, the haze) of a surface key; an unknown key — a ValueError with the
+    list."""
     if surface not in SURFACE:
-        raise ValueError(f"surface={surface!r}: одно из {[k_ for k_ in SURFACE if k_]} или None (умолчание: слабый узкий блик без дымки)")
+        raise ValueError(f"surface={surface!r}: one of {[k_ for k_ in SURFACE if k_]} or None (the default: a weak narrow glare without haze)")
     return SURFACE[surface]
 
 
 def factors(h, force=FORCE_ALONG_DEFAULT, shadow=SHADOW_ALONG_DEFAULT, without=None, surface=None):
-    """По карте толщины h (В, Ш) — матовый множитель (1 на плоском) и добавка блика (0 на плоском).
-    тень — сила падающей тени (п. 20): 0 — её нет, всё как было; больше — матовый множитель и блик темнеют там,
-    куда рельеф кладёт тень (`свет.тень_рельефа`; куску нужно поле `ПОЛЕ_ТЕНИ` px).
-    без — (по x, по y), К9: наклон, которого в h быть не должно (ступень у кромки верхнего слоя над толщей нижних,
-    `Холст._без_канавы`), — вычитается из наклона h; None — нечего вычитать.
+    """Over the thickness map h (H, W) — the matte factor (1 on a flat one) and the addition of the glare (0 on a flat one).
+    shadow — the force of the cast shadow (p. 20): 0 — there is none, everything as it was; more — the matte factor and the
+    glare darken where the relief casts a shadow (`light.shadow_relief`; the piece needs a field of `FIELD_SHADOWS` px).
+    without — (in x, in y), C9: the slope that must not be in h (the step at the edge of the upper layer over the body of
+    the lower ones, `Canvas._without_ditches`), — is subtracted from the slope of h; None — there is nothing to subtract.
 
-    поверхность — Г-2, ключ вывода (`ПОВЕРХНОСТИ`): блеск и доля блика; None — умолчание: слабый узкий блик без дымки.
+    surface — G-2, an output key (`SURFACE`): the sheen and the share of the glare; None — the default: a weak narrow glare
+    without haze.
 
-    Края массива считаются односторонней разностью; вызывающий даёт поле в 1 px,
-    если режет картинку полосами."""
+    The edges of the array are counted by a one-sided difference; the caller gives a field of 1 px if it cuts the picture
+    into bands."""
     h = np.asarray(h, dtype=np.float32)
     gx = np.empty_like(h)
     gy = np.empty_like(h)
@@ -178,16 +185,17 @@ def factors(h, force=FORCE_ALONG_DEFAULT, shadow=SHADOW_ALONG_DEFAULT, without=N
 
 
 def field_flow():
-    """px: радиус гаусса `ПЕРЕЛИВ` (по нынешнему значению). Картинке куска нужно поле в два таких радиуса сверх поля
-    света (`вывести` — недостача окна, `перелить` — перелив), чтобы кусок совпал с тем же местом целого."""
+    """px: the radius of the gaussian `FLOW` (by the present value). A picture of a piece needs a field of two such radii beyond
+    the field of the light (`shortfall` — the shortfall of the window, `pour` — the overflow), for the piece to match the
+    same place of the whole."""
     return int(np.ceil(3.0 * FLOW))
 
 
 def pour(k_):
-    """Г-2. к (В, Ш, 3) линейный свет -> тот же, но не выше 1: избыток над белым каждого канала уходит поровну в
-    соседние пиксели этого канала, где до 1 есть место (гаусс σ `ПЕРЕЛИВ` px). Свет в окне сохраняется, пока места
-    хватает; разница тонов у непереполненных не меняется. Без избытка — тот же массив; дальше `поле_перелива()` px от
-    избытка — бит в бит."""
+    """G-2. k_ (H, W, 3) linear light -> the same, but not above 1: the excess over white of every channel goes equally into
+    the neighbouring pixels of that channel where there is room up to 1 (a gaussian of σ `FLOW` px). The light in the window
+    is kept while the room lasts; the difference of tones of the not-overfilled ones does not change. Without an excess —
+    the same array; farther than `field_flow()` px from the excess — bit for bit."""
     if not (k_ > 1.0).any():
         return k_
     resp_ = np.minimum(k_, np.float32(1.0))
@@ -205,16 +213,16 @@ def pour(k_):
 
 
 def shortfall(m_):
-    """Г-2. Недостача света окна по матовому множителю м (В, Ш): 1 − м, сглаженный гауссом σ `ПЕРЕЛИВ` px, не меньше 0
-    (меньше 1e-5 — 0: на плоском ровно 0)."""
+    """G-2. The shortfall of the light of the window over the matte factor m_ (H, W): 1 − m_, smoothed by a gaussian of σ
+    `FLOW` px, not less than 0 (less than 1e-5 — 0: on a flat one exactly 0)."""
     D = np.float32(1.0) - _smooth(np.asarray(m_, np.float32), FLOW)
     D[D < 1e-5] = 0.0
     return D
 
 
 def derive(color, m_, b_, D, surface=None):
-    """Г-2. Освещённый цвет до перелива: цвет (В, Ш, 3) линейный, м, б — из `множители`, D — `недостача(м)`.
-    Переотражение светлой краски (`ПЕРЕОТРАЖЕНИЕ`), насыщение и дымка поверхности, блик."""
+    """G-2. The lit colour before the overflow: the colour (H, W, 3) linear, m_, b_ — from `factors`, D — `shortfall(m_)`.
+    The re-reflection of light paint (`RE_REFLECTION`), the saturation and the haze of the surface, the glare."""
     saturation, haze = surface_output(surface)[2:]
     if saturation != 1.0:
         color = np.power(np.clip(color, 0.0, None), np.float32(saturation))
@@ -229,18 +237,19 @@ def derive(color, m_, b_, D, surface=None):
 
 
 def light_up(color, h, force=FORCE_ALONG_DEFAULT, shadow=SHADOW_ALONG_DEFAULT, surface=None):
-    """цвет (В, Ш, 3) линейный, h (В, Ш) -> освещённый цвет, не выше белого (Г-2: переотражение, перелив,
-    поверхность). тень — сила падающей тени (п. 20), 0 — нет. Как `Холст.картинка`, но края массива без соседей."""
+    """The colour (H, W, 3) linear, h (H, W) -> the lit colour, not above white (G-2: the re-reflection, the overflow, the
+    surface). shadow — the force of the cast shadow (p. 20), 0 — none. As `Canvas.picture`, but the edges of the array
+    without neighbours."""
     m_, b_ = factors(h, force, shadow, surface=surface)
     return pour(derive(np.asarray(color, np.float32), m_, b_, shortfall(m_), surface))
 
 
 def layer_light(h, force=FORCE_ALONG_DEFAULT, shadow=SHADOW_ALONG_DEFAULT, without=None):
-    """Серый слой света в гамме sRGB 0..1, нейтраль 0,5 — класть поверх цвета
-    в режиме «Жёсткий свет» (Hard Light): ниже 0,5 — умножение (точно наш матовый
-    множитель), выше — осветление (точно на среднем тоне, на прочих приближённо).
-    тень — сила падающей тени (п. 20), 0 — нет: тень входит в тот же слой. без — как у `множители` (К9)."""
+    """A grey layer of light in the sRGB gamma 0..1, the neutral 0.5 — to be laid over the colour in the Hard Light mode:
+    below 0.5 — multiplication (exactly our matte factor), above — lightening (exactly on the middle tone, approximately
+    on the others). shadow — the force of the cast shadow (p. 20), 0 — none: the shadow enters the same layer. without —
+    as in `factors` (C9)."""
     m_, b_ = factors(h, force, shadow, without)
-    full_level = m_ + b_ * 4.0                       # блик на среднем тоне
+    full_level = m_ + b_ * 4.0                       # the glare on the middle tone
     gamma = np.power(np.clip(full_level, 0.0, None), 1.0 / 2.2)
     return np.clip(0.5 * gamma, 0.0, 1.0).astype(np.float32)
