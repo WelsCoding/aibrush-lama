@@ -100,7 +100,7 @@ class _Reader(pickle._Unpickler):
             raise Foreign(f'array of class {_name(arg[0]) if isinstance(arg, tuple) and arg else "?"}')
         pickle._Unpickler.load_reduce(self)
 
-    def _novyi(self):
+    def _new(self):
         k_ = self.stack[-2]
         if not (isinstance(k_, type) and k_ in _tables()[2]):
             raise Foreign(f'object of class {_name(k_)}')
@@ -125,7 +125,7 @@ class _Reader(pickle._Unpickler):
 
     dispatch = dict(pickle._Unpickler.dispatch)
     dispatch[pickle.REDUCE[0]] = _call
-    dispatch[pickle.NEWOBJ[0]] = _novyi
+    dispatch[pickle.NEWOBJ[0]] = _new
     dispatch[pickle.NEWOBJ_EX[0]] = _novyi_s_imenami
     dispatch[pickle.BUILD[0]] = _state
     for _code in (pickle.INST, pickle.OBJ, pickle.EXT1, pickle.EXT2, pickle.EXT4):

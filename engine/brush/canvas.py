@@ -918,7 +918,7 @@ class Canvas:
         elif getattr(self, '_outside_journal', False):
             self._outside_journal = 'strokes'
         self._counter += 1
-        novyi_sloi = layer not in self._layers
+        new_layer = layer not in self._layers
         self._layer(layer)
         p_ = self._p_()
         if p_ is not None:
@@ -927,7 +927,7 @@ class Canvas:
             c_ = color if color is not None else (pick[0] if pick is not None and pick[2] is brush._paint else None)
             mix = imena_cveta(c_) is not None
         label = None if p_ is None else p_.stroke_accepted(self, points, brush, load, layer, self._subject if subject is None else subject,
-                                                       novyi_sloi, paints, name_brushes if zh_ is not None else None, mix,
+                                                       new_layer, paints, name_brushes if zh_ is not None else None, mix,
                                                        self._stage if stage is None else stage)
         if (brush.width_mm is not None or brush.step_mm is not None) and self.px_on_mm is None:
             raise ValueError('кисть в мм: у холста не задан px_на_мм')
@@ -1102,9 +1102,9 @@ class Canvas:
                 kind = cause.split(':')[0].split(' — ')[0]
                 if kind.startswith('нажим до'):
                     kind = 'нажим ниже порога касания'
-                pustye = self.__dict__.setdefault('empties', {})
-                pustye[kind] = pustye.get(kind, 0) + 1
-                if pustye[kind] == 1:     # v4, 1д: одно слово на вид причины, дальше — счёт (`х.пустые`)
+                empty_strokes = self.__dict__.setdefault('empties', {})
+                empty_strokes[kind] = empty_strokes.get(kind, 0) + 1
+                if empty_strokes[kind] == 1:     # v4, 1д: одно слово на вид причины, дальше — счёт (`х.пустые`)
                     warnings.warn(Emptystroke('мазок не оставил следа: ' + cause + f' (дальше «{kind}» — без слов, счёт — х.пустые)'), stacklevel=level)
         if z_ is not None and '_p_' in z_:
             p_ = self._p_()
@@ -1112,10 +1112,10 @@ class Canvas:
                 p_.stroke_lay(self, z_['_p_'], meas, kind, at_once)
 
     @property
-    def pustye(self):
+    def empty_strokes(self):
         """v4, 1д: сколько мазков этого холста не оставили следа — по виду причины {вид: число}. Слово `ПустойМазок`
         звучит на первый мазок каждого вида, дальше — только счёт."""
-        self._taken('pustye')
+        self._taken('empty_strokes')
         self._border()
         return dict(getattr(self, 'empties', {}))
 
@@ -1911,7 +1911,7 @@ class Canvas:
                 h_._hand = _hand_along_handle(journal)       # Рм-3: рука.json; человек и зерно — из журнала, если там есть
                 if h_._hand is not None:
                     h_.journal.line({'note': 'hand', 'arm': h_._hand.header()})
-                h_._hints = Hints(h_, _hints_enabled(hints), journal, novyi=False)
+                h_._hints = Hints(h_, _hints_enabled(hints), journal, fresh=False)
                 if h_._hints.on:
                     h_._hints.loaded(h_, path, h_._counter)    # 5б: С3 — пуск с этого сохранения
             elif isinstance(path, (str, os.PathLike)) and os.path.isfile(os.fspath(path) + '.path_journal'):

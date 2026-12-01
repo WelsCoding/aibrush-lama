@@ -383,16 +383,16 @@ class Burden:
         6а-1 (струи): ношей — не больше `место` (что сойдёт в струи). Не вместившееся у тощей кисти мешается в каплю
         (доля `в_каплю`: на кончике место есть), у полной — уходит вверх по ворсу и мешается с запасом (`из_запаса`)."""
         v_noshu = CH_._MERGE_PULLS[0] * foreign_side if spot is None else np.minimum(CH_._MERGE_PULLS[0] * foreign_side, spot)
-        novyi = self.volume + v_noshu
-        self.ks = (self.ks * self.volume[:, None] + ks_canvas * v_noshu[:, None]) / np.maximum(novyi, 1e-12)[:, None]
-        self.volume = novyi
-        self.behind_step = np.where(v_noshu > 0.0, novyi / self.step_count, self.behind_step)
+        fresh = self.volume + v_noshu
+        self.ks = (self.ks * self.volume[:, None] + ks_canvas * v_noshu[:, None]) / np.maximum(fresh, 1e-12)[:, None]
+        self.volume = fresh
+        self.behind_step = np.where(v_noshu > 0.0, fresh / self.step_count, self.behind_step)
         if spot is None:
             return foreign_side - v_noshu
         up = (1.0 - into_drop) * (CH_._MERGE_PULLS[0] * foreign_side - v_noshu)
-        novyi = self.up + up
-        self.up_ks = (self.up_ks * self.up[:, None] + ks_canvas * up[:, None]) / np.maximum(novyi, 1e-12)[:, None]
-        self.up = novyi
+        fresh = self.up + up
+        self.up_ks = (self.up_ks * self.up[:, None] + ks_canvas * up[:, None]) / np.maximum(fresh, 1e-12)[:, None]
+        self.up = fresh
         return foreign_side - v_noshu - up
 
     def from_supply(self, own_paint, ks_own, supply):

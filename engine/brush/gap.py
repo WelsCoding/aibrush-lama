@@ -18,7 +18,7 @@ BRIGHTNESS = np.array([0.2126, 0.7152, 0.0722], np.float32)
 
 
 class Gap:
-    """The answer of `c.gap`: `.map_` — float32 (H, W) of the region, 0–1; `.holes` — a list of dicts by falling area:
+    """The answer of `c.gap_map`: `.map_` — float32 (H, W) of the region, 0–1; `.holes` — a list of dicts by falling area:
     'frame' (x0, y0, x1, y1 of the canvas), 'center' (x, y), 'area' px, 'gap' (the mean of the map inside the hole),
     'at_edge' (the hole touches the edge of the region — it may be just the edge of the zone); `.summary` — 'gap_map'
     (the mean of the map), 'share' (the share of pixels from the threshold on), 'hole_count', 'in_holes' px, 'through'

@@ -79,14 +79,14 @@ def _lines_range(v):
 
 
 def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None, mix=None, region=None, delete=False,
-                   color=None, novyi_zames=None, dL=0.0, dC=0.0, dh=0.0, warmer=0.0, shift=None, load=None,
+                   color=None, new_swatch=None, dL=0.0, dC=0.0, dh=0.0, warmer=0.0, shift=None, load=None,
                    pressure=None, nazhim_v=None, width=None):
     """Правка строк журнала (список строк) у мазков по фильтру. Ответ — (новые строки, номера правленых, описание).
     Мазок — строка с "ctrl", "points" или "core"; фильтр — диапазон строк ("4-200" или (4, 200)), слой, этап и объект
     (без своих полей — от пометки выше), замес ("swatch"), область (точка пути внутри). Тон (dL, dC — OKLab, dh — °,
     теплее — b OKLab) у мазка с замесом — от цвета замеса на его месте журнала, замес снимается."""
     range_ = _lines_range(stroki_s)
-    if not any([delete, color is not None, novyi_zames, dL, dC, dh, warmer, shift, load is not None, pressure is not None,
+    if not any([delete, color is not None, new_swatch, dL, dC, dh, warmer, shift, load is not None, pressure is not None,
                 nazhim_v is not None, width is not None]):
         raise ValueError('правка: не сказано, что править (удалить, цвет, замес, dL/dC/dh/теплее, сдвиг, нагрузка, нажим, ширина)')
     new_cells, fixed_report, txt, mixes = list(journal_rows), [], {'stage': None, 'object': None}, {}
@@ -121,8 +121,8 @@ def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None,
                 z_.pop('colors', None)
                 z_.pop('swatch', None)
                 z_['color'] = [float(v) for v in color]
-            if novyi_zames is not None:
-                z_['swatch'] = str(novyi_zames)
+            if new_swatch is not None:
+                z_['swatch'] = str(new_swatch)
             if dL or dC or dh or warmer:
                 if isinstance(z_.get('swatch'), str):
                     if z_['swatch'] not in mixes:
@@ -164,7 +164,7 @@ def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None,
             new_cells[number - 1] = json.dumps(z_, ensure_ascii=False, separators=(',', ':')) + ('\n' if line.endswith('\n') else '')
             fixed_report.append(number)
     what = {k_: v for k_, v in dict(journal_rows=stroki_s, layer=layer, stage=stage, subject=subject, mix=mix, region=region,
-                                 delete=delete or None, color=color, novyi_zames=novyi_zames, dL=dL or None, dC=dC or None,
+                                 delete=delete or None, color=color, new_swatch=new_swatch, dL=dL or None, dC=dC or None,
                                  dh=dh or None, warmer=warmer or None, shift=shift, load=load, pressure=pressure,
                                  nazhim_v=nazhim_v, width=width).items() if v is not None}
     return new_cells, fixed_report, what
@@ -715,7 +715,7 @@ def main(argv=None):
     response = fix(but_.journal, out=but_.out, folder=but_.checkpoints, scale=but_.scale, preset=but_.preset, seed=but_.seed, cores=but_.cores,
                     path_png=but_.before_after, print_=lambda s: print(s, file=sys.stderr),
                     stroki_s=but_.lines, layer=but_.layer, stage=but_.stage, subject=but_.object, mix=but_.swatch, region=but_.area,
-                    delete=but_.delete, color=but_.color, novyi_zames=but_.set_swatch, dL=but_.dL, dC=but_.dC, dh=but_.dh, warmer=but_.warmer,
+                    delete=but_.delete, color=but_.color, new_swatch=but_.set_swatch, dL=but_.dL, dC=but_.dC, dh=but_.dh, warmer=but_.warmer,
                     shift=but_.move, load=load, pressure=but_.pressure, nazhim_v=but_.pressure_mul, width=but_.size)
     print(response)
 

@@ -33,7 +33,7 @@ _READ = _ALONG_REQUEST + ('color', 'body', 'closed', 'wet_data', 'foreign', 'gre
 class Response(tuple):
     """The answer of `Canvas.stroke`: the rectangle written (x0, y0, x1, y1) — as a tuple — and what came out:
 
-    color     — the tone of the trace on the canvas, as `c.average` gives it: {'L', 'C', 'h', 'rgb', 'hex'}; the mean
+    color     — the tone of the trace on the canvas, as `c.mean` gives it: {'L', 'C', 'h', 'rgb', 'hex'}; the mean
                 tone of the canvas (without the light of the relief, through the layers above) over the painted pixels
                 of the trace — where the coverage of the new film is not below half the level of the body (if there are
                 more than 16 thousand of them, every k-th). None — no trace is visible;

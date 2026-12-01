@@ -158,7 +158,7 @@ def _branch(h_, piece, i, region, on_disk=False):
                                     _OWN if z_[4] is d_.get('_paint') else z_[4], z_[5] if len(z_) > 5 else None))
     layers = {name: {p_: _outward(getattr(with_, p_)) for p_ in Layer._ALL} for name, with_ in at_._layers.items()}
     data = {'layers': layers, 'counter': at_._counter, 'replays': at_._replays, 'stage': at_._stage, 'subject': at_._subject,
-              'pustye': dict(getattr(at_, 'empties', {})), 'brushes': brushes, 'journal': journal_rows}
+              'empty_strokes': dict(getattr(at_, 'empties', {})), 'brushes': brushes, 'journal': journal_rows}
     try:
         otvet_b = pickle.dumps(response, 5)
     except Exception as e:                   # noqa: BLE001
@@ -443,7 +443,7 @@ def _on_disk(h_, vv, to_folder):
     rep = imprint(h_, vv[0].region)
     zh_ = getattr(h_, 'journal', None)
     journal_to = None if zh_ is None else _json({'brushes': zh_.number, 'stage': zh_.stage, 'subject': zh_.subject})
-    pustye_do = dict(getattr(h_, 'empties', {}))
+    empty_before = dict(getattr(h_, 'empties', {}))
     panels, signatures = [view(h_, vv[0].region)], ['холст сейчас']
     for in_ in vv:
         dest = os.path.join(folder, str(in_.number))
@@ -452,7 +452,7 @@ def _on_disk(h_, vv, to_folder):
         _write_atomically(os.path.join(dest, 'variant.pkl'), zlib.compress(pickle.dumps(
             {'format': FORMAT, 'number': in_.number, 'region': in_.region, 'picture': in_.picture,
              'response': pickle.dumps(in_.response, 5), 'words': in_.words, 'sameness': in_.sameness, 'data': in_._data,
-             'imprint': rep, 'journal_to': journal_to, 'pustye_do': pustye_do}, 5), 3))
+             'imprint': rep, 'journal_to': journal_to, 'empty_before': empty_before}, 5), 3))
         a8 = _to_8(np.clip(from_linear(in_.picture) * 255.0, 0.0, 255.0))
         _png(os.path.join(dest, 'picture.png'), a8)
         zh_fail = os.path.join(dest, 'journal.jsonl')
@@ -516,7 +516,7 @@ def read(path, own_paint=False):
         in_.number, in_.region, in_.picture, in_.words = z_['number'], tuple(z_['region']), z_['picture'], z_['words']
         in_.response, in_.sameness, in_.folder = _from_disk(z_['response'], 'в ответе куска', file_name, own_paint), z_['sameness'], os.path.dirname(file_name)
         in_._data, in_._group = z_['data'], None
-        in_._disk = {'imprint': z_['imprint'], 'journal_to': z_['journal_to'], 'pustye_do': z_['pustye_do'],
+        in_._disk = {'imprint': z_['imprint'], 'journal_to': z_['journal_to'], 'empty_before': z_['empty_before'],
                    'own_paint': bool(own_paint), 'file_name': file_name}
         if not isinstance(in_._data, bytes):
             raise TypeError('data')
@@ -576,8 +576,8 @@ def _take_from_disk(h_, in_):
                       'журнал дальше — Холст.загрузить(…, журнал=)', UserWarning, stacklevel=3)
     _v_holst(h_, in_, d_)
     p_ = dict(getattr(h_, 'empties', {}))     # мазки без следа, что дал кусок, — к счёту этого холста
-    for kind, k in d_['pustye'].items():
-        p_[kind] = p_.get(kind, 0) + k - z_['pustye_do'].get(kind, 0)
+    for kind, k in d_['empty_strokes'].items():
+        p_[kind] = p_.get(kind, 0) + k - z_['empty_before'].get(kind, 0)
     h_.empties = {kind: k for kind, k in p_.items() if k}
     if zh_ is not None:
         zh_._f_.write(journal_rows['bytes_'])
@@ -608,7 +608,7 @@ def take(h_, in_, own_paint=False):
     d_ = pickle.loads(in_._data)
     g_.called = True
     _v_holst(h_, in_, d_)
-    h_.empties = d_['pustye']
+    h_.empties = d_['empty_strokes']
     brushes = {}
     for oid, meas, removed, new_drop in d_['brushes']:
         k_ = new_drop if new_drop is not None else g_.brushes[oid]

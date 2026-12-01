@@ -871,12 +871,12 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
                     except ValueError as e:
                         raise ValueError(f'журнал, строка {getattr(e, "label", number)}: {e}') from None if hasattr(e, 'label') else e
                     continue
-                with warnings.catch_warnings(record=True) as pustye:
+                with warnings.catch_warnings(record=True) as empty_strokes:
                     warnings.simplefilter('always', Emptystroke)
                     h_.stroke(piece, color, brush, seed=seed_stroke + k, **how)
             finally:
                 h_.measure = measure
-            for w in pustye:
+            for w in empty_strokes:
                 warnings.warn(f'журнал, строка {number}: {w.message}' if issubclass(w.category, Emptystroke) else w.message,
                               w.category if not issubclass(w.category, Emptystroke) else Emptystroke, stacklevel=3)
         n += 1
@@ -1333,8 +1333,8 @@ def main(argv=None):
     line = _line_draft(but_.scale, h_.px_on_mm)
     if line:
         print(line, file=sys.stderr)
-    if h_.pustye:     # v4, 1д: мазки без следа — счётом в итоге (слово `ПустойМазок` — на первый каждого вида)
-        print('без следа: ' + ', '.join(f'{kind} — {k}' for kind, k in h_.pustye.items()), file=sys.stderr)
+    if h_.empty_strokes:     # v4, 1д: мазки без следа — счётом в итоге (слово `ПустойМазок` — на первый каждого вида)
+        print('без следа: ' + ', '.join(f'{kind} — {k}' for kind, k in h_.empty_strokes.items()), file=sys.stderr)
     return 0
 
 
