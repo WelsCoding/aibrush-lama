@@ -852,9 +852,9 @@ def main(argv=None):
         ap.error('вход и выход — один файл: журнал без руки нужен, чтобы пропатчить заново')
     by = {}
     for pair in a.force_subject:
-        name, sign, count = pair.rpartition('=')
+        name, sign, value = pair.rpartition('=')
         try:
-            by[name] = float(count.replace(',', '.'))
+            by[name] = float(value.replace(',', '.'))
         except ValueError:
             sign = ''
         if not sign or not name:

@@ -313,7 +313,7 @@ def measure(but_, width):
         v_, n0 = thick.argmax(0), np.where(thick.any(0), thick.shape[0] - 1 - thick[::-1].argmax(0), -1)
         outward = [_bent(grey, v_, n0, has_mask[0], 1, t0, W, rows[0]), _bent(grey, v_, n0, has_mask[-1], -1, t1, W, rows[1])]
         yx = spot[thick]
-        bent = tuple(n_ > BEND_EXPLICIT or (n_ > max(BEND, BEND_PX / (W * step)) and t0['bluntness'] < STRAIGHT) for n_, t0 in zip(outward, end_faces))
+        bent = tuple(n_ > BEND_EXPLICIT or (n_ > max(BEND, BEND_PX / (W * step)) and t_meas['bluntness'] < STRAIGHT) for n_, t_meas in zip(outward, end_faces))
         if not any(bent):
             break
     end_points = []

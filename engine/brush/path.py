@@ -153,11 +153,11 @@ def _put_s_nazhimom(ctrl, size, rng, pressure=0.85, speed=1.0, entry=None, conve
     if len(Q) == 1:
         return np.array([[Q[0, 0], Q[0, 1], pressure, 30.0]])
     L = s[-1]
-    entry = max((0.5 + 1.2 * rng.random()) * size, 6.0) if entry is None else float(entry)
+    entry_len = max((0.5 + 1.2 * rng.random()) * size, 6.0) if entry is None else float(entry)
     sch = max((1.4 + 1.8 * rng.random()) * size, 14.0) if convergence is None else float(convergence)
-    entry = _short(L, size, min(entry, 0.32 * L), entry is not None, _SHORT[2])
+    entry_len = _short(L, size, min(entry_len, 0.32 * L), entry is not None, _SHORT[2])
     sch = _short(L, size, min(sch, 0.5 * L), convergence is not None, _SHORT[3])
-    a = clamp(s / max(entry, 1e-6), 0.0, 1.0)
+    a = clamp(s / max(entry_len, 1e-6), 0.0, 1.0)
     b = clamp((L - s) / max(sch, 1e-6), 0.0, 1.0)
     a = a * a * (3 - 2 * a)
     b = b ** 1.2
@@ -198,8 +198,8 @@ def _gesture(ctrl, size, kind, rng, pressure=0.85, speed=1.0, entry=None):
         ctrl = np.vstack([P, P[-1] + d_ * 0.75 * r + flank * 0.3 * r, P[-1] + d_ * 1.05 * r + flank * 1.05 * r])
     Q, s = _axial(ctrl, step=1.0)
     L = s[-1]
-    entry = max((0.5 + 1.2 * rng.random()) * W, 6.0) if entry is None else float(entry)
-    a = clamp(s / max(_short(L, W, min(entry, 0.32 * L), entry is not None, _SHORT[2]), 1e-6), 0.0, 1.0)
+    entry_len = max((0.5 + 1.2 * rng.random()) * W, 6.0) if entry is None else float(entry)
+    a = clamp(s / max(_short(L, W, min(entry_len, 0.32 * L), entry is not None, _SHORT[2]), 1e-6), 0.0, 1.0)
     a = a * a * (3 - 2 * a)
     body = 1.0 + 0.07 * np.sin(s / max(L, 1.0) * (2.0 + 3.0 * rng.random()) + 6.28 * rng.random())
     d = L - s                                               # до конца пути

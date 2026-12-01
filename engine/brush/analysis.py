@@ -412,14 +412,14 @@ def _regions(marks, L_wet, brush, bands=None):
     lo, hi = np.full(K, np.inf), np.full(K, -np.inf)
     np.minimum.at(lo, k, pop)
     np.maximum.at(hi, k, pop)
-    whose = np.repeat(np.arange(N), count)
+    owner_idx = np.repeat(np.arange(N), count)
     exists = v_sech >= 2
     shir_s = np.where(exists, hi - lo + 1.0, 0.0)
     dense = np.where(exists, v_sech / 2.0 / np.maximum(shir_s, 1.0), 0.0)
     width, spread, filled = np.ones(N), np.ones(N), np.ones(N)
-    nor = np.lexsort((shir_s, whose))
+    nor = np.lexsort((shir_s, owner_idx))
     nor = nor[exists[nor]]
-    chn = np.bincount(whose[nor], minlength=N)
+    chn = np.bincount(owner_idx[nor], minlength=N)
     nn = np.r_[0, np.cumsum(chn)]
     for j, name in ((0.5, 0), (0.9, 1), (0.1, 2)):
         i = nn[:-1] + np.minimum((chn * j).astype(np.int64), np.maximum(chn - 1, 0))
@@ -431,7 +431,7 @@ def _regions(marks, L_wet, brush, bands=None):
         else:
             p10 = v
     spread = p90 / np.maximum(p10, 1.0)
-    filled = np.bincount(whose[exists], dense[exists], N) / np.maximum(np.bincount(whose[exists], minlength=N), 1)
+    filled = np.bincount(owner_idx[exists], dense[exists], N) / np.maximum(np.bincount(owner_idx[exists], minlength=N), 1)
     length = count * 2.0 - 1.0
     if bands is not None:                                        # толщина точно — у кого она решает
         exactly = far[take_slice] & ~((width > bands[1]) & (thick > bands[1] + 0.001))
@@ -577,16 +577,16 @@ def _strands(resp_):
     (половина площади мазков — в мазках не шире) — соседние мазки полной ширины в один не собираются. Ответ: у каждой
     области номер хода (её номер — сама)."""
     n = len(resp_['x'])
-    whose = np.arange(n)
+    owner_of = np.arange(n)
     if n < 2 or not (resp_['weight'] > 0).any():
-        return whose
+        return owner_of
     limit = STROKE_T * normal_width(resp_)[0]
     xy = np.stack([resp_['x'], resp_['y']], 1)
     at_ = np.radians(resp_['angle'])
     axis, pop = np.stack([np.cos(at_), np.sin(at_)], 1), np.stack([-np.sin(at_), np.cos(at_)], 1)
     low_side, top = -0.5 * resp_['width'], 0.5 * resp_['width']              # поперечник хода от его главной пряди
     for j in np.argsort(-resp_['area'], kind='stable'):              # от крупных к мелким: мелкая — к крупной
-        if whose[j] != j or resp_['length'][j] < STRETCH * resp_['width'][j]:
+        if owner_of[j] != j or resp_['length'][j] < STRETCH * resp_['width'][j]:
             continue
         while True:                                                 # прядь за прядью, от ближней
             d = xy - xy[j]
@@ -595,7 +595,7 @@ def _strands(resp_):
             shared = np.maximum(top[j], p1) - np.minimum(low_side[j], p0)
             slit = np.maximum(p0 - top[j], low_side[j] - p1)
             off = np.abs((resp_['angle'] - resp_['angle'][j] + 90.0) % 180.0 - 90.0)
-            d_ = (whose == np.arange(n)) & (resp_['area'] <= resp_['area'][j]) & (np.arange(n) != j) & (shared <= limit)
+            d_ = (owner_of == np.arange(n)) & (resp_['area'] <= resp_['area'][j]) & (np.arange(n) != j) & (shared <= limit)
             d_ &= (slit <= GAP * shared) & (off <= ALONG) & (resp_['length'] >= STRETCH * resp_['width'])
             d_ &= np.abs(along) + 0.5 * resp_['length'] <= 0.5 * resp_['length'][j] + shared
             d_ &= np.sqrt(((resp_['paint'] - resp_['paint'][j]) ** 2).sum(1)) < np.minimum(resp_['threshold'], resp_['threshold'][j])
@@ -603,18 +603,18 @@ def _strands(resp_):
             if not len(k_):
                 break
             k_ = k_[np.argmin(slit[k_])]
-            whose[k_] = j
-            whose[whose == k_] = j
+            owner_of[k_] = j
+            owner_of[owner_of == k_] = j
             low_side[j], top[j] = min(low_side[j], p0[k_]), max(top[j], p1[k_])
-    resp_['width'] = np.where(whose == np.arange(n), np.maximum(resp_['width'], top - low_side), resp_['width'])
-    resp_['area'] = np.bincount(whose, resp_['area'], n)
-    return whose
+    resp_['width'] = np.where(owner_of == np.arange(n), np.maximum(resp_['width'], top - low_side), resp_['width'])
+    resp_['area'] = np.bincount(owner_of, resp_['area'], n)
+    return owner_of
 
 
-def _assemble(fresh, resp_, whose):
+def _assemble(fresh, resp_, owner_of):
     """Области, чей номер в `чья` — другая область, уходят в неё: (номера меток, области)."""
-    stroke_t = whose == np.arange(len(whose))
-    return np.r_[0, np.cumsum(stroke_t)[whose]].astype(np.int64)[fresh], {and_: v[stroke_t] for and_, v in resp_.items()}
+    stroke_t = owner_of == np.arange(len(owner_of))
+    return np.r_[0, np.cumsum(stroke_t)[owner_of]].astype(np.int64)[fresh], {and_: v[stroke_t] for and_, v in resp_.items()}
 
 
 def parse(rgb, limit_px=None):
@@ -663,14 +663,14 @@ def parse(rgb, limit_px=None):
                 exact = metki_s[y0:y1, x0:x1]
                 where = waits[exact]
                 key, common = quick.unique_count(exact[where] * np.int64(N) + m_s[where])
-                whose, obl = key // N, key % N
-                nor = np.lexsort((-common, whose))
-                first_idx = np.r_[True, whose[nor][1:] != whose[nor][:-1]] if len(whose) else np.zeros(0, bool)
-                whose, obl, common = whose[nor][first_idx], obl[nor][first_idx], common[nor][first_idx]
+                owner_idx, obl = key // N, key % N
+                nor = np.lexsort((-common, owner_idx))
+                first_idx = np.r_[True, owner_idx[nor][1:] != owner_idx[nor][:-1]] if len(owner_idx) else np.zeros(0, bool)
+                owner_idx, obl, common = owner_idx[nor][first_idx], obl[nor][first_idx], common[nor][first_idx]
                 network = _with_holes(marks, np.isin(np.arange(N), obl))
-                np.add.at(common_arr, whose, np.where(network[obl], 0, common))
-                np.add.at(vse_pr, whose, np.bincount(exact[where], minlength=M)[whose])
-                np.add.at(all_obl, whose, n_s[obl])
+                np.add.at(common_arr, owner_idx, np.where(network[obl], 0, common))
+                np.add.at(vse_pr, owner_idx, np.bincount(exact[where], minlength=M)[owner_idx])
+                np.add.at(all_obl, owner_idx, n_s[obl])
         # принятое, которое на следующем уровне не то же целое, — масса, слившаяся на грубом уровне, а не мазок
         fell_apart = waits & (vse_pr > 0) & (common_arr < THEN_SAME * (vse_pr + all_obl - common_arr))
         for j in np.flatnonzero(fell_apart):
@@ -687,12 +687,12 @@ def parse(rgb, limit_px=None):
             fit &= ~_with_holes(marks, fit)
             where = fit[m_s] & (ms > 0)                           # перекрытие полос уровня с принятыми
             key, common = quick.unique_count(m_s[where] * np.int64(M) + ms[where])
-            who, whose = key // M, key % M
+            who, owner_idx = key // M, key % M
             on_accepted = np.bincount(who, common, N) / n_s
             nor = np.lexsort((-common, who))
             first_idx = np.r_[True, who[nor][1:] != who[nor][:-1]] if len(who) else np.zeros(0, bool)
             owner = np.zeros(N, np.int64)
-            owner[who[nor][first_idx]] = whose[nor][first_idx]
+            owner[who[nor][first_idx]] = owner_idx[nor][first_idx]
             part = fit & (on_accepted >= INSIDE)
             pl_prt = np.bincount(ms.ravel(), minlength=M).astype(np.float64)
             # часть другой краски, чем целое (дальше от его краски, чем порог места, с которым целое принято), — мазок
@@ -763,10 +763,10 @@ def parse(rgb, limit_px=None):
     v_kom = fresh[resp_.pop('просвет в').astype(np.int64)]
     ne_pole = np.r_[False, normal_width(resp_)[1]]
     how_much = np.bincount(v_kom, minlength=len(ne_pole))          # мазков хватает на свой размер — это мазки на массе
-    whose = np.where((v_kom > 0) & ne_pole[v_kom] & (how_much < LITTLE_STROKES)[v_kom], v_kom - 1, np.arange(len(v_kom)))
+    owner_of = np.where((v_kom > 0) & ne_pole[v_kom] & (how_much < LITTLE_STROKES)[v_kom], v_kom - 1, np.arange(len(v_kom)))
     for _ in range(len(levels)):
-        whose = whose[whose]
-    fresh, resp_ = _assemble(fresh, resp_, whose)
+        owner_of = owner_of[owner_of]
+    fresh, resp_ = _assemble(fresh, resp_, owner_of)
     fresh, resp_ = _assemble(fresh, resp_, _strands(resp_))
     resp_['kind'] = np.where(resp_['length'] >= STRETCH * resp_['width'], 'stretch', 'strike').astype(object)
     for at_ in levels:
