@@ -2168,7 +2168,7 @@ class Canvas:
         """Б-3: карта просвета — доля грунта (или того, что под слоем `слой`), видная сквозь краску, по пикселю — и дыры
         (место от `порог`, от `площадь` px) списком с рамкой, центром и площадью; `путь` — PNG «холст | карта».
         Подробно — `кисть.просвет`."""
-        from .gap_map import gap_map
+        from .gap import gap_map
         with self._eye('gap_map'):
             return gap_map(self, region, layer, threshold, area, hole_count, path, scale, without, until)
 

@@ -112,7 +112,7 @@ def _L_regions(at_, region):
 
 def sweep(h_, strokes, region=None, target=None, path=None, scale=1, cores=None, measure_kind=None, **parameter):
     """Б-8: подробно — модуль."""
-    from .gap_map import gap_map
+    from .gap import gap_map
     if not parameter:
         raise TypeError('перебор: параметр — довод х.мазок или поле кисти списком значений: перебор(мазки, нагрузка=[0.01, 0.02])')
     for name, zn in parameter.items():

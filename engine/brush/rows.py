@@ -66,7 +66,7 @@ def _strokes(preset, width_mm, load, pressure, kind, thinner, seed, raz, shift=0
     по рядам — четвёртым (иначе None)."""
     from .brush import Brush, path_with_pressure
     from .paint import Paint
-    from .gap_map import map_
+    from .gap import map_
     sh_ = float(width_mm) * cal.PX_ON_MM
     h_, h = _canvas(sh_)
     k_ = Brush.from_file(os.path.join(cal._PRESETS, preset + '.json'), width=sh_)

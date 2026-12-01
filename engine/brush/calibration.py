@@ -116,7 +116,7 @@ def _through(film, s):
     """5е-2: просвет полосы хода (`_плёнка`) для краски с ln линейного света s (число — серая, тройка — по каналам) —
     той же формулой, что `х.просвет`: голое место × яркость пропуска плёнки."""
     from .paint import _HALF
-    from .gap_map import BRIGHTNESS
+    from .gap import BRIGHTNESS
     bare, e, lton = film
     return float((bare * (np.exp(e[..., None] * np.clip(np.asarray(s, np.float64) + lton, math.log(_HALF), 0.0))
                           @ BRIGHTNESS.astype(np.float64))).mean())
@@ -513,7 +513,7 @@ def _color_gap(kr, s, log=True, shift=None):
     """Просвет краски с ln каналов s по кривым `сквозь` кр (узлы нагрузки, точки `СЕТКА`): по каналу — между точками
     сетки (просвет — по логарифму: у ровной плёнки он exp(e·s); σ — прямо), каналы — с весом яркости, как у
     `х.просвет`. сдвиг (узлы нагрузки, `УРОВНИ`) — жидкая краска: светлый канал темнее на сдвиг своего уровня."""
-    from .gap_map import BRIGHTNESS
+    from .gap import BRIGHTNESS
     x = -np.asarray(GRID)
     kr = np.asarray(kr, np.float64)
     rows = np.arange(len(kr))
