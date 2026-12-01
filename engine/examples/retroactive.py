@@ -1,22 +1,25 @@
-"""Правка задним числом (К-3, А-7) на чистом холсте: низ 30 ходов, верх 60 поверх, низ одного места теплее на 0,02 —
-`х.править` пересобирает только то, что лежит над этим местом и рядом. Лист проб инструмента, не кусок картины.
+"""Retroactive editing (K-3, A-7) on a clean canvas: 30 strokes on the bottom, 60 on top of them, the bottom of one spot
+0.02 warmer — `c.edit` rebuilds only what lies above that spot and next to it. A sheet of tool probes, not a piece of a
+picture.
 
-    python3 примеры/задним.py [папка]      # из папки «движок»; пишет задним_до_после.png и печатает ответ правки
+    python3 examples/retroactive.py [folder]      # from the "engine" folder; writes retro_before_after.png and prints
+                                                  # the answer of the edit
 
-Импорт ничего не кладёт: `from примеры.задним import низ_и_верх, теплее_место` (из «движок»)."""
+Importing lays nothing down: `from examples.retroactive import low_and_top, warmer_spot` (from "engine")."""
 import os
 import sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # папка «движок»
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # the "engine" folder
 
 from brush import Canvas, Brush, gesture
 
 PRESETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'presets')
-SPOT = (0, 0, 100, 80)           # px: клетка левого верха — её низ станет теплее
+SPOT = (0, 0, 100, 80)           # px: a cell of the upper left — its bottom will turn warmer
 
 
-def niz_i_verh(journal, cores=None):
-    """Холст 600×400, 8 px/мм, с журналом: низ — 30 ходов плоской 40 px, по ходу в клетке 100×80 (6 × 5), сушка, верх —
-    60 ходов плоской 24 px по сырому верхнему слою, по два в клетке. Ответ — (холст, кисть низа, кисть верха)."""
+def low_and_top(journal, cores=None):
+    """A 600×400 canvas, 8 px/mm, with a journal: the bottom — 30 passes of a flat 40 px brush, one per 100×80 cell (6 × 5),
+    drying, the top — 60 passes of a flat 24 px brush onto the wet upper layer, two per cell. Returns (canvas, the brush
+    of the bottom, the brush of the top)."""
     h_ = Canvas(600, 400, ground=(166, 146, 129), px_on_mm=8.0, journal=journal, cores=cores)
     low_side = Brush.from_file(os.path.join(PRESETS, 'flat.json'), width=40)
     top = Brush.from_file(os.path.join(PRESETS, 'flat.json'), width=24)
@@ -35,14 +38,14 @@ def niz_i_verh(journal, cores=None):
 
 
 def warmer_spot(h_, path=None):
-    """Низ места `МЕСТО` теплее на 0,02 (b OKLab): одна команда, холст после неё — уже пересобранный."""
+    """The bottom of the spot `SPOT` 0.02 warmer (b OKLab): one command, and the canvas after it is already rebuilt."""
     return h_.fix(layer='low_side', region=SPOT, warmer=0.02, path=path)
 
 
 if __name__ == '__main__':
     dest = sys.argv[1] if len(sys.argv) > 1 else '.'
     os.makedirs(dest, exist_ok=True)
-    h_, *_ = niz_i_verh(os.path.join(dest, 'retroactive.jsonl'))
+    h_, *_ = low_and_top(os.path.join(dest, 'retroactive.jsonl'))
     resp_ = warmer_spot(h_, path=os.path.join(dest, 'retro_before_after.png'))
     print(resp_)
     h_.close()

@@ -1,18 +1,21 @@
-"""Гладкий переход тона по сырому (У-1): два сырых пятна одного слоя и растушёвка стыка вытертой мягкой кистью.
-Лист проб кисти, не кусок картины. Замер — `х.переход(…)`: ширина спада 10–90 % и наибольшая ступень L на 8 px.
+"""A smooth transition of tone on the wet (U-1): two wet patches of one layer and smudging the seam with a wiped soft
+brush. A sheet of brush probes, not a piece of a picture. The measure is `c.transition(…)`: the width of the 10–90 %
+fall-off and the largest step of L over 8 px.
 
-    python3 примеры/переход.py [папка] [--до]   # из папки «движок»; --до — прежний рецепт (короткие ходы в одну сторону)
+    python3 examples/transition.py [folder] [--before]   # from the "engine" folder; --before is the old recipe
+                                                        # (short strokes one way)
 
-Холст 1200×400. Пятна — `плоская` 90, нагрузка 0,6, ряды через 55 px: слева L 75, справа L 90 (C 0,03, h 250), стык
-у x = 600 внахлёст на 30 px; правое кладётся справа налево — к стыку, кончая ход на сыром левом. Растушёвка —
-`мягкая` 90, `нагрузка=0`, без цвета (кисть вытерта: своей краски нет, пучок заливается лежащей и носит её), нажим 0,35,
-`'lift'`, ряды через 24 px, шесть проходов со сдвигом 5 px; ход 200–500 px, середина хода у стыка ± 80 px, каждый
-следующий — в другую сторону, `к.вытереть()` перед каждым. Мерка 18.11, сид примера: переход ~240 px, ступень ~1,6 L;
-прежний рецепт (ход 120 px в одну сторону, `'stop_'`, 4 прохода через 12 px) — ~10 px, ступень ~12 L.
-Импорт ничего не кладёт: `from примеры.переход import пятна, растушевать` (из «движок»)."""
+A 1200×400 canvas. The patches — `flat` 90, load 0.6, rows every 55 px: L 75 on the left, L 90 on the right (C 0.03,
+h 250), the seam at x = 600 overlapping by 30 px; the right one is laid right to left, towards the seam, ending the
+stroke on the wet left one. The smudging — `soft` 90, `load=0`, no colour (the brush is wiped: it has no paint of its
+own, the tuft is flooded with what lies there and carries it), pressure 0.35, `'lift'`, rows every 24 px, six passes
+with a 5 px shift; a stroke of 200–500 px, the middle of the stroke within ± 80 px of the seam, each next one the other
+way, `b.wipe()` before each. Measure of 18.11, with the seed of the example: a transition of ~240 px, a step of ~1.6 L;
+the old recipe (a 120 px stroke one way, `'stop_'`, 4 passes every 12 px) — ~10 px, a step of ~12 L.
+Importing lays nothing down: `from examples.transition import blots, blend` (from "engine")."""
 import os
 import sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # папка «движок»
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # the "engine" folder
 
 import numpy as np
 
@@ -25,7 +28,7 @@ SH_, V_, SEAM = 1200, 400, 600
 
 
 def blots(h_, layer='sky'):
-    """Два сырых пятна плоской 90 в одном слое, стык у x = СТЫК внахлёст."""
+    """Two wet patches of a flat 90 brush in one layer, the seam at x = SEAM overlapping."""
     k_ = Brush.from_file(os.path.join(PRESETS, 'flat.json'), width=90)
     for i, y in enumerate(range(-10, V_ + 60, 55)):
         for j, (a, b, c_) in enumerate(((-80, SEAM + 30, DARK), (SH_ + 80, SEAM - 30, LIGHT))):
@@ -36,10 +39,10 @@ def blots(h_, layer='sky'):
 
 def blend(h_, layer='sky', width=90, pressure=0.35, lengths=(200, 500), spread=80, passes=6, step=24,
                 end='lift', there_here=True, seed=7000):
-    """Растушёвка стыка у x = СТЫК вытертой мягкой кистью: ходы поперёк стыка, разной длины и места, туда и обратно.
-    Ответ — сколько ходов."""
+    """Smudging the seam at x = SEAM with a wiped soft brush: strokes across the seam, of different lengths and places, back
+    and forth. Returns the number of strokes."""
     k_ = Brush.from_file(os.path.join(PRESETS, 'soft.json'), width=width)
-    r = np.random.default_rng(seed)                       # места ходов — от сида примера; мазки — своими сидами
+    r = np.random.default_rng(seed)                       # the places of the strokes come from the seed of the example; each stroke has its own seed
     n = 0
     for p in range(passes):
         for y in np.arange(-20 + (p * 5) % step, V_ + 20, step):
@@ -50,7 +53,7 @@ def blend(h_, layer='sky', width=90, pressure=0.35, lengths=(200, 500), spread=8
                 a, b = b, a
             yy = y + r.uniform(-3, 3)
             h_.stroke(gesture([[a, yy], [b, yy + r.uniform(-4, 4)]], width, end, seed=seed + n, pressure=pressure),
-                    None, k_, layer=layer, seed=seed + n, load=0)          # без цвета: кисть вытерта
+                    None, k_, layer=layer, seed=seed + n, load=0)          # no colour: the brush is wiped
             n += 1
     return n
 
@@ -59,10 +62,10 @@ PREVIOUS = dict(width=48, pressure=0.45, lengths=(120, 120), spread=0, passes=4,
 
 
 def sheet(previous=False, cores=None, journal=None):
-    """Холст с пятнами и растушёвкой. Ответ — (холст, мерка стыка до растушёвки, мерка после)."""
+    """A canvas with the patches and the smudging. Returns (canvas, the measure of the seam before the smudging, the measure after)."""
     h_ = Canvas(SH_, V_, ground=GROUND, px_on_mm=8.0, cores=cores, journal=journal)
     blots(h_)
-    region = (SEAM - 400, 100, SEAM + 400, 300)          # 200 px по высоте — среднее поперёк
+    region = (SEAM - 400, 100, SEAM + 400, 300)          # 200 px along the height — the mean across
     until = h_.transition(region)
     blend(h_, **(PREVIOUS if previous else {}))
     return h_, until, h_.transition(region)
@@ -73,6 +76,6 @@ if __name__ == '__main__':
     os.makedirs(dest, exist_ok=True)
     h_, until, after = sheet('--until' in sys.argv, journal=os.path.join(dest, 'transition.jsonl'))
     for name, m_ in (('blots', until), ('smudge', after)):
-        print(f"{name}: L {m_['L_from']} → {m_['L_to']}, переход 10–90 % {m_['width']} px ({m_['from_10']}–{m_['to_90']}), "
-              f"ступень {m_['grade']} L у x {m_['where']}")
+        print(f"{name}: L {m_['L_from']} → {m_['L_to']}, the 10–90 % transition {m_['width']} px ({m_['from_10']}–{m_['to_90']}), "
+              f"a step of {m_['grade']} L at x {m_['where']}")
     h_.view((SEAM - 300, 0, SEAM + 300, V_), path=os.path.join(dest, 'transition.png'))
