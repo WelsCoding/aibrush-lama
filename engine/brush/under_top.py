@@ -1,27 +1,30 @@
-"""v4, Сл-1: сколько следа видно на листе — не закрыто слоями выше. Только читает: холст, кисти, сиды и журнал не меняются.
+"""v4, Sl-1: how much of the trace is visible on the sheet, i.e. not covered by the layers above. Read only: the canvas,
+brushes, seeds and journal stay as they are.
 
-Счёт — тот же, что у `Холст._цвет`: каждый слой выше кладёт свой цвет долей покрытия, а лежащее под ним доходит до глаза
-долей `1 − покрытие`; сквозь несколько слоёв — произведением. Берётся по пикселям следа (где меряется и `о.цвет`; у
-вытертой — под кистью, где она сняла краску), среднее — `о.видно`. Пропуск некроющей краски (лессировка) не закрывает
-и в счёт не идёт, какой бы тёмной она ни была: закрывает только покрытие. Закрыл — слой, что отнял больше всех (счёт сверху вниз, как видит глаз) — `о.закрыл`.
+The count is the same as in `Canvas._color`: every layer above lays its colour down by a share of its coverage, and what
+lies beneath reaches the eye by the share `1 − coverage`; through several layers it is a product. It is taken over the
+pixels of the trace (the same place `o.color` is measured; for a wiped stroke, under the brush where it took paint off),
+the mean is `o.visible`. A skip of non-covering paint (glazing) does not cover and does not count, however dark it is:
+only coverage covers. `covered` — the layer that took the most (counted top down, as the eye sees) — `o.covered`.
 """
 import numpy as np
 
-ALONG = 16384             # не больше стольких пикселей следа (у большого — каждый k-й)
-CLOSED = 0.25          # «закрыт»: видно меньше этой доли следа — подсказка С21
-WORD = 0.9            # видно меньше — слово в `print(о)` и имя закрывшего слоя
+ALONG = 16384             # no more than this many pixels of the trace (for a big one, every k-th)
+CLOSED = 0.25          # "covered": less than this share of the trace is visible — hint C21
+WORD = 0.9            # below that the word in `print(o)` and the name of the covering layer appear
 
 
 def under_top(h_, layer, resp_, fields, threshold):
-    """Ответ мазка `о` в слой `слой`, поля его следа: ставит `о.видно` и `о.закрыл`, если слои выше что-то закрыли.
-    порог — уровень покрытия, от которого пиксель — след (`ответ.ТЕЛО` от тела)."""
+    """The response `o` of a stroke into the layer `layer`, the fields of its trace: sets `o.visible` and `o.covered` when the
+    layers above covered something. `threshold` — the coverage level from which a pixel counts as trace
+    (`response.BODY` of the body)."""
     names = list(h_._layers)
     above = names[names.index(layer) + 1:]
     if not above:
         return
     gy, gx = h_._region(tuple(resp_))
     where = None
-    light = None                                     # доля света от этого места до глаза: сверху вниз
+    light = None                                     # the share of light from this place to the eye: top down
     took = []
     for name in reversed(above):
         with_ = h_._layers[name]
@@ -51,5 +54,5 @@ def under_top(h_, layer, resp_, fields, threshold):
 
 
 def word(visible, closed_flag):
-    """Факт С21 — и в `print(о)`, и в подсказке."""
-    return f'видно на листе {visible:.2f} — закрыл слой «{closed_flag}»'
+    """ The fact C21 — both in `print(o)` and in the hint."""
+    return f'visible on the sheet {visible:.2f} — covered by the layer "{closed_flag}"'
