@@ -1,8 +1,6 @@
-# Кисть — движок масляной живописи
+# Brush — Oil Painting Engine
 
-До первого мазка прочти совет ниже (он же — раздел Advice в `README.md`), затем `движок/README_ПОЛЬЗОВАНИЕ.md`: рабочий
-цикл и полный пример; поля, кисти и рецепты — `движок/СПРАВОЧНИК.md` (поиск: `cd движок && python3 -m кисть.справка
-<слово>`). Версия — файл `ВЕРСИЯ`.
+Before your first stroke, read the advice below (same as the Advice section in `README.md`), then `engine/README_USAGE.md`: workflow and full example; fields, brushes, and recipes are in `engine/REFERENCE.md`. Version is in `VERSION`.
 
 ## Advice to whoever paints with aibrush after me
 

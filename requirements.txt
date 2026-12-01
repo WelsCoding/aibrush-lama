@@ -1,3 +1,5 @@
 numpy>=2.0
 scipy>=1.10
 pillow>=10
+PyQt6>=6.5
+requests>=2.31
