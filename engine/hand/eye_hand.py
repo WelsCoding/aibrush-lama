@@ -1,51 +1,59 @@
-"""Глаз руки вживую (Рм-4): что рука видит на холсте до хода и дорисовка островов грунта.
+"""The eye of the hand live (Rm-4): what the hand sees on the canvas before a pass, and the finishing of the islands of
+ground.
 
-Глаз смотрит не весь холст и не каждый ход. Холст он помнит плитками `ПЛИТКА_ММ`: кусок холста (плитку с соседними)
-берёт, когда ход впервые заходит в неё (на ядрах ждёт только мазки этой плитки — `Холст._под_рукой`, очередь остальных считается
-дальше), и потом дописывает в неё свои ходы сам, по памяти; память сбрасывается, когда холст и так досчитан — модель
-посмотрела на него или правит мимо кисти, — и следующий ход берёт плитки заново. Письмо идёт фразами по 3–7 ходов
-(`ЖиваяРука.фраза`); между фразами рука отходит глазом; ход дальше `ПОЛЕ_ММ` от места фразы — новая фраза.
+The eye does not look at the whole canvas and not at every pass. It remembers the canvas by tiles of `TILE_MM`: a piece of
+the canvas (a tile with its neighbours) is taken when a pass first comes into it (on the cores it waits only for the
+passes of this tile — `Canvas._under_hand`, the queue of the rest is counted further), and then it writes its own passes
+into it itself, from memory; the memory is dropped when the canvas is counted anyway — the model looked at it or corrects
+past the brush — and the next pass takes the tiles anew. The writing goes in phrases of 3–7 passes
+(`Livehand.phrase`); between the phrases the hand steps away with the eye; a pass further than `FIELD_MM` from the place of
+the phrase — a new phrase.
 
-До хода: под началом, серединой и концом — грунт, своя краска или чужая. По сырой краске кисть вязнет — рука идёт
-медленнее и легче; впереди за концом чужая краска — рука тормозит у границы и целит точнее; перед точным местом
-(короткий ход в важном месте) — примерка в воздухе.
+Before a pass: under the start, the middle and the end — the ground, its own paint or somebody's. Over wet paint the brush
+sticks — the hand goes slower and lighter; ahead past the end somebody's paint — the hand brakes at the border and aims
+more exactly; before an exact place (a short pass in an important place) — a try in the air.
 
-Дорисовка: когда фраза кончена и рука отошла глазом, она ищет острова голого грунта внутри того, что уже закрывала
-своими ходами (след задуманных путей шириной `СЛЕД` кисти, без кромки `КРОМКА_ММ`), — не зону и не то, что модель
-оставила между ходами. Остров от `ОСТРОВ_ММ2` — один ход по его длинной оси (круглый остров — по ходу соседнего
-мазка; остров короче ширины кисти — одно короткое касание кистью поперёк него), кистью хода, что там лежит, краской, которая на самом деле лежит вокруг
-острова (цвет берётся с холста, не из строки соседнего хода). Волосяные щели уже `2 · ЩЕЛЬ_ММ` — не острова. Ходы
-дорисовки идут через ту же руку и в журнал — с пометкой "arm_fill". Когда рука смотрит: по ходу письма — место
-фразы, после которой легло `ОТСТАВАНИЕ` ходов, и только крупные острова (от `КРУПНЫЙ_ММ2`); до любого чтения холста
-моделью и до правки мимо кисти — всё, что осталось, и мелкое. Взгляд на ядрах ждёт мазки своего места — поэтому
-свежие ходы рука по ходу письма не смотрит: очередь мазков не стоит.
+The finishing: when a phrase is over and the hand has stepped away with the eye, it looks for islands of bare ground
+inside what it has already closed with its own passes (the track of the intended paths of the width `TRACE` of the
+brush, without the rim `RIM_MM`) — not a zone and not what the model left between the passes. An island from `OSTROV_MM2`
+— one pass along its long axis (a round island — along the pass of the neighbouring stroke; an island shorter than the
+width of the brush — one short touch with the brush across it), with the brush of the pass that lies there, with the paint
+that really lies around the island (the colour is taken from the canvas and not from the row of the neighbouring pass).
+Hair gaps already `2 · SLIT_MM` — not islands. The passes of the finishing go through the same hand and into the journal —
+with the mark "arm_fill". When the hand looks: along the writing — the place of the phrase after which `LAG` passes have
+lain down, and only the big islands (from `KRUPNYI_MM2`); before any reading of the canvas by the model and before a
+correction past the brush — everything that is left, and the small ones. The look on the cores waits for the passes of
+its place — that is why the hand does not look at the fresh passes along the writing: the queue of the passes does not
+stand.
 
-Всё считается в клетках `КЛЕТОК_НА_ММ` на мм — от плотности холста не зависит."""
+Everything is counted in cells of `CELLS_ON_MM` per mm — it does not depend on the density of the canvas."""
 import math
 
 import numpy as np
 
 CELLS_ON_MM = 4.0
-FIELD_MM = 30.0            # ход дальше этого от места фразы — рука перешла, новая фраза
-TILE_MM = 16.0          # плитка памяти глаза
-OUTSKIRTS = 3                # взгляд берёт плитку и столько соседних в каждую сторону (7 × 7 плиток — 112 мм)
-LAG = 48           # ходов: по ходу письма рука смотрит дыры фразы, когда после неё легло столько ходов (свежие
-                          # ещё считаются на ядрах — взгляд ждал бы их, а очередь стояла бы)
-TRACE = 0.8                # доля ширины кисти: что ход «хотел закрыть»
-RIM_MM = 0.8           # кромка задуманного — не дыра (край пятна рваный сам по себе)
-SLIT_MM = 0.25            # щель уже двух таких — волос между прядями, не остров
-OSTROV_MM2 = 2.0          # остров грунта от этой площади дорисовывается
-KRUPNYI_MM2 = 8.0         # по ходу письма (фраза назад) — только такие; мельче ждут, пока модель посмотрит на холст
-V_KRASKE = 0.75           # доля кольца вокруг острова под краской: меньше — это край пятна, а не остров
-BARE = 0.5                # просвет грунта от этого — голо (как порог `х.просвет`)
-BEHIND_END_MM = 3.5        # куда глаз смотрит за концом хода
-OWN = 0.22               # сумма разниц линейного цвета: ближе — своя краска
+FIELD_MM = 30.0            # a pass further than this from the place of the phrase — the hand moved, a new phrase
+TILE_MM = 16.0          # a tile of the memory of the eye
+OUTSKIRTS = 3                # the look takes a tile and this many neighbours to each side (7 × 7 tiles — 112 mm)
+LAG = 48           # passes: along the writing the hand looks at the holes of a phrase when this many passes have
+                          # lain down after it (the fresh ones are still counted on the cores — the look would wait for
+                          # them, and the queue would stand)
+TRACE = 0.8                # the share of the width of the brush: what a pass 'wanted to close'
+RIM_MM = 0.8           # the rim of the intended — not a hole (the edge of a spot is torn by itself)
+SLIT_MM = 0.25            # a gap narrower than two of these — a hair between the strands, not an island
+OSTROV_MM2 = 2.0          # an island of ground from this area is finished
+KRUPNYI_MM2 = 8.0         # along the writing (a phrase back) — only such ones; the smaller ones wait until the model looks at the canvas
+V_KRASKE = 0.75           # the share of the ring around an island under paint: less — it is the edge of a spot and not an island
+BARE = 0.5                # the gap of the ground from this — bare (as the threshold of `c.gap`)
+BEHIND_END_MM = 3.5        # where the eye looks past the end of a pass
+OWN = 0.22               # the sum of the differences of a linear colour: nearer — its own paint
 ISLANDS_BEHIND_VIEW = 12
-CIRCLES = 2                # сколько раз рука возвращается к месту, где дорисовала
+CIRCLES = 2                # how many times the hand comes back to a place it has finished
 
 
 def path_intentions(d, seed):
-    """Путь, которым ход задуман (px холста, (n, 2)), по строке журнала до руки; None — не ход кисти по пути."""
+    """The path with which a pass is intended (px of the canvas, (n, 2)), by the row of the journal before the hand;
+    None — not a pass of a brush along a path."""
     from .patch import vid_hoda, path_engine, _points
     kind, _ = vid_hoda(d)
     try:
@@ -60,7 +68,8 @@ def path_intentions(d, seed):
 
 
 def _own_color(d):
-    """Цвет краски хода, линейный, — если в строке одна краска цветом; иначе None (набор, живая краска)."""
+    """The colour of the paint of a pass, linear — if the row has one paint as a colour; otherwise None (a picking, live
+    paint)."""
     c_ = d.get('color')
     if isinstance(c_, (list, tuple)) and len(c_) == 3 and all(isinstance(v, (int, float)) for v in c_):
         from brush.paint import to_linear
@@ -69,7 +78,7 @@ def _own_color(d):
 
 
 def _cells(a, shape):
-    """Поле в px -> клетки (среднее по клетке)."""
+    """A field in px -> cells (the mean over a cell)."""
     from PIL import Image
     if a.ndim == 3:
         return np.dstack([_cells(a[..., i], shape) for i in range(a.shape[2])])
@@ -79,31 +88,31 @@ def _cells(a, shape):
 class Eyehand:
     def __init__(self, h_):
         self.px = float(h_.px_on_mm or 8.0)
-        self.g_ = min(CELLS_ON_MM, self.px)                      # клеток на мм
-        self.k = self.px / self.g_                                 # px в клетке
+        self.g_ = min(CELLS_ON_MM, self.px)                      # cells per mm
+        self.k = self.px / self.g_                                 # px in a cell
         self.V_, self.SH_ = int(math.ceil(h_.full_height / self.k)), int(math.ceil(h_.full_width / self.k))
         self.canvas = (int(h_.full_width), int(h_.full_height))
         self.intended = np.zeros((self.V_, self.SH_), bool)
-        self.strokes = []            # задуманные ходы: путь (клетки), ширина (клетки), кисть, поля вызова, этап, объект
-        self.frames = []           # их рамки в клетках (x0, y0, x1, y1)
+        self.strokes = []            # the intended passes: the path (cells), the width (cells), the brush, the fields of the call, the stage, the object
+        self.frames = []           # their frames in cells (x0, y0, x1, y1)
         self.T = int(round(TILE_MM * self.g_))
-        self.tiles = {}          # (ty, tx) -> [просвет, цвет, сыро] клетками: что глаз помнит о холсте
-        self.goes = False         # фраза начата
-        self.when = False         # пора смотреть дыры по ходу письма
+        self.tiles = {}          # (ty, tx) -> [the gap, the colour, the wet] in cells: what the eye remembers of the canvas
+        self.goes = False         # a phrase is begun
+        self.when = False         # it is time to look at the holes along the writing
         self.stroke_count = 0
-        self.phrase = None         # рамка ходов текущей фразы, клетки
+        self.phrase = None         # the frame of the passes of the current phrase, cells
         self.to_view = 0
-        self.queue = []         # [рамка фразы (клетки), круг]: ждут взгляда на дыры
+        self.queue = []         # [the frame of the phrase (cells), the round]: they wait for a look at the holes
         self.views = self.finished = 0
 
-    # ------------------------------------------------------------------ взгляд
+    # ------------------------------------------------------------------ the look
     def _frame(self, P, field):
         x0, y0 = np.floor(P.min(0) - field).astype(int)
         x1, y1 = np.ceil(P.max(0) + field).astype(int) + 1
         return max(x0, 0), max(y0, 0), min(x1, self.SH_), min(y1, self.V_)
 
     def _take(self, h_, r):
-        """Кусок холста по рамке в клетках -> (просвет, цвет, сыро) клетками."""
+        """A piece of the canvas by a frame in cells -> (the gap, the colour, the wet) in cells."""
         k = self.k
         px = (int(r[0] * k), int(r[1] * k), min(int(math.ceil(r[2] * k)), self.canvas[0]), min(int(math.ceil(r[3] * k)), self.canvas[1]))
         p_, c_, with_ = h_._under_hand(px)
@@ -116,7 +125,8 @@ class Eyehand:
     def _tile(self, h_, ty, tx):
         p_ = self.tiles.get((ty, tx))
         if p_ is None:
-            # взгляд: плитка и соседние на `ОКРУГА` плиток одним куском — пока рука пишет здесь, глаз холста не ждёт
+            # the look: a tile and its neighbours of `OUTSKIRTS` tiles in one piece — while the hand writes here, the eye
+            # does not wait for the canvas
             T = self.T
             y0, y1 = max(ty - OUTSKIRTS, 0), min(ty + OUTSKIRTS, (self.V_ - 1) // T)
             x0, x1 = max(tx - OUTSKIRTS, 0), min(tx + OUTSKIRTS, (self.SH_ - 1) // T)
@@ -131,11 +141,11 @@ class Eyehand:
         return p_
 
     def forget(self):
-        """Холст досчитан или правлен мимо кисти: память глаза — заново с холста."""
+        """The canvas is counted or corrected past the brush: the memory of the eye — anew from the canvas."""
         self.tiles.clear()
 
     def _what(self, h_, p, own_paint):
-        """В точке p (клетки холста): (есть ли краска, чужая ли она, сырая ли)."""
+        """At the point p (cells of the canvas): (whether there is paint, whether it is somebody's, whether it is wet)."""
         x, y = int(p[0]), int(p[1])
         if not (0 <= x < self.SH_ and 0 <= y < self.V_):
             return False, False, False
@@ -148,12 +158,13 @@ class Eyehand:
         return True, foreign_side, bool(with_[y, x] > 0.05)
 
     def before_stroke(self, h_, d, path_px, hand):
-        """Что глаз видит под задуманным ходом -> функция для `патч.провести_строку` (ход -> поправки руке) или None."""
+        """What the eye sees under the intended pass -> a function for `patch.run_line` (a pass -> the corrections to the
+        hand) or None."""
         P = path_px / self.k
         if self.goes and self.phrase is not None:
             f, field = self.phrase, FIELD_MM * self.g_
             if not (f[0] - field <= P[0, 0] <= f[2] + field and f[1] - field <= P[0, 1] <= f[3] + field):
-                self.end_phrases(hand)                             # рука перешла на другое место — новая фраза
+                self.end_phrases(hand)                             # the hand moved to another place — a new phrase
         if not self.goes:
             self.goes, self.to_view = True, hand.phrase()
         own_paint = _own_color(d)
@@ -172,12 +183,13 @@ class Eyehand:
                 stroke_t['tolerance'] = 0.6 * stroke_t.get('tolerance', 3.0)
                 sq['brake'] += 0.12
             if stroke_t.get('interest', 0.5) >= 0.75 and length < 15.0:
-                sq['exacter'] = 0.65                                # примерка перед точным местом
+                sq['exacter'] = 0.65                                # a try before an exact place
             return sq
         return corrections
 
     def posle_hoda(self, d, path_px, brush, hand):
-        """Ход принят: он — задуманное рукой и последнее, что лежит в памяти глаза; фраза идёт к концу."""
+        """A pass is accepted: it is the intended of the hand and the last thing that lies in the memory of the eye; the
+        phrase goes towards its end."""
         from PIL import Image, ImageDraw
         P = path_px / self.k
         w = float(d.get('size', 16.0)) / self.k
@@ -196,7 +208,7 @@ class Eyehand:
                 self.frames.append(r)
                 self.phrase = r if self.phrase is None else (min(self.phrase[0], r[0]), min(self.phrase[1], r[1]),
                                                          max(self.phrase[2], r[2]), max(self.phrase[3], r[3]))
-            own_paint, T = _own_color(d), self.T                       # свой ход — в память глаза (в плитки, что уже взяты)
+            own_paint, T = _own_color(d), self.T                       # its own pass — into the memory of the eye (into the tiles already taken)
             for ty in range(r[1] // T, (r[3] - 1) // T + 1):
                 for tx in range(r[0] // T, (r[2] - 1) // T + 1):
                     pl = self.tiles.get((ty, tx))
@@ -217,7 +229,8 @@ class Eyehand:
             self.when = True
 
     def end_phrases(self, hand):
-        """Фраза кончилась: рука отходит глазом; место фразы — в очередь на взгляд по дырам."""
+        """The phrase is over: the hand steps away with the eye; the place of the phrase — into the queue for a look at the
+        holes."""
         if not self.goes:
             return
         hand.moved_away()
@@ -225,9 +238,10 @@ class Eyehand:
             self.queue.append([self.phrase, 0, self.stroke_count])
         self.phrase, self.goes = None, False
 
-    # ------------------------------------------------------------------ дорисовка
+    # ------------------------------------------------------------------ the finishing
     def islands(self, h_, frame, area_mm2=OSTROV_MM2):
-        """Острова грунта (от `площадь_мм2`) внутри задуманного в рамке (клетки): список ходов дорисовки, крупные первыми."""
+        """The islands of ground (from `area_mm2`) inside the intended in a frame (cells): a list of the passes of the
+        finishing, the big ones first."""
         from scipy import ndimage
         g_ = self.g_
         field = int(math.ceil((RIM_MM + 2.0) * g_))
@@ -265,15 +279,15 @@ class Eyehand:
         from scipy import ndimage
         g_ = self.g_
         yx = np.argwhere(island)
-        p = yx[:, ::-1].astype(float) + 0.5 + np.array([r[0], r[1]])                 # клетки холста, (x, y)
+        p = yx[:, ::-1].astype(float) + 0.5 + np.array([r[0], r[1]])                 # cells of the canvas, (x, y)
         c_ = p.mean(0)
-        # краска — та, что лежит вокруг острова
+        # the paint — the one that lies around the island
         around = ndimage.binary_dilation(island, iterations=max(2, int(round(1.5 * g_)))) & ~island
         ring = around & closed
         if int(ring.sum()) < 4 or ring.sum() < V_KRASKE * around.sum():
-            return None                                            # вокруг грунт: край пятна, не остров в краске
+            return None                                            # ground around: the edge of a spot, not an island in paint
         paint = _main_color(color[ring])
-        # кто здесь работал: последний из задуманных ходов, чей след накрывает остров; нет такого — ближайший
+        # who worked here: the last of the intended passes whose track covers the island; no such one — the nearest
         own, dir_, better = None, None, None
         R = np.asarray(self.frames, float)
         field = 2.0 * g_
@@ -300,7 +314,7 @@ class Eyehand:
         along = (p - c_) @ axis
         across = (p - c_) @ np.array([-axis[1], axis[0]])
         L, W = float(np.ptp(along)) + 1.0, float(np.ptp(across)) + 1.0
-        if W > 0.7 * L:                                            # остров без длинной оси — по ходу соседнего мазка
+        if W > 0.7 * L:                                            # an island without a long axis — along the pass of the neighbouring stroke
             axis = dir_
             along = (p - c_) @ axis
             across = (p - c_) @ np.array([-axis[1], axis[0]])
@@ -310,8 +324,8 @@ class Eyehand:
             along = -along
         supply = 0.3 * g_
         if L <= 0.9 * own['w']:
-            # остров короче ширины кисти: кисть ставится вдоль него и идёт поперёк, коротко — один мазок-касание
-            # (ход вдоль острова тянул бы след на всю длину ворса за его концы)
+            # an island shorter than the width of the brush: the brush is set along it and goes across, short — one pass
+            # of a touch (a pass along the island would drag the track by the whole length of the hair past its ends)
             pop = np.array([-axis[1], axis[0]])
             if float(pop @ dir_) < 0:
                 pop = -pop
@@ -322,14 +336,15 @@ class Eyehand:
         else:
             a, b = c_ + axis * (along.min() - supply), c_ + axis * (along.max() + supply)
             share = W / own['w']
-        # кисть — та, что здесь работала: на ней краска этого места (чужая кисть принесла бы свою грязь)
+        # the brush — the one that worked here: it carries the paint of this place (somebody's brush would bring its own dirt)
         h = own
         return dict(a=a * self.k, b=b * self.k, paint=paint, brush=h['brush'], width=h['w'] * self.k, share=share,
                     layer=own['layer'], load=h['load'], stage=own['stage'], subject=own['subject'])
 
     def views(self, all_items):
-        """Места фраз, что пора смотреть. все=True — модель смотрит на холст: вся очередь (и она пустеет). Иначе — по
-        ходу письма (`пора`): фразы, которых рука ещё не смотрела; они остаются в очереди — мелкое ждёт модели."""
+        """The places of the phrases it is time to look at. `all_items=True` — the model looks at the canvas: the whole
+        queue (and it empties). Otherwise — along the writing (`when`): the phrases the hand has not looked at yet; they
+        stay in the queue — the small ones wait for the model."""
         if all_items:
             while self.queue:
                 yield self.queue.pop(0)[:2]
@@ -341,11 +356,11 @@ class Eyehand:
 
 
 def _main_color(c):
-    """Цвета клеток вокруг острова (линейные, (n, 3)) -> sRGB 0–255 краски, которой вокруг больше: остров на стыке
-    двух красок берёт одну из них, а не их середину."""
+    """The colours of the cells around an island (linear, (n, 3)) -> sRGB 0–255 of the paint there is more of around: an
+    island at the seam of two paints takes one of them and not their middle."""
     from brush.paint import from_linear
     c = np.asarray(c, np.float64)
-    for _ in range(3):                                             # пока вокруг разные краски — берём ту, которой больше
+    for _ in range(3):                                             # while there are different paints around — take the one there is more of
         m = c.mean(0)
         if len(c) < 8:
             break
@@ -354,7 +369,7 @@ def _main_color(c):
         if float(t.std()) <= 0.025:
             break
         border = 0.5 * (float(t.min()) + float(t.max()))
-        for _ in range(4):                                         # две кучи по главной оси цвета
+        for _ in range(4):                                         # two heaps along the main axis of the colour
             below = t <= border
             if below.all() or not below.any():
                 break
