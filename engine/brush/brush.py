@@ -1,32 +1,37 @@
-"""Модель кисти и мазка, версия 2.
+"""The model of a brush and of a stroke, version 2.
 
-Мазок — это поперечный профиль плёнки, который кисть тянет вдоль пути:
+A stroke is a transverse profile of the film a brush pulls along its path:
 
-  ведущие волоски  стоят через 2–3 px; под кончиком каждого — борозда (плёнка тонкая),
-  гребни           между ведущими: здесь краска гуще. Гребень — носитель краски: у него свой запас,
-                   своя краска, своя капля на кончике (то, что он несёт и кладёт);
-  пряди            по 3–7 гребней: у пряди общая длина (когда оторвётся), нагрузка, тон, отставание.
+  leading hairs   stand every 2–3 px; under the tip of each one — a groove (a thin film),
+  ridges          between the leading ones: the paint is denser here. A ridge is a carrier of paint: it has a
+                  supply of its own, paint of its own, a drop of its own on its tip (what it carries and lays down);
+  strands         of 3–7 ridges: a strand shares its length (when it comes off), its load, its tone, its lag.
 
-Ход расчёта одного мазка:
-  1. путь: точки -> сплайн -> равный шаг <= 0,5 px; нажим, скорость, угол кисти с отставанием;
-  2. состав кисти заново от сида мазка: ведущие, гребни, пряди;
-  3. касание гребня — когда нажим выше порога его пряди; след распластывается и пряди расходятся с нажимом;
-  4. перенос краски (шаг 2 px, по гребням): запас -> капля на кончике -> холст; по сырому в каплю
-     попадает лежащая краска (объём с холста снимается), смешивается со своей в K/S и кладётся дальше;
-  5. растр: профиль кисти берётся через 0,5 px поперёк и кладётся на сетку вдвое мельче холста
-     (ядро 3x3), потом сетка складывается 2x2 — кромка борозды в пиксель, без «бисера» на косом ходе;
-  6. слой: толщина красит (покрытие плавно растёт с толщиной плёнки), сырая краска под мазком
-     частью снята кистью, частью вмешана в новую плёнку.
+The course of one stroke:
+  1. the path: points -> spline -> an even step <= 0.5 px; pressure, speed, the angle of the brush with a lag;
+  2. the make-up of the brush anew from the seed of the stroke: the leading hairs, the ridges, the strands;
+  3. the touch of a ridge — when the pressure is above the threshold of its strand; the trace spreads out and the
+     strands part as the pressure grows;
+  4. carrying the paint (a step of 2 px, ridge by ridge): supply -> the drop on the tip -> the canvas; on wet, the
+     paint lying there gets into the drop (its volume is taken off the canvas), mixes with the brush's own in K/S and
+     is laid down further;
+  5. the raster: the profile of the brush is sampled every 0.5 px across and laid onto a grid twice finer than the
+     canvas (a 3x3 kernel), then the grid is folded 2x2 — the edge of a groove lands inside a pixel, with no beading
+     on a slanted pass;
+  6. the layer: the thickness paints (coverage grows smoothly with the thickness of the film), the wet paint under the
+     stroke is partly taken off by the brush, partly mixed into the new film.
 
-Код разведён по швам (поведение то же, имена отсюда берутся как раньше):
-  числа.py       пороги, доли и размеры модели — одно место, где они правятся;
-  инструмент.py  класс Кисть: пресет, нагрузка, набранная краска; разбор цвета из вызова;
-  путь.py        путь и жесты: путь_с_нажимом, жест, равный шаг, угол кисти (шаг 1);
-  пряди.py       состав кисти, шум, кромка следа, посадка и подъём (шаги 2 и 3);
-  набор.py       набор краски: раскладка по гребням, неровный набор, прожилки, тонкие места;
-  борозда.py     живая борозда: запас кончика волоска, проскок, слипание — профиль плёнки вдоль хода (шаг 5);
-  укладка.py     положить_мазок: перенос краски, растр, запись в слой (шаги 4–6).
-Что умеет мазок и откуда что взялось — README.md, «Что умеет мазок»; история по сменам — в git.
+The code is split along the seams (the behaviour is the same, the names here are taken as before):
+  numbers.py     the thresholds, shares and sizes of the model — the one place to edit them;
+  tool.py        the Brush class: the preset, the load, the paint picked up; parsing a colour out of a call;
+  path.py        the path and the gestures: path_with_pressure, gesture, the even step, the angle of the brush (1);
+  strands.py     the make-up of the brush, the noise, the edge of the trace, the landing and the lift (steps 2, 3);
+  pick.py        picking up paint: laying it out over the ridges, an uneven pick, veins, thin places;
+  groove.py      the living groove: the supply at the tip of a hair, slipping past, sticking together — the
+                 profile of the film along the pass (step 5);
+  laying.py      put_stroke: carrying the paint, the raster, writing it into the layer (steps 4–6).
+What a stroke can do and where everything came from — README.md, the section on what a stroke can do; the history of
+the shifts is in git.
 """
 
 from .numbers import (  # noqa: F401

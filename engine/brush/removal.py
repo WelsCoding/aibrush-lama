@@ -19,7 +19,7 @@ import numpy as np
 
 from .fast import clamp
 
-from .paint import v_ks, from_ks
+from .paint import to_ks, from_ks
 from .grain import Grain
 from .strands import _noise
 from .numbers import _TAU, _REMOVAL, _SCRAPER, _SHADOW
@@ -72,7 +72,7 @@ def _put(with_, where, dh, ks):
     h = with_.thickness[where]
     h2 = h + dh
     share = dh / np.maximum(h2, 1e-9)
-    was = v_ks(with_.color[where].astype(np.float64))
+    was = to_ks(with_.color[where].astype(np.float64))
     color = np.where((with_.coverage[where] > 1e-4)[..., None], from_ks(was * (1.0 - share[..., None]) + ks * share[..., None]),
                     from_ks(np.broadcast_to(ks, was.shape)))
     with_.color[where] = np.where((dh > 0)[..., None], color, with_.color[where])
@@ -340,7 +340,7 @@ def scraper(canvas, points, width, seed, layers):
             remove = _wet_film(with_, where, _SCRAPER[1]) * rim
             if not remove.any():
                 continue
-            ks = v_ks(with_.color[where][exists].astype(np.float64)) * remove[exists][:, None]
+            ks = to_ks(with_.color[where][exists].astype(np.float64)) * remove[exists][:, None]
             ridge[k] += np.bincount(spot[exists], remove[exists], nb)
             val_vl[:] += np.bincount(spot[exists], (remove * with_.wetness[where])[exists], nb)
             for q in range(24):
@@ -603,7 +603,7 @@ def stylus(canvas, points, width, layers, all_items=None):
                 continue
             left = left - remove
             here = remove > 0
-            ks = v_ks(with_.color[where][here].astype(np.float64)) * remove[here][:, None]
+            ks = to_ks(with_.color[where][here].astype(np.float64)) * remove[here][:, None]
             ridge[k] += np.bincount(spot[here], remove[here], nb)
             for q in range(24):
                 ridge_ks[k, :, q] += np.bincount(spot[here], ks[:, q], nb)

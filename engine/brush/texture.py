@@ -141,7 +141,7 @@ def _repaint(sl, c_, pr, k, frame):
 
 def _measures(preset, width_mm, load, pressure, kind, r_, ro, rt, seed):
     """Один сид: [L][6] — мерка хода всеми серыми `СВЕТЛОТЫ`."""
-    from .paint import v_lineinyi
+    from .paint import to_linear
     h_, window = _stroke_t(preset, width_mm, load, pressure, kind, r_, ro, rt, seed, BASE)
     sl = h_.layers['node']
     c_ = np.array(sl.color[:], np.float32)
@@ -151,7 +151,7 @@ def _measures(preset, width_mm, load, pressure, kind, r_, ro, rt, seed):
         sl.skip = pr.copy()
     field = 40                                       # свет и мерка берут соседей окна не дальше нескольких px
     frame = (max(0, window[1] - field), min(CANVAS[1], window[3] + field), max(0, window[0] - field), min(CANVAS[0], window[2] + field))
-    lin = lambda v: float(v_lineinyi(np.array([float(v)], np.float64))[0])
+    lin = lambda v: float(to_linear(np.array([float(v)], np.float64))[0])
     row = []
     for L in LIGHTNESS:
         if L <= REPAINT:

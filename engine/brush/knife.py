@@ -38,7 +38,7 @@
 import numpy as np
 
 from .fast import clamp
-from .paint import v_ks, from_ks, BANDS
+from .paint import to_ks, from_ks, BANDS
 from .numbers import _GRIP
 from . import numbers as CH_
 
@@ -174,7 +174,7 @@ def _stroke_t(path, W, H, clean, mt, paints, touch, hard_low, ho, wo, conv, Co, 
     if clean and not est_syroe:
         return None
     K = 2 * BANDS
-    ks_lezh = v_ks(Co.reshape(-1, 3)[px]) if Co is not None else np.zeros((n, K))
+    ks_lezh = to_ks(Co.reshape(-1, 3)[px]) if Co is not None else np.zeros((n, K))
     w_lezh, sh_lezh = w_pl[px], sch_pl[px]
 
     # --- нож: зазор, запас, вал
@@ -195,7 +195,7 @@ def _stroke_t(path, W, H, clean, mt, paints, touch, hard_low, ho, wo, conv, Co, 
         shares = np.array([max(float(d_), 0.0) for _, d_ in paints], dtype=np.float64)
         border = np.cumsum(shares / max(shares.sum(), 1e-12))
         whose = np.minimum(np.searchsorted(border, (np.arange(nb) + 0.5) / nb), len(paints) - 1)
-        ks_supply = np.stack([v_ks(np.asarray(c, dtype=np.float64)[None, :])[0] for c, _ in paints])[whose]
+        ks_supply = np.stack([to_ks(np.asarray(c, dtype=np.float64)[None, :])[0] for c, _ in paints])[whose]
     slope = N_[13] * mt / mm
     reached_pressure = N_[4] * mt * clamp((p - N_[5]) / (1.0 - N_[5]) / 0.857, 0.0, 1.0) ** 2   # 0,857: полный досяг — при нажиме 0,9
     on_plane = _step((p - N_[9]) / 0.1)

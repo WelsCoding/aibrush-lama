@@ -144,8 +144,8 @@ _MEASUREMENTS = 256
 
 def _repaint(col):
     """Можно ли сухую подложку sRGB `цв` перекрасить из основы: ни одна прядь не дойдёт до белого."""
-    from .paint import v_lineinyi
-    return float(np.max(v_lineinyi(np.asarray(col, np.float64)))) <= REPAINT
+    from .paint import to_linear
+    return float(np.max(to_linear(np.asarray(col, np.float64)))) <= REPAINT
 
 
 def _key_underlayer(W, px, col, wet, seed):
@@ -178,12 +178,12 @@ def _tight(needed):
 
 def _take_underlayer(W, px, col, wet, seed):
     """Свой холст с подложкой цвета `цв` (sRGB) сида — из памяти; основа перекрашена."""
-    from .paint import v_lineinyi
+    from .paint import to_linear
     key = _key_underlayer(W, px, col, wet, seed)
     h_ = pickle.loads(_UNDERLAYER[key])
     if key[4] is None:
         sp = h_.layers['under']
-        k = np.asarray(v_lineinyi(np.asarray(col, np.float64)), np.float64) / float(v_lineinyi(UNDER_PAINT))
+        k = np.asarray(to_linear(np.asarray(col, np.float64)), np.float64) / float(to_linear(UNDER_PAINT))
         sp.color[...] = (np.asarray(sp.color, np.float64) * k).astype(np.float32)
     return h_
 

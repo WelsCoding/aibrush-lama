@@ -20,10 +20,10 @@ from .grain import Grain
 from .soft import recoil_along
 from .tool import Loaded
 from .pick import MIXED_IN, mix_in
-from .paint import v_lineinyi, from_linear, thin, check_thinner, Paint
+from .paint import to_linear, from_linear, thin, check_thinner, Paint
 from .numbers import _GRAIN, _SHADOW
 from .tiles import Tiles, TILE, elementwise
-from .mm import v_mm, NATIVE
+from .mm import in_mm, NATIVE
 from .hints import Hint, Hints, enabled as _hints_enabled, OFF as _WITHOUT_HINTS, warn_hint
 
 _WIPED = (128, 128, 128)   # У-1: краска-заглушка мазка без цвета вытертой кистью (нагрузка 0): в след не идёт (`мягкая.делят`, `пусты`)
@@ -475,7 +475,7 @@ class Canvas:
         self.width = int(width)
         self.height = int(height)
         self.ground_srgb = tuple(float(v) for v in ground)
-        self.ground = v_lineinyi(ground).astype(np.float32)
+        self.ground = to_linear(ground).astype(np.float32)
         self._layers = {}           # имя -> Слой, по порядку создания: первый — нижний; снаружи — `слои`, только чтение
         self._counter = 0
         self.seed = int(seed)
@@ -885,11 +885,11 @@ class Canvas:
             if brush._paint is None:
                 if brush.thickness_film(brush.load if load is None else load) > 0.0:
                     raise ValueError('мазок без цвета: сначала кисть.набрать(цвет) (без цвета — только вытертая кисть, нагрузка=0)')
-                paints = parse_color(_WIPED, v_lineinyi)   # У-1: у вытертой кисти (нагрузка 0) своей краски нет — цвет не нужен и в след не идёт
+                paints = parse_color(_WIPED, to_linear)   # У-1: у вытертой кисти (нагрузка 0) своей краски нет — цвет не нужен и в след не идёт
             else:
                 paints, layout = brush._paint
         else:
-            paints = parse_color(color, v_lineinyi)
+            paints = parse_color(color, to_linear)
         return points, paints, layout
 
     def _accept_stroke(self, points, color, brush, layer, seed, opacity, layout, load, mix_below, touch, bands,
@@ -962,7 +962,7 @@ class Canvas:
                 # К-14б: ход кистью из пучков — не одна полоса, а линии пучков; какие — в строку хода полем "lines"
                 # (длина касания, ширина, нажим пучка): их читает зеркало однообразия. Счёт сухой — холст не тронут
                 from .laying import linii_hoda
-                with v_mm(self.px_on_mm):
+                with in_mm(self.px_on_mm):
                     lines = linii_hoda(points, brush.v_pikselyah(self.px_on_mm), int(seed), hand=bool(pressure_hand), touch=touch,
                                        load=thin(thinner, brush.load if load is None else load, 1.0, None, None)[0] if thinner else load)
                 if lines:
@@ -1033,7 +1033,7 @@ class Canvas:
         brush_load = k_._paint if z_.get('alive') else None      # Д-1: живая краска кисти — на миг счёта (на ядрах такой ход идёт в главном, по порядку)
         undermix = k_.spread_tone               # Ф-2: медиум без пигмента — недомеса у него нет, пряди кисти его не красят
         if getattr(paints, 'medium', False): k_.spread_tone = 0.0
-        with v_mm(self.px_on_mm):          # Д-8: числа физики — в px этого холста (`мм.py`)
+        with in_mm(self.px_on_mm):          # Д-8: числа физики — в px этого холста (`мм.py`)
             try:
                 meas = put_stroke(target, z_['points'], paints, k_, z_['seed'], z_['opacity'], why=why,
                                       layout=z_['layout'], load=load, lower=lower, touch=z_['touch'], bands=z_['bands'], neighbouring=lies, along_ridges=z_['along_ridges'], even_const=even_const, supply=supply, thinner=z_.get('thinner') or 0.0, fibres=z_['fibres'], hand=z_['pressure_hand'], recoil=recoil_along(z_['load_along'], k_), brush_load=brush_load, **grain, **kind,
@@ -2040,7 +2040,7 @@ class Canvas:
 
             def band(a, b):
                 return self._picture_light(x0, a, x1, b, force, shadow, surface)
-            with v_mm(self.px_on_mm):
+            with in_mm(self.px_on_mm):
                 for (a, b), p_ in zip(bands, _along_order(band, bands, self._threads())):
                     k_[a - y0:b - y0] = p_
             return k_
@@ -2048,7 +2048,7 @@ class Canvas:
 
     def _picture_light(self, x0, y0, x1, y1, force, shadow, surface):
         """Картинка со светом строк y0:y1, столбцов x0:x1 массива холста одним куском (`картинка`)."""
-        with v_mm(self.px_on_mm):          # Д-8: высота рельефа и перелив в px этого холста
+        with in_mm(self.px_on_mm):          # Д-8: высота рельефа и перелив в px этого холста
             pp = _light.field_flow()
             field = (_light.FIELD_SHADOWS if shadow else 1) + 2 * pp
             ya, yb = max(0, y0 - field), min(self.height, y1 + field)
@@ -2252,7 +2252,7 @@ class Canvas:
         def band(y0, y1):
             return v_16(from_linear(self._picture(light, force, (self.x0, self.y0 + y0, self.x0 + self.width, self.y0 + y1), shadow,
                                                    None, in_bands=False)))
-        with v_mm(self.px_on_mm):      # М-9: числа масштаба — один раз здесь, полосы в потоках их не подменяют
+        with in_mm(self.px_on_mm):      # М-9: числа масштаба — один раз здесь, полосы в потоках их не подменяют
             _write_png(path, self.height, self.width, 3, _along_order(band, self._in_bands(), self._threads()))
 
     def _bands_pictures(self, y0, y1, width):
@@ -2419,7 +2419,7 @@ class Canvas:
         def bands():
             for y0, y1 in self._in_bands():
                 ya, yb = max(0, y0 - field), min(self.height, y1 + field)
-                with v_mm(self.px_on_mm):
+                with in_mm(self.px_on_mm):
                     with_ = _light.layer_light(self.relief(ya, yb), force, shadow, self._without_ditches(ya, yb, 0, self.width))
                 yield v_16(with_[y0 - ya:y0 - ya + (y1 - y0)])[..., None]
         _write_png(path, self.height, self.width, 1, bands())

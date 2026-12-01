@@ -3,7 +3,7 @@ import numpy as np
 
 from .fast import clamp, cover, along_counts, along_ridge, between_steps
 
-from .paint import v_ks, from_ks, BANDS, skip_film
+from .paint import to_ks, from_ks, BANDS, skip_film
 from .numbers import (
     _A_PRESSURE, _LIFT_GR, _JAB_TUFT, _BOR_RASTEK, _SIDE, _SIDE_PICK, _SIDE_ONE, _SIDE_SHIFT, _LENGTHS_FLAT, _SHARES, _DRIFT, _BREATHES, _BEHIND_EDGE, _TIP,
     _BASKETS, _EDGE_ONE, _EDGE_NARROW, _RIM, _CIRCLE2, _SOFT_RUB, _SOFTNESS, _FERRULE, _LAG_GR, _OVERLOAD,
@@ -412,7 +412,7 @@ def _even(V, color, W, share, tau, nearby=None, c_ryadom=None, touches=None, tra
             _tone_pick(col, where, ves_c, V2[rm], paints, rc, r, share)
         else:
             ks = np.zeros((2 * BANDS,) + where.shape)
-            ks[:, where] = (v_ks(col[where]) * ves_c[where][:, None]).T
+            ks[:, where] = (to_ks(col[where]) * ves_c[where][:, None]).T
             c_ = from_ks(_box_color(_box_color(ks, rc), rc)[:, where].T / np.maximum(_box(_box(ves_c, rc), rc)[where], 1e-9)[:, None])
             # на месте осталась доля своей краски, остальное притекло с общим тоном: в затянутую дыру (своей краски не было,
             # цвета у пикселя нет) краска приходит со своим пигментом целиком
@@ -427,7 +427,7 @@ def _even(V, color, W, share, tau, nearby=None, c_ryadom=None, touches=None, tra
             m_s, m_ch = _box(v_s, n)[shch_][:, None], _box(v_ch, n)[shch_][:, None]
             c_s = _box_color(np.moveaxis(col * v_s[..., None], -1, 0), n)[:, shch_].T / np.maximum(m_s, 1e-9)
             c_ch = _box_color(np.moveaxis(c_ryadom[sh_] * v_ch[..., None], -1, 0), n)[:, shch_].T / np.maximum(m_ch, 1e-9)
-            col[shch_] = from_ks((v_ks(c_s) * m_s + v_ks(c_ch) * m_ch) / np.maximum(m_s + m_ch, 1e-9))
+            col[shch_] = from_ks((to_ks(c_s) * m_s + to_ks(c_ch) * m_ch) / np.maximum(m_s + m_ch, 1e-9))
     return V2, ushlo
 
 
@@ -483,9 +483,9 @@ def _tone_pick(col, where, V, V2, paints, rc, r, share):
     came = landed.sum(0)
     col[exists] = own[exists]
     m_ = where & (came > 0.0)                           # пигментом мешается только то место, куда краска пришла
-    ks = v_ks(clamp(own[m_], 0.0, 1.0)) * remaining[m_][:, None]
+    ks = to_ks(clamp(own[m_], 0.0, 1.0)) * remaining[m_][:, None]
     for q in range(n):
-        ks += v_ks(clamp(tone(q, m_), 0.0, 1.0)) * landed[q][m_][:, None]
+        ks += to_ks(clamp(tone(q, m_), 0.0, 1.0)) * landed[q][m_][:, None]
     col[m_] = from_ks(ks / (remaining + came)[m_][:, None])
 
 
@@ -551,7 +551,7 @@ def _mix_in(V, kneaded_in, c_nov, Co, eps):
         if mixture.any():
             c_verh = c_nov.copy()
             share_new = V[mixture] / (M[mixture] + eps)
-            c_verh[mixture] = from_ks(v_ks(Co[mixture]) * (1.0 - share_new)[:, None] + v_ks(c_nov[mixture]) * share_new[:, None])
+            c_verh[mixture] = from_ks(to_ks(Co[mixture]) * (1.0 - share_new)[:, None] + to_ks(c_nov[mixture]) * share_new[:, None])
     return M, c_verh
 
 
@@ -2445,7 +2445,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
         if wet_film.max() > 1e-4:
             share = clamp(k_.pick_share * 1.7 * CH_._MERGE_PULLS[1] * (0.4 + 0.6 * p[ic])[:, None] * wet_film / (wet_film + 0.05 * mt), 0.0, 0.92)
             takes = share * wet_film                              # толщина, которую гребень снимает под собой
-            ks_canvas = v_ks(wet_c[iyg, ixg])                  # (Nc, nr, 24)
+            ks_canvas = to_ks(wet_c[iyg, ixg])                  # (Nc, nr, 24)
             if not palette_knife:
                 # кромка на сырой краске: крайние гребни своей краски почти не дают, а перекладывают
                 # лежащую — борозды идут по соседу, цвет переходит зубцами. Глубина перехода гуляет вдоль пути
@@ -2472,7 +2472,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
         lt = 0.6 * np.log(with_.tone)
         avg = lt.mean(axis=1, keepdims=True)
         tone_gr = np.exp(lt + clamp(avg, -0.08, 0.08) - avg)
-    ks_paints = np.stack([v_ks(clamp(c[None, :] * tone_gr, 0.0, 1.0)) for c, _ in paints])   # (n, nr, 24)
+    ks_paints = np.stack([to_ks(clamp(c[None, :] * tone_gr, 0.0, 1.0)) for c, _ in paints])   # (n, nr, 24)
     one, gr = len(paints) == 1, np.arange(nr)
     # несмешанные густые краски на кисти: полосы лежат каждая на своих прядях. На стыке двух красок кисть
     # набрана беднее (макали порознь) — под волоском стыка борозда шире и глубже, местами до лежащего слоя:

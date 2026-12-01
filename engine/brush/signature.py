@@ -1,15 +1,18 @@
-"""Подпись инструмента (п. 9): «кисть, нагрузка → числа», снятые с положенного пробного мазка.
+"""The signature of a tool (9): "brush, load → numbers", taken from a trial stroke actually laid down.
 
-Числа меряются с картинки, а не берутся из пресета, и той же меркой меряется образец:
-  шаг_борозд(серое, угол)        шаг борозд поперёк хода, px — длина поперечных профилей на число борозд в них;
-  ширина_кромки(профили)          резкость кромки — ширина перехода 10–90 % от фона к краске, px;
-  просвечивание(цвет, краска, низ) доля нижнего слоя в цвете следа (0 — кроет, 1 — краски нет).
-Пробный мазок: прямой, поперёк холста, длиной 8 ширин, тёмная краска по светлому грунту, нажим 0,85.
-Шаг борозд — со светом (как на фото образца), кромка и просвечивание — без света: свет у кромки даёт фаску
-(блик и тень), это рельеф, а не переход цвета."""
+The numbers are measured from the picture, not taken from the preset, and a sample is measured with the same measure:
+  step_grooves(grey, angle)        the step of the grooves across the pass, px — the length of the transverse profiles
+                                   divided by the number of grooves in them;
+  edge_width(profiles)             the sharpness of the edge — the width of the 10–90 % transition from the
+                                   background to the paint, px;
+  showthrough(color, paint, low)   the share of the lower layer in the colour of the trace (0 — it covers, 1 — there
+                                   is no paint).
+The trial stroke: straight, across the canvas, eight widths long, dark paint onto a light ground, pressure 0.85.
+The step of the grooves goes with light (as in a photograph of the sample), the edge and the showthrough without:
+light at the edge gives a bevel (a highlight and a shadow), that is relief, not a transition of colour."""
 import numpy as np
 
-from .paint import from_linear, v_lineinyi
+from .paint import from_linear, to_linear
 from .path import path_with_pressure
 
 _BRIGHTNESS = np.array([0.2126, 0.7152, 0.0722])
@@ -18,18 +21,18 @@ PAINT = (70, 60, 45)
 
 
 def grey_map(picture_lin):
-    """Линейная картинка (В, Ш, 3) -> светлота sRGB 0..255 (как у фото)."""
+    """A linear picture (H, W, 3) -> sRGB lightness 0..255 (as in a photograph)."""
     return (from_linear(picture_lin) * 255.0) @ _BRIGHTNESS
 
 
-def ugol_hoda(grey_band):
-    """Главное направление борозд участка (структурный тензор), радианы, по ходу мазка."""
+def pass_angle(grey_band):
+    """The main direction of the grooves of a band (a structure tensor), radians, along the pass."""
     gy, gx = np.gradient(np.asarray(grey_band, np.float64))
     return 0.5 * np.arctan2(2.0 * (gx * gy).sum(), (gx * gx).sum() - (gy * gy).sum()) + np.pi / 2
 
 
 def _sample(a, xs, ys):
-    """Билинейная выборка a в точках (xs, ys)."""
+    """Bilinear sampling of `a` at the points (xs, ys)."""
     V_, SH_ = a.shape
     xs = np.clip(xs, 0, SH_ - 1.001)
     ys = np.clip(ys, 0, V_ - 1.001)
@@ -40,7 +43,7 @@ def _sample(a, xs, ys):
 
 
 def transverse(grey_band, angle, half=None, step_along=2.0):
-    """Профили поперёк хода (строка — один профиль, шаг 0,5 px) из середины участка."""
+    """Profiles across the pass (a row is one profile, a step of 0.5 px) from the middle of the band."""
     a = np.asarray(grey_band, np.float64)
     V_, SH_ = a.shape
     half = half if half is not None else 0.45 * min(V_, SH_)
@@ -55,7 +58,7 @@ def transverse(grey_band, angle, half=None, step_along=2.0):
 
 
 def _details(profiles):
-    """Мелкая деталь профилей (шаг 0,5 px): без плавной части (квадратичная подгонка), шум пикселя сглажен (σ 0,35 px)."""
+    """The fine detail of the profiles (a step of 0.5 px): without the smooth part (a quadratic fit), the noise of a pixel smoothed (σ 0.35 px)."""
     p_ = np.asarray(profiles, np.float64)
     t = np.linspace(-1.0, 1.0, p_.shape[1])
     V = np.vstack([np.ones_like(t), t, t * t]).T
@@ -66,13 +69,14 @@ def _details(profiles):
 
 
 def step_grooves(grey_band=None, angle=None, half=None, profiles=None, threshold=0.3):
-    """Шаг борозд поперёк хода, px: длина профилей, делённая на число борозд в них. Борозда — местный минимум мелкой
-    детали глубже `порог` её σ (у профиля своя σ: мерка не зависит от контраста). Профили поперёк хода, шаг 0,5 px:
-    свои (`профили`) или из середины участка `серое_` по углу хода (None — угол по структурному тензору).
-    None — борозд нет."""
+    """The step of the grooves across the pass, px: the length of the profiles divided by the number of grooves in them. A
+    groove is a local minimum of the fine detail deeper than `threshold` of its σ (every profile has its own σ, so the
+    measure does not depend on contrast). The profiles across the pass, a step of 0.5 px: your own (`profiles`) or from
+    the middle of the band `grey` at the angle of the pass (None — the angle comes from the structure tensor).
+    None — there are no grooves."""
     if profiles is None:
         if angle is None:
-            angle = ugol_hoda(grey_band)
+            angle = pass_angle(grey_band)
         profiles = transverse(grey_band, angle, half)
     n, L = 0, 0.0
     for r in _details(profiles):
@@ -83,13 +87,14 @@ def step_grooves(grey_band=None, angle=None, half=None, profiles=None, threshold
 
 
 def edge_width(profiles, low_side=0.1, top=0.9):
-    """Ширина перехода, px: профили (строка — от фона к краске, шаг 1 px). Уровень фона — медиана первых 3 px,
-    краски — медиана последней трети; переход — от первой доли «низ» до первой доли «верх». Среднее по профилям
-    (не медиана: ширины у одного мазка двугорбые — резкий бок и рваный, медиана прыгала между горбами)."""
+    """The width of the transition, px: profiles (a row runs from the background to the paint, a step of 1 px). The level
+    of the background is the median of the first 3 px, of the paint the median of the last third; the transition runs
+    from the first share `low_side` to the first share `top`. The mean over the profiles (not the median: the widths of
+    a single stroke are two-humped — one side sharp, the other torn, and the median jumped between the humps)."""
     sh_ = []
     for p in np.asarray(profiles, np.float64):
         f_, k_ = np.median(p[:3]), np.median(p[2 * len(p) // 3:])
-        if abs(k_ - f_) < 8.0:                                   # нет перепада — нечего мерить
+        if abs(k_ - f_) < 8.0:                                   # there is no drop — nothing to measure
             continue
         q = (p - f_) / (k_ - f_)
         def where(level):
@@ -104,7 +109,7 @@ def edge_width(profiles, low_side=0.1, top=0.9):
 
 
 def showthrough(color_lin, paint_lin, low_lin):
-    """Доля нижнего слоя в цвете следа: проекция (цвет − краска) на (низ − краска), линейный RGB; среднее."""
+    """The share of the lower layer in the colour of the trace: the projection of (color − paint) onto (low − paint), linear RGB; the mean."""
     k_, n_ = np.asarray(paint_lin, np.float64), np.asarray(low_lin, np.float64)
     d_ = n_ - k_
     t = ((np.asarray(color_lin, np.float64).reshape(-1, 3) - k_) @ d_) / float(d_ @ d_)
@@ -112,7 +117,7 @@ def showthrough(color_lin, paint_lin, low_lin):
 
 
 def trial_stroke(brush, load=None, seed=1, px_on_mm=None):
-    """Положить пробный мазок подписи; ответ — (холст, ось y, x0, x1, ширина кисти px)."""
+    """Lay down the trial stroke of the signature; returns (canvas, the y axis, x0, x1, the width of the brush in px)."""
     from .canvas import Canvas
     k_ = brush.v_pikselyah(px_on_mm).copy()
     k_.wipe()
@@ -133,26 +138,27 @@ def _signature_stroke(brush, load, seed, px_on_mm):
     without = h_.picture(light=False)
     grey_without = grey_map(without)
     yi = int(round(y))
-    # профили поперёк хода — столбцы ±0,42 ширины от оси, на сетке 0,5 px
+    # the profiles across the pass — columns ±0.42 of the width from the axis, on a grid of 0.5 px
     h = 0.42 * W
     ys = np.arange(y - h, y + h + 1e-9, 0.5)
     y0 = int(np.floor(ys[0]))
     piece = with_light[y0:int(np.ceil(ys[-1])) + 2, xa:xb]
     prof = np.array([np.interp(ys - y0, np.arange(piece.shape[0]), piece[:, j]) for j in range(piece.shape[1])])
-    # кромка: столбцы через 2 px, профиль от фона (за 0,9 ширины от оси) к оси, оба бока
+    # the edge: columns every 2 px, a profile from the background (0.9 of the width away from the axis) to the axis, both sides
     d_ = int(0.9 * W)
     top = grey_without[yi - d_:yi + 1, xa:xb:2].T
     low_band = grey_without[yi:yi + d_ + 1, xa:xb:2].T[:, ::-1]
     h2 = max(int(0.25 * W), 2)
     return (prof, np.vstack([top, low_band]),
-            showthrough(without[yi - h2:yi + h2 + 1, xa:xb], v_lineinyi(PAINT), v_lineinyi(GROUND)))
+            showthrough(without[yi - h2:yi + h2 + 1, xa:xb], to_linear(PAINT), to_linear(GROUND)))
 
 
 def signature(brush, load=None, seed=1, px_on_mm=None, stroke_count=12):
-    """Подпись инструмента: {'шаг_борозд', 'кромка', 'просвечивание'} (px, px, доля); с px_на_мм — и в мм.
-    Пробных мазков `мазков` (сиды от `сид`), меряется середина каждого (средние 60 % длины): шаг — по ±0,42 ширины
-    от оси со светом, кромка — по обоим бокам без света, просвечивание — по ±0,25 ширины от оси без света;
-    профили всех мазков — в одну мерку. Кисть не пачкается."""
+    """The signature of a tool: {'step_grooves', 'rim', 'showthrough'} (px, px, a share); with px_on_mm — in mm as well.
+    There are `stroke_count` trial strokes (seeds from `seed`), the middle of each is measured (the middle 60 % of the
+    length): the step over ±0.42 of the width from the axis with light, the edge over both sides without light, the
+    showthrough over ±0.25 of the width from the axis without light; the profiles of all the strokes go into one
+    measure. The brush does not get dirty."""
     prof, kr, pr = [], [], []
     for i in range(stroke_count):
         but_, b_, in_ = _signature_stroke(brush, load, int(seed) * 1009 + i, px_on_mm)

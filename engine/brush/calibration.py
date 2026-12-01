@@ -72,7 +72,7 @@ WITHOUT_SHIFT = -0.8
 SEEDS_SHIFT = (1, 2)
 
 # ----------------------------------------------------------------- сетка узлов
-KINDS = ('opaque', 'semi_opaque', 'transparent_paint')
+KINDS = ('opaque', 'semi_opaque', 'transparent')
 THINNERS = (0.0, 1.0, 0.3, 0.5, 0.7)     # порядок оси в таблице: первые два — в главном файле, дальше — по файлу на узел
 IN_MAIN = 2
 PRESSURES = (0.3, 0.45, 0.6, 0.8)
@@ -127,7 +127,7 @@ def _stroke_t_node(preset, width_mm, load, pressure, kind, thinner, seed, color)
     `х.просвет`), 'thickness', 'share' и 'плёнка' (`_плёнка` полосы замера)."""
     from .canvas import Canvas
     from .brush import Brush, path_with_pressure
-    from .paint import Paint, v_lineinyi
+    from .paint import Paint, to_linear
     sh_ = float(width_mm) * PX_ON_MM
     h_ = Canvas(CANVAS[0], CANVAS[1], ground=GROUND, px_on_mm=PX_ON_MM, cores=1, hints=False)
     k_ = Brush.from_file(os.path.join(_PRESETS, preset + '.json'), width=sh_)
@@ -151,7 +151,7 @@ def _stroke_t_node(preset, width_mm, load, pressure, kind, thinner, seed, color)
     body = float(np.percentile(pk, 90))
     return {'coverage': float(1.0 - p_.summary['gap_map']), 'thickness': float(tl.mean()),
             'share': float((pk >= 0.5 * body).mean()) if body > 0 else 0.0,
-            'film': _film(pk, col, pr, v_lineinyi(color))}
+            'film': _film(pk, col, pr, to_linear(color))}
 
 
 def _grey(s):
@@ -499,14 +499,14 @@ def _color(color):
     """Цвет краски (sRGB 0–255: кортеж, `Краска`, ответ `цвет(L, C, h)`) -> ln линейного света по каналам; None — None."""
     if color is None:
         return None
-    from .paint import v_lineinyi, _HALF
+    from .paint import to_linear, _HALF
     try:
         c_ = np.asarray(tuple(color), np.float64)
     except (TypeError, ValueError):
         c_ = np.zeros(0)
     if c_.shape != (3,) or not np.all(np.isfinite(c_)) or c_.min() < 0.0 or c_.max() > 255.0:
         raise ValueError(f'калибровка: цвет={color!r} — нужен sRGB (r, g, b) 0–255, как у `Краска`, или `цвет(L, C, h)`')
-    return np.log(np.clip(v_lineinyi(c_), _HALF, 1.0))
+    return np.log(np.clip(to_linear(c_), _HALF, 1.0))
 
 
 def _color_gap(kr, s, log=True, shift=None):
@@ -599,7 +599,7 @@ def load_for(brush, coverage=None, pressure=0.6, kind=None, thinner=None, thickn
     t_ = table()
     preset, sh_ = _preset_brushes(brush, px_on_mm)
     less = field == 'thickness' and _glaze(kind, color)
-    iv, r_ = (KINDS.index('transparent_paint') if less else _kind(_kind_paints(kind, color))), _thinner(thinner)
+    iv, r_ = (KINDS.index('transparent') if less else _kind(_kind_paints(kind, color))), _thinner(thinner)
     s = _color(color)
     if field == 'coverage':
         if (iv or r_) and s is None:

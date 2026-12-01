@@ -6,7 +6,7 @@ import numpy as np
 
 from .fast import clamp, cover, along_counts, along_ridge, between_steps, along_hairs
 
-from .paint import from_ks, v_ks, BANDS
+from .paint import from_ks, to_ks, BANDS
 from . import numbers as CH_
 from .numbers import _TAPE_STEP
 from .strands import _noise
@@ -327,7 +327,7 @@ class Edge:
         m = changes > 1e-7
         if m.any():
             g = (changes[m] / np.maximum(V[m], 1e-9))[:, None]
-            c_nov[m] = from_ks(v_ks(c_nov[m]) * (1.0 - g) + v_ks(C[m]) * g)
+            c_nov[m] = from_ks(to_ks(c_nov[m]) * (1.0 - g) + to_ks(C[m]) * g)
             h = h - changes
         return c_nov, h
 

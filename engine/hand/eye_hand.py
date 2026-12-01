@@ -63,8 +63,8 @@ def _own_color(d):
     """Цвет краски хода, линейный, — если в строке одна краска цветом; иначе None (набор, живая краска)."""
     c_ = d.get('color')
     if isinstance(c_, (list, tuple)) and len(c_) == 3 and all(isinstance(v, (int, float)) for v in c_):
-        from brush.paint import v_lineinyi
-        return np.asarray(v_lineinyi(c_), np.float32)
+        from brush.paint import to_linear
+        return np.asarray(to_linear(c_), np.float32)
     return None
 
 

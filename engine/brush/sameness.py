@@ -127,12 +127,12 @@ def _color_mixed_in(z_, field):
     не белит), sRGB 0–255. Одна краска — None (цвет хода — она сама)."""
     from .replay import _color
     from .tool import parse_color
-    from .paint import v_lineinyi, from_linear
+    from .paint import to_linear, from_linear
     from .pick import mix_in
     color = _color(z_, field)
     if color is None or not len(color) or not isinstance(color[0], (list, tuple)):
         return None
-    paints = parse_color(color, v_lineinyi)
+    paints = parse_color(color, to_linear)
     if len(paints) < 2:
         return None
     [(lin, _)] = mix_in(paints)

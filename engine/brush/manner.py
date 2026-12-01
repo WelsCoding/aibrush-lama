@@ -864,10 +864,10 @@ def _strokes(h_, journal, frame, subject, stage, layer):
         return {'stroke_count': 0}
     resp_ = O_.report(zone)
     mm = 1.0 / float(getattr(h_, 'px_on_mm', None) or 8.0)
-    def v_mm(v):
+    def in_mm(v):
         return {k_: (round(z * mm, 2) if k_ in ('avg', 'sigma', 'p10', 'p50', 'p90') and z is not None else z)
                 for k_, z in v.items()}
-    return {'stroke_count': len(zone), 'length': v_mm(resp_['length']), 'width': v_mm(resp_['width']), 'tilt_val': resp_['tilt_val']}
+    return {'stroke_count': len(zone), 'length': in_mm(resp_['length']), 'width': in_mm(resp_['width']), 'tilt_val': resp_['tilt_val']}
 
 
 def _brushes():

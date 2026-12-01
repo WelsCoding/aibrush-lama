@@ -16,7 +16,7 @@ def mix_in(paints):
     долям); для двух красок — ровно `смешать(a, b, доля_b)`. Вид — по долям, как у набора (`инструмент._с_видом`:
     мутность — средняя по долям). Медиум (`краска.МЕДИУМ`, без пигмента) в цвет не идёт — разбавляет: цвет — смесь
     остальных по их долям, мутность ниже на его долю; набор из одних медиумов — медиум."""
-    from .paint import v_ks, from_ks
+    from .paint import to_ks, from_ks
     if len(paints) <= 1:
         return paints
     medium = getattr(paints, 'without_pigment', None) or (False,) * len(paints)
@@ -25,7 +25,7 @@ def mix_in(paints):
         color, shares = np.asarray(paints[0][0], np.float64), None
     else:
         shares = shares / shares.sum()
-        ks = sum(d_ * v_ks(np.asarray(c, np.float64)) for (c, _), d_ in zip(paints, shares))
+        ks = sum(d_ * to_ks(np.asarray(c, np.float64)) for (c, _), d_ in zip(paints, shares))
         color = from_ks(ks)
     if hasattr(paints, 'turbidity'):                       # не кроющая в наборе: та же средняя мутность (`_с_видом`)
         result = type(paints)([(color, 1.0)])

@@ -147,10 +147,10 @@ class Brush:
         случаем хода — вокруг того же объёма). С количеством краска на кисти живая: ход без цвета тратит её, следующий начинается с
         остатка — кисть пустеет от хода к ходу, след беднеет и рвётся; сколько осталось — `к.осталось` и поле ответа
         мазка `осталось`. None — как было: кисть полна на каждом ходе. Имя замеса палитры — `х.набрать(к, 'name', …)`."""
-        from .paint import v_lineinyi
+        from .paint import to_linear
         if isinstance(amount, str):       # прежний вызов `набрать(цвет, 'смесь')`: второй довод был раскладкой
             amount, layout = None, amount
-        pair = (parse_color(color, v_lineinyi), layout)
+        pair = (parse_color(color, to_linear), layout)
         if amount is not None:
             q = float(amount)
             if not 0.0 < q <= 1.0:
@@ -253,7 +253,7 @@ def _number(v):
     return isinstance(v, (int, float, np.integer, np.floating))
 
 
-def parse_color(color, v_lineinyi):
+def parse_color(color, to_linear):
     """Одна краска (r, g, b) или список [(rgb, доля), ...] -> список (линейный RGB (3,), доля), доли в сумме 1."""
     c_ = list(color)
     if len(c_) == 0:
@@ -261,7 +261,7 @@ def parse_color(color, v_lineinyi):
     if _number(c_[0]):
         if len(c_) != 3:
             raise ValueError('цвет: нужны три числа (r, g, b) или список [(rgb, доля), ...]')
-        paints = _with_kind([(np.asarray(v_lineinyi(c_), dtype=np.float64), 1.0)], [getattr(color, 'turbidity', 1.0)])
+        paints = _with_kind([(np.asarray(to_linear(c_), dtype=np.float64), 1.0)], [getattr(color, 'turbidity', 1.0)])
         if getattr(color, 'kind', None) == 'medium':
             paints.medium = True          # Ф-2: плёнка без пигмента — недомеса прядей у неё нет (`Холст._положить`)
         return paints
@@ -277,7 +277,7 @@ def parse_color(color, v_lineinyi):
         else:
             raise ValueError('цвет: элемент списка — (rgb, доля), [r, g, b, доля] или [r, g, b]')
         if float(share) > 0:
-            paints.append((np.asarray(v_lineinyi(list(rgb)), dtype=np.float64), float(share)))
+            paints.append((np.asarray(to_linear(list(rgb)), dtype=np.float64), float(share)))
             turbid.append(getattr(rgb, 'turbidity', 1.0))
             medium.append(getattr(rgb, 'kind', None) == 'medium')
     if not paints:
