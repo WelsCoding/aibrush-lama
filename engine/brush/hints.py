@@ -459,6 +459,15 @@ class _Account:
         return (type(None), ())
 
 
+def warn_hint(message, stacklevel=2, prefixes=None):
+    """warnings.warn with skip_file_prefixes where the interpreter has it (3.12+) and without it elsewhere."""
+    prefixes = (_FOLDER,) if prefixes is None else prefixes
+    try:
+        warnings.warn(message, stacklevel=stacklevel, skip_file_prefixes=prefixes)
+    except TypeError:                                    # python < 3.12: no skip_file_prefixes
+        warnings.warn(message, stacklevel=stacklevel)
+
+
 def function_taken(name):
     """Св-1: позвана функция вне холста (`нагрузка_для`, `смешение_для`, `мерка`) — инструмент подсказок в счёт."""
     for p_ in list(_live):
@@ -723,7 +732,7 @@ class Hints:
         self._write()               # сказанная — в файл сразу: на конце процесса граница писала файл до строки, и
                                        # следующий процесс говорил её снова
         text = p_['text'] + (f' (ещё {len(self.wait)}: х.подсказки)' if self.wait else '')
-        warnings.warn(Hint(text), stacklevel=2, skip_file_prefixes=(_FOLDER,))
+        warn_hint(Hint(text), stacklevel=2)
         if not _v_konce[0]:            # конец процесса: stdout скрипта уже кончился (его последнюю строку читают) —
             _v_stdout(text)           # там только stderr, а полю ответа строка достанется в следующем процессе
 

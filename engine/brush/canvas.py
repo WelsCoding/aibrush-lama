@@ -24,7 +24,7 @@ from .paint import v_lineinyi, from_linear, thin, check_thinner, Paint
 from .numbers import _GRAIN, _SHADOW
 from .tiles import Tiles, TILE, elementwise
 from .mm import v_mm, NATIVE
-from .hints import Hint, Hints, enabled as _hints_enabled, OFF as _WITHOUT_HINTS
+from .hints import Hint, Hints, enabled as _hints_enabled, OFF as _WITHOUT_HINTS, warn_hint
 
 _WIPED = (128, 128, 128)   # У-1: краска-заглушка мазка без цвета вытертой кистью (нагрузка 0): в след не идёт (`мягкая.делят`, `пусты`)
 
@@ -903,9 +903,9 @@ class Canvas:
         self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2г: правка холста — варианты, считанные до неё, не годны
         points, paints, layout = self._parse_stroke(points, color, brush, layout, load, polyline, fibres)
         if layout == MIXED_IN and bands is not None and any(v is not None for v in bands):
-            warnings.warn("мазок: полосы= с раскладкой 'намешано' ничего не делает — краски набора смешаны на кисти в "
+            warn_hint("мазок: полосы= с раскладкой 'намешано' ничего не делает — краски набора смешаны на кисти в "
                           "одну, полосок нет; полосками — раскладка 'полосы' или 'ряд'", stacklevel=2,
-                          skip_file_prefixes=(os.path.dirname(os.path.abspath(__file__)),))   # долг 4 Нт-5
+                          prefixes=(os.path.dirname(os.path.abspath(__file__)),))   # долг 4 Нт-5
         thinner = check_thinner(thinner, brush.load if load is None else load)
         seed_sheet = self.seed_stroke(points, stage, subject, take=True)   # и мазок со своим сидом в счёт повторов идёт
         if seed is None:
