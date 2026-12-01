@@ -1,4 +1,4 @@
-"""Кисть как инструмент: пресет, нагрузка, набранная краска; разбор цвета из вызова."""
+"""The brush as a tool: the preset, the load, the paint picked up; the parsing of a colour from a call."""
 import json
 import os
 from dataclasses import dataclass, fields, asdict
@@ -12,18 +12,18 @@ from .fast import clamp
 from .numbers import _HALF_FILM, _DRY
 from . import numbers as CH_
 
-LOADS = {'wipe_down': 0.10, 'normal': 0.28, 'impasto_paint': 0.90, 'dry': _DRY[0]}   # 'сухая' (п. 10, инструмент 2) — полупустая кисть: `укладка`, `числа._СУХАЯ`
+LOADS = {'wipe_down': 0.10, 'normal': 0.28, 'impasto_paint': 0.90, 'dry': _DRY[0]}   # 'dry' (p. 10, tool 2) — a half-empty brush: `laying`, `numbers._DRY`
 
 
 def scale_thickness(width):
-    """Узкая кисть несёт меньше: толщина плёнки идёт как ширина в степени 0,8 (1 при 40 px). У кисти уже
-    `_ПОЛ_ПЛЁНКИ` px (п. 10) плёнка дальше не тоньшает: тонкая кисть кладёт краску кончиком, слой у неё как у кисти
-    этой ширины, иначе след в 3–6 px по сырому тонет в лежащей краске."""
-    return (max(float(width), _HALF_FILM) / (40.0 * CH_._MM)) ** 0.8      # Д-8: 40 px и пол — px холста 8 px/мм (`мм.в_мм`)
+    """A narrow brush carries less: the thickness of the film goes as the width to the power 0.8 (1 at 40 px). For a brush
+    narrower than `_HALF_FILM` px (p. 10) the film no longer thins: a thin brush lays paint with its tip, its layer is
+    that of a brush of this width, otherwise a trace of 3–6 px over wet drowns in the paint that lies there."""
+    return (max(float(width), _HALF_FILM) / (40.0 * CH_._MM)) ** 0.8      # D-8: 40 px and the floor — px of a canvas of 8 px/mm (`mm.in_mm`)
 
 
 def _after_strokes(k_, field):
-    """Поле кисти, которое пишет мазок: если мазки этой кисти ещё считаются на ядрах — сперва досчитать их."""
+    """The field of the brush the stroke writes: if the strokes of this brush are still being computed on cores — compute them first."""
     d_ = k_.__dict__
     waits = d_.get('_waits_cores')
     if waits is not None:
@@ -32,65 +32,67 @@ def _after_strokes(k_, field):
 
 
 def wet_field(k_, field):
-    """То же поле как лежит, без досчёта мазков на ядрах (в нём может стоять метка мазка очереди) — для `ядра.py` и журнала."""
+    """The same field as it lies, without computing the strokes on cores (a mark of a stroke of the queue may stand in it) — for `cores.py` and the journal."""
     return k_.__dict__.get(field + '·')
 
 
 @dataclass
 class Brush:
     name: str = 'brush'
-    shape: str = 'flat'            # 'плоская' | 'круглая' | 'мастихин'
-    width: float = 32.0              # px, ширина следа при полном нажиме
-    load: object = 'normal'      # 'протирка' | 'обычная' | 'пастозная' или число: толщина плёнки при ширине 40 px
-    thickness: float = 1.0              # множитель к толщине от нагрузки (оставлен от версии 1)
-    step: float = 2.5                  # px между ведущими волосками (шаг борозд), в среднем
-    irregularity_step: float = 0.46     # разброс шага (лог-нормальный); 0 — гребёнка
-    rows: int = 3                     # рядов ворса: больше — мельче борозды (задние ряды заглаживают)
-    spread_lengths: float = 0.34        # на какую долю нажима короткая прядь касается позже длинной
-    spread_stiffness: float = 0.45   # разброс нажима кончиков: от него глубина борозд разная
-    supply: float = 14.0               # на сколько ширин кисти хватает краски
-    viscosity: float = 0.6             # 0..1: глубина борозд, сгусток на отрыве, падение отдачи на скорости
-    pick_share: float = 0.5               # 0..1: какую долю сырой краски под собой берёт волосок
-    hiding: float = 1.0         # >1 — кроет более тонким слоем
-    lag: float = 0.55          # поворот плоской кисти отстаёт на столько ширин пути
-    flattening: float = 0.5       # доля ширины следа при нулевом нажиме
-    clumps: float = 0.6               # 0..1: насколько пряди живут врозь (просветы, разная длина хвостов)
-    spread_tone: float = 1.0         # недомешанная краска: 1 — соседние пряди расходятся на 3–6 уровней светлоты
-    tone_brushes: float = 0.0            # 11а/11в: 0 (умолчание) — среднее тона по кисти равно набранной краске; 1 — вся порция ещё и светлее или темнее набранной (σ 7 %, до 17 %), просить явно
-    dryness: float = 0.0              # сдвиг порога сухой кисти: 0 — нагруженная, 0.3 — полусухая
-    roller: float = 0.6                # валик с одной стороны пастозного мазка и сгусток на отрыве
-    carry: float = 1.0                # на сколько ширин кисть несёт подобранную краску
-    vagrants: float = 0.0              # (не используется в версии 2; оставлен, чтобы читались старые пресеты)
-    touch: float = 1.0              # плоская кисть: 1 — плашмя (вся ширина и при лёгком нажиме), 0 — на ребре/уголке
-    width_mm: object = None          # п. 9: ширина в мм — тогда `ширина` берётся из неё по px_на_мм холста; None — в px
-    step_mm: object = None             # п. 9: шаг ведущих волосков в мм; None — `шаг` в px (не масштабируется)
-    point: float = 1.0               # п. 12: узкая кисть (до 12 px, к 16 px сходит на нет) собрана в острый кончик: след идёт за нажимом, концы клином (травинка, линия); 0 — щетина в обойме: и узкая лежит плашмя всей шириной, серия ходов внахлёст сходится в массу (пресет `плоская`)
-    irregularity_supply: float = 1.0    # К8.3: насколько краска на волоске лежит неровно вдоль хода (`борозда.неровный_запас`): щетина — 1; мягкий длинный волос лайнера набирает её ровно — след не рвётся и не худеет на сотне px
-    border: float = 0.0                # п. 10, инструмент 4: мягкая кисть — доля ширины с каждого бока, где волос к краю пучка короче, реже и беднее краской (`мягкая.py`); 0 — щетина, как было
-    tuft_mm: object = None           # Д-7: толщина пучка плоской, мм: на ребре (`касание` 0) след — полоса этой толщины; None — по ширине кисти (`укладка.толщина_пучка`: 0,225 ширины, 0,5–3 мм); 0 — толщины нет (как до Д-7)
-    tufts: float = 0.0             # К-14б: доля ширины кисти без волоса (0–0,9): ворс стоит пучками, между ними пусто — ход кладёт не полосу, а линии пучков, у каждого своя длина, нагрузка и жёсткость (веерная, растрёпанная); 0 — сплошной ворс, как было
-    tuft_ridges: float = 1.0              # К-14б: сколько гребней ворса в пучке в среднем (работает с `просветы`): 1 — пучок в один гребень, линия шириной в `шаг`; 4 — клок старой кисти
-    fan: float = 0.0                 # К-14б: ворс разложен веером — кончики стоят дугой: середина кисти выдаётся за края на эту долю ширины (веерная — 0,15–0,25); начало и конец следа и отпечаток тычка идут дугой; 0 — кончики в линию, как было
+    shape: str = 'flat'            # 'flat' | 'round' | 'palette_knife'
+    width: float = 32.0              # px, the width of the trace at full pressure
+    load: object = 'normal'      # 'wipe_down' | 'normal' | 'impasto_paint' or a number: the thickness of the film at a width of 40 px
+    thickness: float = 1.0              # a multiplier to the thickness from the load (left from version 1)
+    step: float = 2.5                  # px between the leading hairs (the step of the grooves), on average
+    irregularity_step: float = 0.46     # the spread of the step (log-normal); 0 — a comb
+    rows: int = 3                     # rows of pile: more — finer grooves (the back rows smooth them out)
+    spread_lengths: float = 0.34        # by what share of the pressure a short strand touches later than a long one
+    spread_stiffness: float = 0.45   # the spread of the pressure of the tips: the depth of the grooves differs because of it
+    supply: float = 14.0               # for how many widths of the brush the paint lasts
+    viscosity: float = 0.6             # 0..1: the depth of the grooves, the clot on the lift, the drop of the yield with speed
+    pick_share: float = 0.5               # 0..1: what share of the wet paint under it a hair picks up
+    hiding: float = 1.0         # >1 — it covers with a thinner layer
+    lag: float = 0.55          # the turn of a flat brush lags by this many widths of the path
+    flattening: float = 0.5       # the share of the width of the trace at zero pressure
+    clumps: float = 0.6               # 0..1: how far the strands live apart (tufts, tails of different length)
+    spread_tone: float = 1.0         # paint not mixed through: 1 — neighbouring strands diverge by 3–6 levels of lightness
+    tone_brushes: float = 0.0            # 11a/11b: 0 (the default) — the mean tone over the brush equals the paint picked up; 1 — the whole portion is also lighter or darker than what was picked up (σ 7 %, up to 17 %), ask for it explicitly
+    dryness: float = 0.0              # the shift of the threshold of the dry brush: 0 — loaded, 0.3 — half-dry
+    roller: float = 0.6                # a roller on one side of an impasto stroke and a clot on the lift
+    carry: float = 1.0                # for how many widths the brush carries the paint it picked up
+    vagrants: float = 0.0              # (not used in version 2; kept so that the old presets read)
+    touch: float = 1.0              # a flat brush: 1 — flat (the whole width even at a light pressure), 0 — on the edge/at a corner
+    width_mm: object = None          # p. 9: the width in mm — then `width` is taken from it by the px_on_mm of the canvas; None — in px
+    step_mm: object = None             # p. 9: the step of the leading hairs in mm; None — `step` in px (not scaled)
+    point: float = 1.0               # p. 12: a narrow brush (up to 12 px, fading out by 16 px) is gathered into a sharp tip: the trace follows the pressure, the ends as a wedge (a blade of grass, a line); 0 — bristles in a ferrule: even a narrow one lies flat with itswhole width, a series of overlapping passes comes together into a mass (the preset `flat`)
+    irregularity_supply: float = 1.0    # K8.3: how unevenly the paint on a hair lies along the pass (`groove.uneven_supply`): bristle — 1; the soft long hair of a liner picks it up evenly — the trace does not tear and does not thin over a hundred px
+    border: float = 0.0                # p. 10, tool 4: a soft brush — the share of the width on each side where the hair towards the rim of the tuft is shorter, sparser and poorer in paint (`soft.py`); 0 — bristle, as before
+    tuft_mm: object = None           # D-7: the thickness of the tuft of a flat brush, mm: on the edge (`touch` 0) the trace is a stripe of this thickness; None — by the width of the brush (`laying.thickness_tuft`: 0.225 of the width, 0.5–3 mm); 0 — no thickness (as before D-7)
+    tufts: float = 0.0             # K-14b: the share of the width of the brush without hair (0–0.9): the pile stands in tufts with nothing between them — the pass lays not a stripe but the lines of the tufts, each with its own length, load and stiffness (a fan brush, a ragged one); 0 — solid pile, as before
+    tuft_ridges: float = 1.0              # K-14b: how many ridges of pile per tuft on average (works with `tufts`): 1 — a tuft of one ridge, a line as wide as `step`; 4 — a clump of an old brush
+    fan: float = 0.0                 # K-14b: the pile is spread as a fan — the tips stand in an arc: the middle of the brush protrudes beyond the edges by this share of the width (a fan brush — 0.15–0.25); the start and the end of the trace and the print of a dab go in an arc; 0 — the tips in a line, as before
 
     def __setattr__(self, name, v):
-        """Правка поля кисти (`к.разброс_тона = 0.3`) — только известного: опечатка — ошибка с ближайшим именем (Е-7), а не
-        новый атрибут, которого не видят ни мазок, ни журнал. Своё (`_остаток`, `_краска`…) — с подчёркиванием."""
+        """The edit of a field of the brush (`b.spread_tone = 0.3`) — of a known one only: a typo is an error with the nearest
+        name (E-7), not a new attribute that neither the stroke nor the journal sees. Own things (`_left`, `_paint`…) —
+        with an underscore."""
         if not name.startswith('_') and name not in _FIELDS_BRUSHES:
-            raise AttributeError(f'кисть: {hint(name, _FIELDS_BRUSHES)} (поля — `python -m кисть.справка кисть`)')
+            raise AttributeError(f'brush: {hint(name, _FIELDS_BRUSHES)} (the fields — `python -m brush.reference brush`)')
         object.__setattr__(self, name, v)
 
-    # 2б: что мазок оставляет в кисти (подобранное, набранное, баланс). Мазок на ядрах (`ядра.py`) досчитывается позже
-    # вызова: чтение такого поля сперва досчитывает мазки этой кисти — снаружи кисть всегда та же, что на одном ядре
+    # 2b: what a stroke leaves in the brush (picked up, loaded, the balance). A stroke on cores (`cores.py`) is computed
+    # after the call: reading such a field first computes the strokes of this brush — from outside the brush is always
+    # the same as on a single core
     _left = property(lambda self: _after_strokes(self, '_left'), lambda self, v: self.__dict__.__setitem__('_left·', v))
     _picked = property(lambda self: _after_strokes(self, '_picked'), lambda self, v: self.__dict__.__setitem__('_loaded·', v))
     _balance = property(lambda self: _after_strokes(self, '_balance'), lambda self, v: self.__dict__.__setitem__('_balance·', v))
 
     def __post_init__(self):
-        self._left = None          # что осталось на кончиках после прошлого мазка: (K/S по местам, есть ли)
-        self._paint = None           # набранная краска: (список (линейный RGB, доля), раскладка)
-        self._pick = None            # как её набрали: (цвет вызова, раскладка, тот же объект _краска) — для журнала (А-1)
+        self._left = None          # what is left on the tips after the last stroke: (K/S by spots, whether there is any)
+        self._paint = None           # the paint picked up: (a list of (linear RGB, a share), the layout)
+        self._pick = None            # how it was picked up: (the colour of the call, the layout, the same `_paint` object) — for the journal (A-1)
 
-    # ---------------------------------------------------------------- файлы
+    # ---------------------------------------------------------------- files
     @classmethod
     def from_file(cls, path, **replacements):
         if not os.path.exists(path):
@@ -107,7 +109,7 @@ class Brush:
         names = {f.name for f in fields(cls)}
         excess = set(d_) - names
         if excess:
-            raise ValueError('неизвестные параметры кисти: ' + '; '.join(hint(l_, names) for l_ in sorted(excess)))
+            raise ValueError('unknown parameters of the brush: ' + '; '.join(hint(l_, names) for l_ in sorted(excess)))
         return cls(**d_)
 
     def v_fail(self, path):
@@ -115,46 +117,48 @@ class Brush:
             json.dump(asdict(self), f, ensure_ascii=False, indent=2)
 
     def with_(self, **replacements):
-        """Копия кисти с другими параметрами. Копия чистая: подобранная краска не переходит."""
+        """A copy of the brush with other parameters. The copy is clean: the picked-up paint does not go over."""
         d_ = asdict(self)
         d_.update(replacements)
         return type(self).from_dict(d_)
 
-    # ------------------------------------------------------- краска на кисти
+    # ------------------------------------------------------- the paint on the brush
     def wipe(self):
-        """Вытереть кисть о тряпку: следующий мазок начнётся чистой краской (подобранного на кончиках нет). У кисти с
-        живой краской (Д-1, `набрать(цвет, количество)`) тряпка снимает и краску: с кончиков — всю, из ворса — большую
-        часть (`числа._ЗАГРУЗКА`): следующий ход — бедный, протиркой."""
+        """Wipe the brush on a rag: the next stroke will start with clean paint (there is nothing picked up on the tips). For a
+        brush with live paint (D-1, `pick(color, amount)`) the rag takes the paint too: all of it from the tips, most of
+        it out of the pile (`numbers._LOAD`): the next pass is poor, a wipe-down."""
         self._left = None
-        self.__dict__['_wipes'] = self.__dict__.get('_wipes', 0) + 1     # для журнала: вытерли после хода (Нт-4, хвост Нт-3)
+        self.__dict__['_wipes'] = self.__dict__.get('_wipes', 0) + 1     # for the journal: wiped after a pass (Nt-4, the tail of Nt-3)
         kr = self._paint
         if isinstance(kr, Loaded):
             self._change(kr.after('wipe', kr.supply * CH_._LOAD[1], kr.drop * 0.0))
         return self
 
     def wash(self):
-        """Д-1: промыть кисть — чистая и пустая: ни подобранного, ни набранной краски; мазок без цвета — после `набрать`."""
+        """D-1: rinse the brush — clean and empty: neither picked up nor picked; a stroke without colour — after `pick`."""
         self._left = self._paint = self._pick = None
-        self._washed = True              # для журнала: следующий набор живой краски — после промывки (строка "rinse")
+        self._washed = True              # for the journal: the next picking of live paint — after the rinse (the line "rinse")
         return self
 
     def pick(self, color, amount=None, layout='bands'):
-        """Взять краску (sRGB 0..255 или список [(rgb, доля), ...]) поверх того, что осталось на кончиках.
-        Мазок без цвета (`цвет=None`) пишет набранной.
+        """Take paint (sRGB 0..255 or a list [(rgb, a share), ...]) over what is left on the tips. A stroke without colour
+        (`color=None`) paints with what was picked.
 
-        количество (Д-1) — сколько краски взято, в долях полной кисти: 1 — кисть полна, 0,5 — половина. Полная кисть —
-        один и тот же объём краски, каким бы ходом её ни клали (Д-1-2; свежая кисть хода с цветом в вызове набрана со
-        случаем хода — вокруг того же объёма). С количеством краска на кисти живая: ход без цвета тратит её, следующий начинается с
-        остатка — кисть пустеет от хода к ходу, след беднеет и рвётся; сколько осталось — `к.осталось` и поле ответа
-        мазка `осталось`. None — как было: кисть полна на каждом ходе. Имя замеса палитры — `х.набрать(к, 'name', …)`."""
+        `amount` (D-1) — how much paint was taken, in shares of a full brush: 1 — the brush is full, 0.5 — half. A full
+        brush is the same volume of paint however the pass lays it (D-1-2; a fresh brush of a pass with a colour in the
+        call is picked with the random of the pass — around the same volume). With an amount the paint on the brush is
+        live: a pass without colour spends it, the next one starts from the remainder — the brush empties pass by pass,
+        the trace grows poorer and tears; how much is left — `b.remaining` and the field `remaining` of the response of a
+        stroke. None — as before: the brush is full on every pass. The name of a mix of the palette — `c.pick(b, 'name',
+        …)`."""
         from .paint import to_linear
-        if isinstance(amount, str):       # прежний вызов `набрать(цвет, 'смесь')`: второй довод был раскладкой
+        if isinstance(amount, str):       # the former call `pick(colour, 'mix')`: the second argument was the layout
             amount, layout = None, amount
         pair = (parse_color(color, to_linear), layout)
         if amount is not None:
             q = float(amount)
             if not 0.0 < q <= 1.0:
-                raise ValueError(f'набрать: количество {amount} — доля полной кисти, больше 0 и не больше 1 (None — кисть полна на каждом ходе)')
+                raise ValueError(f'pick: the amount {amount} — a share of a full brush, more than 0 and no more than 1 (None — the brush is full on every pass)')
             pair = Loaded(pair, np.full(CH_._BASKETS, q), np.full(CH_._BASKETS, min(q / CH_._LOAD[0], 1.0)),
                             ((('rinse',),) if self.__dict__.get('_washed') and self._left is None else ()) + (('load', q),))
         self.__dict__.pop('_washed', None)
@@ -164,23 +168,24 @@ class Brush:
 
     @property
     def remaining(self):
-        """Д-1: сколько набранной краски осталось в ворсе, в долях полной кисти (0–1); None — краска не живая
-        (`набрать` без количества: кисть полна на каждом ходе) или не набрана."""
+        """D-1: how much of the paint picked is left in the pile, in shares of a full brush (0–1); None — the paint is not live
+        (`pick` without an amount: the brush is full on every pass) or nothing was picked."""
         kr = self._paint
         return round(float(kr.supply.mean()), 4) if isinstance(kr, Loaded) else None
 
     def _change(self, new_drop):
-        """Д-1: то, что на кисти, стало другим (ход потратил, тряпка сняла) — набор остаётся тем же набором."""
+        """D-1: what is on the brush became other (a pass spent it, a rag took it) — the picking stays the same picking."""
         if self._pick is not None and self._pick[2] is self._paint:
             self._pick = (self._pick[0], self._pick[1], new_drop)
         self._paint = new_drop
 
     def _remember(self, spots, coef_drop):
-        """Что осталось на кончиках — в память кисти (следующий мазок начнётся с этого). места — место гребня поперёк
-        кисти в долях ширины (−0,5…0,5), кс_капли — K/S капель гребней. Перенесено из `укладка.py` как было."""
+        """What is left on the tips — into the memory of the brush (the next stroke will start with it). `spots` — the place of
+        a ridge across the brush in shares of the width (−0.5…0.5), `coef_drop` — the K/S of the drops of the ridges.
+        Carried over from `laying.py` as it was."""
         from .numbers import _BASKETS
         spot = clamp(((spots + 0.5) * _BASKETS).astype(np.intp), 0, _BASKETS - 1)
-        coef_drop = np.asarray(coef_drop, np.float64)       # Е-3: `np.bincount` — те же суммы в том же порядке, что `np.add.at`
+        coef_drop = np.asarray(coef_drop, np.float64)       # E-3: `np.bincount` — the same sums in the same order as `np.add.at`
         C = coef_drop.shape[1]
         ks_ost = np.bincount((spot[:, None] * C + np.arange(C)).ravel(), coef_drop.ravel(), _BASKETS * C).reshape(_BASKETS, C)
         est_ost = np.bincount(spot, None, _BASKETS).astype(np.float64)
@@ -192,7 +197,7 @@ class Brush:
         self._left = (ks_ost / est_ost[:, None], np.ones(_BASKETS))
 
     def copy(self):
-        """Копия с тем, что на кисти (подобранное, набранное): мазок копией не пачкает эту кисть (проба, процессы)."""
+        """A copy with what is on the brush (picked up, picked): a stroke with the copy does not soil this brush (a test, processes)."""
         import copy
         n_ = self.with_()
         n_._left = copy.deepcopy(self._left)
@@ -202,39 +207,40 @@ class Brush:
         return n_
 
     def v_pikselyah(self, px_on_mm):
-        """Кисть в пикселях холста с масштабом px_на_мм (п. 9). Без размеров в мм — она сама; иначе — копия
-        с `ширина` и `шаг` в px и с тем же, что на кончиках (что подобрала копия, `Холст.мазок` вернёт сюда)."""
+        """The brush in canvas px at a scale of px_on_mm (p. 9). Without sizes in mm — itself; otherwise — a copy with `width`
+        and `step` in px and with the same on the tips (what the copy picks up, `Canvas.stroke` brings back here)."""
         if self.width_mm is None and self.step_mm is None:
             return self
         if px_on_mm is None:
-            raise ValueError('кисть в мм: у холста не задан px_на_мм')
+            raise ValueError('a brush in mm: the canvas has no px_on_mm set')
         z_ = {'width_mm': None, 'step_mm': None}
         if self.width_mm is not None:
             z_['width'] = float(self.width_mm) * float(px_on_mm)
         if self.step_mm is not None:
             z_['step'] = float(self.step_mm) * float(px_on_mm)
         n_ = self.with_(**z_)
-        n_._left, n_._paint = self._left, self._paint      # Д-1: и живая краска — та же (`Загрузка`)
+        n_._left, n_._paint = self._left, self._paint      # D-1: and the live paint — the same (`Loaded`)
         return n_
 
     def dirty(self):
         return self._left is not None
 
     def thickness_film(self, load=None):
-        """Толщина плёнки полного мазка этой кистью, единицы h."""
+        """The thickness of the film of a full stroke with this brush, in units of h."""
         n_ = self.load if load is None else load
         if isinstance(n_, str):
             if n_ not in LOADS:
-                raise ValueError(f'нагрузка: {sorted(LOADS)} или число, а не {n_!r}')
+                raise ValueError(f'the load: {sorted(LOADS)} or a number, not {n_!r}')
             n_ = LOADS[n_]
-        # п. 10: пол плёнки — для тонкой краски (не толще «обычной»); пастозная у узкой кисти идёт по ширине, как раньше
+        # p. 10: the floor of the film — for thin paint (no thicker than "normal"); the impasto of a narrow brush goes by the width, as before
         along_width = (max(float(self.width), CH_._MM) / (40.0 * CH_._MM)) ** 0.8
         return float(self.thickness) * max(float(n_) * along_width, min(float(n_), LOADS['normal']) * scale_thickness(self.width))
 
     def picked_up(self, load=None):
-        """П. 13в: насколько кисть набрана — сама нагрузка числом (с множителем `толщина`). У кисти от `_ПОЛ_ПЛЁНКИ` px и
-        у тонкой краски (до «обычной») это то же, что плёнка в долях `масштаб_толщины`; у густой краски на кисти уже —
-        больше: плёнку узкая кисть кладёт тоньше, а набрана так же полно, как широкая."""
+        """P. 13c: how full the brush is — the load itself as a number (with the multiplier `thickness`). For a brush from
+        `_HALF_FILM` px and for thin paint (down to "normal") this is the same as the film in shares of
+        `scale_thickness`; for thick paint on the brush it is already more: a narrow brush lays a thinner film, yet it is
+        as full as a wide one."""
         n_ = self.load if load is None else load
         return float(self.thickness) * float(LOADS[n_] if isinstance(n_, str) else n_)
 
@@ -243,10 +249,10 @@ _FIELDS_BRUSHES = frozenset(f.name for f in fields(Brush))
 
 
 def hint(name, known):
-    """Е-7: «нет поля lvel, может быть level?» — ближайшее известное имя, если оно есть."""
+    """E-7: "there is no field lvel, could it be level?" — the nearest known name, if there is one."""
     import difflib
     b_ = difflib.get_close_matches(str(name), sorted(known), n=1, cutoff=0.6)
-    return f'нет поля {name}' + (f', может быть {b_[0]}?' if b_ else '')
+    return f'there is no field {name}' + (f', could it be {b_[0]}?' if b_ else '')
 
 
 def _number(v):
@@ -254,16 +260,16 @@ def _number(v):
 
 
 def parse_color(color, to_linear):
-    """Одна краска (r, g, b) или список [(rgb, доля), ...] -> список (линейный RGB (3,), доля), доли в сумме 1."""
+    """One paint (r, g, b) or a list [(rgb, a share), ...] -> a list of (linear RGB (3,), a share), the shares summing to 1."""
     c_ = list(color)
     if len(c_) == 0:
-        raise ValueError('цвет: пусто')
+        raise ValueError('color: empty')
     if _number(c_[0]):
         if len(c_) != 3:
-            raise ValueError('цвет: нужны три числа (r, g, b) или список [(rgb, доля), ...]')
+            raise ValueError('color: three numbers are needed (r, g, b) or a list [(rgb, a share), ...]')
         paints = _with_kind([(np.asarray(to_linear(c_), dtype=np.float64), 1.0)], [getattr(color, 'turbidity', 1.0)])
         if getattr(color, 'kind', None) == 'medium':
-            paints.medium = True          # Ф-2: плёнка без пигмента — недомеса прядей у неё нет (`Холст._положить`)
+            paints.medium = True          # F-2: a film without pigment — it has no mix of strands (`Canvas._put`)
         return paints
     paints, turbid, medium = [], [], []
     for src in c_:
@@ -273,27 +279,29 @@ def parse_color(color, to_linear):
         elif len(eh) == 4:
             rgb, share = eh[:3], eh[3]
         elif len(eh) == 3:
-            rgb, share = src, 1.0         # долг Нт-5: краска без доли — сама (`Краска` с видом), не список чисел
+            rgb, share = src, 1.0         # the debt Nt-5: paint without a share — itself (a `Paint` with a kind), not a list of numbers
         else:
-            raise ValueError('цвет: элемент списка — (rgb, доля), [r, g, b, доля] или [r, g, b]')
+            raise ValueError('color: an element of the list — (rgb, a share), [r, g, b, a share] or [r, g, b]')
         if float(share) > 0:
             paints.append((np.asarray(to_linear(list(rgb)), dtype=np.float64), float(share)))
             turbid.append(getattr(rgb, 'turbidity', 1.0))
             medium.append(getattr(rgb, 'kind', None) == 'medium')
     if not paints:
-        raise ValueError('цвет: все доли нулевые')
+        raise ValueError('color: all the shares are zero')
     total = sum(d_ for _, d_ in paints)
     paints = _with_kind([(c, d_ / total) for c, d_ in paints], turbid)
     if any(medium):
-        paints.without_pigment = tuple(medium)  # Нт-5: медиум в наборе — `набор.намешать` берёт его разбавителем, не белой краской
+        paints.without_pigment = tuple(medium)  # Nt-5: a medium in the picking — `palette.mix` takes it as a thinner, not as white paint
     return paints
 
 
 class Loaded(tuple):
-    """Д-1: живая краска на кисти — та же пара (краски, раскладка), что `Кисть._краска`, и сколько её: запас — краска в
-    ворсе по местам поперёк кисти (`_КОРЗИН` мест), капля — на кончиках; обе — в долях объёма полной кисти
-    (`укладка._полная_кисть`: от хода и его случая не зависит, Д-1-2). Ход без цвета начинает с них и оставляет новые (`укладка._с_загрузки`, `_в_загрузку`). дела — что с кистью
-    делали после последнего хода (для журнала): ('load', количество), ('wipe',); от — с какой загрузки они начаты."""
+    """D-1: the live paint on the brush — the same pair (the paints, the layout) as `Brush._paint`, and how much of it: the
+    supply — the paint in the pile by spots across the brush (`_BASKETS` spots), the drop — on the tips; both — in
+    shares of the volume of a full brush (`laying._full_brush`: it does not depend on the pass and its random, D-1-2). A
+    pass without colour starts from them and leaves new ones (`laying._from_load`, `_into_load`). `deeds` — what was done
+    to the brush after the last pass (for the journal): ('load', the amount), ('wipe',); `from_` — from which load they
+    were started."""
 
     def __new__(cls, pair, supply=None, drop=None, deeds=(), from2=None):
         resp_ = tuple.__new__(cls, pair)
@@ -302,7 +310,7 @@ class Loaded(tuple):
         return resp_
 
     def after(self, case, supply, drop):
-        """Та же краска с другим количеством. дело None — ход (дела с чистого листа), иначе — имя дела кисти."""
+        """The same paint with another amount. `deed` None — a pass (the deeds from a clean slate), otherwise — the name of a deed of the brush."""
         if case is None:
             return Loaded(tuple(self), supply, drop)
         return Loaded(tuple(self), supply, drop, self.deeds + ((case,),), self.from2 if self.deeds else self)
@@ -313,12 +321,12 @@ class Loaded(tuple):
 
 
 class _Paints(list):
-    """Краски набора с видом (п. 10, инструмент 3): `мутность` — средняя по долям (набор на кисти мешается в одну плёнку)."""
+    """The paints of the picking with a kind (p. 10, tool 3): `turbidity` — averaged by the shares (the picking on the brush mixes into one film)."""
 
 
 def _with_kind(paints, turbid):
     if all(m >= 1.0 for m in turbid):
-        return paints                       # кроющие — как было, простой список
+        return paints                       # the covering ones — as before, a simple list
     k_ = _Paints(paints)
     k_.turbidity = float(sum(m * d_ for m, (_, d_) in zip(turbid, paints)))
     return k_
