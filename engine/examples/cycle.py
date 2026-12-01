@@ -95,7 +95,7 @@ def measure(h_, resp_, m_):
     """Числа проб — из ответов мазков `о` (`писать_лист`) и мерки холста: заливка (просветы хода %, борозды σ L), шкала
     (ширина следа и L по нажиму), сырое (L хода, доля подобранного сырого), край (кайма, px)."""
     z_ = {'fill ground %': round(100 * max(but_.tufts for but_ in resp_['fill']), 2),
-         'заливка фактура σ L': round(h_.borozdy((int(20 * m_), int(20 * m_), h_.width - int(20 * m_), int(140 * m_)), width=12 * m_)['sigma'], 1)}
+         'заливка фактура σ L': round(h_.grooves((int(20 * m_), int(20 * m_), h_.width - int(20 * m_), int(140 * m_)), width=12 * m_)['sigma'], 1)}
     for press, but_ in zip(PRESSURES, resp_['palette_scale']):
         z_[f'шкала {press}: ширина px, L'] = (round(but_.width / m_), round(but_.color['L']))
     for name, but_ in zip(('on_wet', 'onto_dry'), resp_['syroe']):

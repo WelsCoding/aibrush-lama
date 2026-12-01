@@ -120,7 +120,7 @@ def _stroke_t(preset, width_mm, load, pressure, kind, thinner, even_const, rt, s
 
 def _measure(h_, window):
     """σ и размах борозд окна: без света, со светом `СИЛЫ`."""
-    b_ = [h_.borozdy(window, light=False)] + [h_.borozdy(window, light=True, force=s) for s in FORCES]
+    b_ = [h_.grooves(window, light=False)] + [h_.grooves(window, light=True, force=s) for s in FORCES]
     return [r['sigma'] for r in b_] + [r['span'] for r in b_]
 
 
@@ -165,7 +165,7 @@ def _measures(preset, width_mm, load, pressure, kind, r_, ro, rt, seed):
 def measure_node(preset, width_mm, load, pressure, kind, thinner, even_const):
     """Узел (кисть с `разброс_тона` 1): [L][поле `ПОЛЯ`] — средние по сидам и доля тона (сиды `СИДЫ_ТОНА`).
     Сиды — `сиды_для` и добор по шуму среднего (`ДОЛЯ_ШУМА`, `ПОЛ_ШУМА`, `ДОБОР`)."""
-    seeds = sidy_dlya(width_mm)
+    seeds = seeds_for(width_mm)
     n = len(seeds)
     by = [_measures(preset, width_mm, load, pressure, kind, thinner, even_const, 1.0, with_) for with_ in seeds]
     ib = LIGHTNESS.index(BASE)
@@ -184,7 +184,7 @@ def measure_node(preset, width_mm, load, pressure, kind, thinner, even_const):
     return [[round(float(v), 3) for v in list(avg[i]) + list(ssigma[i]) + [tone[i]]] for i in range(len(LIGHTNESS))]
 
 
-def sidy_dlya(width_mm):
+def seeds_for(width_mm):
     n = next(n for sh_, n in SEEDS_ALONG_WIDTH if float(width_mm) >= sh_)
     return tuple(range(1, n + 1))
 
@@ -214,7 +214,7 @@ def hash_():
             h.update(cal._code_without_words(f.read()).encode())
     from . import canvas
     for f_ in (canvas.Canvas.picture, canvas.Canvas._color, canvas.Canvas.relief, _stroke_t, _measure, _repaint, _measures,
-              measure_node, sidy_dlya):
+              measure_node, seeds_for):
         h.update(cal._code_without_words(textwrap.dedent(inspect.getsource(f_)), without_import=True).encode())
     h.update(json.dumps([CANVAS, STROKE_T, SEEDS_ALONG_WIDTH, SEEDS_TONE, SHARE_NOISE, HALF_NOISE, TOPUP, WIDTHS_MM, LOADS, PRESSURES,
                          'тон у каждого нажима', COMBINATIONS, LIGHTNESS, REPAINT, BASE, FORCES], ensure_ascii=False).encode())
@@ -228,7 +228,7 @@ def recompute(processes=16, file_name=FILE, print_=print):
     processes = max(1, min(16, int(processes)))
     h_ = hash_()                       # до счёта: исходник модуля, правленный во время счёта, хеша не собьёт
     tasks = list(_tasks())
-    tasks.sort(key=lambda z_: -z_[1] * len(sidy_dlya(z_[1])))         # тяжёлые — первыми
+    tasks.sort(key=lambda z_: -z_[1] * len(seeds_for(z_[1])))         # тяжёлые — первыми
     t = time.time()
     with mp.get_context('fork').Pool(processes) as pool:
         numbers = pool.map(_node, tasks, chunksize=2)
@@ -319,7 +319,7 @@ def _in_limits(name, v, axes, where=''):
         raise ValueError(f'борозды_для: {name} {v:g} вне таблицы{where} — в ней {axes[0]:g}…{axes[-1]:g}; ближайшее — {near:g}')
 
 
-def _tochka(t_, preset, sh_, load, pressure, iv, spread, even_const, rt, L):
+def _point_fields(t_, preset, sh_, load, pressure, iv, spread, even_const, rt, L):
     """Поля σ и размаха (`ПОЛЯ` без «тон») в точке. Разбавитель r кладёт ход с ровно max(ровно, r): у узла r — узлы
     ровно от r; по `разброс_тона` — σ² = σ²(1) · (тон + (1 − тон) · рт²), тон — у каждого узла нажима свой."""
     pr = t_['presets'][preset]
@@ -405,7 +405,7 @@ def grooves_for(brush, σ=None, load=None, pressure=0.6, kind=None, thinner=None
     opaque = iv == 0
 
     def forecast(n_, r_, ro):
-        p_ = _tochka(t_, preset, sh_, n_, float(pressure), iv, r_, ro, rt, L)
+        p_ = _point_fields(t_, preset, sh_, n_, float(pressure), iv, r_, ro, rt, L)
         with_, rz = _with_light(p_, force)
         sb = math.sqrt(max(p_[6] ** 2 + (p_[7] ** 2 - p_[6] ** 2) * (force / FORCES[0]) ** 2, 0.0)) if force < FORCES[0] else p_[7]
         return {'sigma': round(float(with_), 2), 'span': round(float(rz), 1), 'σ_no_light': round(float(p_[0]), 2),

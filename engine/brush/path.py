@@ -31,7 +31,7 @@ def _imprint(a):
     return (a.shape, hashlib.blake2b(a.tobytes(), digest_size=16).digest())
 
 
-def _generator(rng, seed):
+def _rng_and_row(rng, seed):
     """rng и сид вызова -> (генератор, поля строки журнала, по которым повтор возьмёт тот же). Сид — как у повтора по
     строке с "seed": `default_rng([сид, 7])`; генератор PCG64 — его состояние до вызова ("path_rng")."""
     if seed is not None:
@@ -125,9 +125,9 @@ def path_with_pressure(ctrl, size, rng=None, pressure=0.85, speed=1.0, entry=Non
     Заданные вход и сход берутся как есть (короткий сход — быстрый отрыв).
     сид (А-3) — вместо rng: те же точки, что повтор строит по строке {"ctrl", "size", "seed": сид}. С сидом или с
     генератором numpy (`default_rng`) журнал холста пишет мазок строкой "ctrl" (опорные точки), а не точками ядра."""
-    rng, fields = _generator(rng, seed)
+    rng, fields = _rng_and_row(rng, seed)
     fields = _polya_hoda(ctrl, size, pressure, entry, None, fields) if speed == 1.0 and convergence is None else None
-    return _s_hodom(_put_s_nazhimom(ctrl, size, rng, pressure, speed, entry, convergence), fields)
+    return _s_hodom(_path_with_pressure(ctrl, size, rng, pressure, speed, entry, convergence), fields)
 
 
 def _polya_hoda(ctrl, size, pressure, entry, end, fields):
@@ -148,7 +148,7 @@ def _polya_hoda(ctrl, size, pressure, entry, end, fields):
     return d_
 
 
-def _put_s_nazhimom(ctrl, size, rng, pressure=0.85, speed=1.0, entry=None, convergence=None):
+def _path_with_pressure(ctrl, size, rng, pressure=0.85, speed=1.0, entry=None, convergence=None):
     Q, s = _axial(ctrl)
     if len(Q) == 1:
         return np.array([[Q[0, 0], Q[0, 1], pressure, 30.0]])
@@ -182,7 +182,7 @@ def gesture(ctrl, size, kind='lift', rng=None, pressure=0.85, speed=1.0, entry=N
     или с генератором numpy журнал холста пишет мазок строкой "ctrl", а не точками ядра."""
     if kind not in GESTURES:
         raise ValueError(f'жест: один из {GESTURES}')
-    rng, fields = _generator(rng, seed)
+    rng, fields = _rng_and_row(rng, seed)
     fields = _polya_hoda(ctrl, size, pressure, entry, kind, fields) if speed == 1.0 else None
     return _s_hodom(_gesture(ctrl, size, kind, rng, pressure, speed, entry), fields)
 
@@ -425,7 +425,7 @@ def _path(points, k_, rng):
     if not np.isfinite(t_).all():
         raise ValueError('точки мазка: есть нечисла')
     if t_.shape[1] == 2:
-        t_ = _put_s_nazhimom(t_, k_.width, rng)
+        t_ = _path_with_pressure(t_, k_.width, rng)
     if t_.shape[1] == 3:
         t_ = np.column_stack([t_, np.zeros(len(t_))])
     steps = np.hypot(np.diff(t_[:, 0]), np.diff(t_[:, 1]))

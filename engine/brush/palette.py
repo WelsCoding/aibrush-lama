@@ -327,7 +327,7 @@ def _squint_L(rgb):
     return L
 
 
-def _v_tochki(rgb):
+def _to_points(rgb):
     """sRGB -> точки кластеров: L серой шкалы / 255 (весом `ВЕС_L`), a, b OKLab."""
     from .eye import oklab, _L
     lab = oklab(rgb)
@@ -365,13 +365,13 @@ def clusters(p, n, iterations=ITERATIONS):
     return c_, d.argmin(1)
 
 
-def _v_rgb(c_):
+def _to_rgb(c_):
     from .eye import from_oklab, _from_L
     lab = np.concatenate([_from_L(np.clip(c_[..., :1] / WEIGHT_L, 0, 1) * 255.0), c_[..., 1:]], -1)
     return np.clip(np.round(from_oklab(lab)), 0, 255).astype(int)
 
 
-def palitra_s(sample, n=12, path=None):
+def palette_from(sample, n=12, path=None):
     """Черновик палитры: n замесов по картинке образца (sRGB 0–255 (В, Ш, 3)) — `Черновик`. Ничего не заводит."""
     from .eye import oklab, _blur
     a = np.asarray(sample, np.float64)[..., :3]
@@ -384,12 +384,12 @@ def palitra_s(sample, n=12, path=None):
     m_ = _reduce(a, k)
     r = max(1, int(round(max(m_.shape[:2]) / 240)))      # мелкий шум не делает замеса: размыто вчетверо слабее прищура
     m_ = np.stack([_blur(m_[..., i], r) for i in range(3)], -1)
-    centres, _ = clusters(_v_tochki(m_).reshape(-1, 3), min(n, m_.shape[0] * m_.shape[1]))
-    rgb = _v_rgb(centres)
-    t_c = _v_tochki(rgb.astype(np.float64))
+    centres, _ = clusters(_to_points(m_).reshape(-1, 3), min(n, m_.shape[0] * m_.shape[1]))
+    rgb = _to_rgb(centres)
+    t_c = _to_points(rgb.astype(np.float64))
     j = np.empty(a.shape[:2], np.intp)
     for y0 in range(0, a.shape[0], 256):                # ближайший замес каждому пикселю образца — кусками
-        j[y0:y0 + 256] = ((_v_tochki(a[y0:y0 + 256])[..., None, :] - t_c) ** 2).sum(-1).argmin(-1)
+        j[y0:y0 + 256] = ((_to_points(a[y0:y0 + 256])[..., None, :] - t_c) ** 2).sum(-1).argmin(-1)
     shares = np.bincount(j.ravel(), minlength=len(rgb)) / j.size
     poryadok = sorted(range(len(rgb)), key=lambda i: -float(oklab(rgb[i].astype(np.float64))[0]))
     ch_ = Draft()

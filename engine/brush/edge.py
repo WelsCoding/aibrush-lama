@@ -121,7 +121,7 @@ def _load_fill(thickness, px, len_):
     return float(np.interp(thickness, t_, [n_ for n_, _ in k_]))
 
 
-def _syroe(along_wet, canvas, spot, layer, px, len_):
+def _wet_film(along_wet, canvas, spot, layer, px, len_):
     """(нагрузка заливки стенда или None, сырая толщина под ходом, откуда)."""
     if spot is not None:
         if canvas is None:
@@ -249,7 +249,7 @@ def edge_for(brush, border_mm=None, load=None, pressure=None, along_wet=None, ca
     if thinner is not None and not (0.0 <= float(thinner) <= 1.0):
         raise ValueError(f'край_для: разбавитель {float(thinner):g} — от 0 до 1')
     paint = PAINT if color is None else tuple(int(round(float(v))) for v in tuple(color)[:3])
-    nz, thickness, from_where = _syroe(along_wet, canvas, spot, layer, px, len_)
+    nz, thickness, from_where = _wet_film(along_wet, canvas, spot, layer, px, len_)
     syroe = {'thickness': thickness, 'from_where': from_where}
     own_paint = float(getattr(brush, 'border', 0.0) or 0.0)
 

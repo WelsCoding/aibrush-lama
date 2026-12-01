@@ -62,7 +62,7 @@ def v_edinicy(rgb):
     return quick.oklab(rgb) * LAB
 
 
-def _gauss(a, σ):
+def _gaussian(a, σ):
     return ndimage.gaussian_filter(a, (σ, σ, 0) if a.ndim == 3 else σ, mode='reflect') if σ > 0 else a
 
 
@@ -97,7 +97,7 @@ def _grain(lab0, little=-1.0):
             commons[j] = np.percentile(flat[by[i0:i0 + n]], 20)
         i0 += n
     map_ = commons[st]
-    return _gauss(map_, 3.0)
+    return _gaussian(map_, 3.0)
 
 
 def _span(lab, σ, q=3):
@@ -111,8 +111,8 @@ def _span(lab, σ, q=3):
     back_idx = lambda a: np.asarray(Image.fromarray(a.astype(np.float32)).resize((w * q, h * q), Image.BILINEAR), np.float64)
     d2 = 0.0
     for j in range(len(p_)):
-        d2 = d2 + (p_[j] - back_idx(_gauss(cells(p_[j]), σ / q))) ** 2
-    return np.sqrt(np.maximum(back_idx(_gauss(cells(d2), σ / q)), 0.0))[:V_, :SH_]
+        d2 = d2 + (p_[j] - back_idx(_gaussian(cells(p_[j]), σ / q))) ** 2
+    return np.sqrt(np.maximum(back_idx(_gaussian(cells(d2), σ / q)), 0.0))[:V_, :SH_]
 
 
 def _in_a_row(m_, N):
@@ -477,7 +477,7 @@ def _regions(marks, L_wet, brush, bands=None):
 def _pass(rgb, brush, window=WINDOW_SPAN, bands=None):
     """Один разбор рабочей картинки с кистью `кисть` px: (метки, области). `окно` — окно местного размаха, кистей."""
     lab0 = np.ascontiguousarray(np.moveaxis(v_edinicy(rgb), -1, 0))   # каналы — подряд
-    lab = np.stack([_gauss(c, max(SMOOTH, 0.11 * brush)) for c in lab0])
+    lab = np.stack([_gaussian(c, max(SMOOTH, 0.11 * brush)) for c in lab0])
     span = _span(lab, window * brush / 2.0)
     threshold = np.maximum(np.maximum(TONE_MIN, TONE_SHARE * span), GRAIN * _grain(lab0, TONE_MIN / GRAIN * (1 - 1e-9)))
     E = _force(lab, max(0.7, 0.08 * brush))
@@ -645,7 +645,7 @@ def parse(rgb, limit_px=None):
         windows = _windows(V_, SH_, k)
         tiles = len(windows) > 1
         taken_count = 0
-        vidy = []
+        views = []
         common_arr, vse_pr, all_obl = np.zeros(len(waits)), np.zeros(len(waits)), np.zeros(len(waits))
         for y0, y1, x0, x1 in windows:
             b = _to_level(a[y0:y1, x0:x1], k)
@@ -658,7 +658,7 @@ def parse(rgb, limit_px=None):
             m_s = marks[yi][:, xi]                                # метки уровня в px снимка
             N, M = len(resp_['kind']), len(waits)
             n_s = np.maximum(np.bincount(m_s.ravel(), minlength=N), 1).astype(np.float64)
-            vidy.append((y0, y1, x0, x1, marks, resp_, yi, xi, m_s, n_s))
+            views.append((y0, y1, x0, x1, marks, resp_, yi, xi, m_s, n_s))
             if waits.any():                                        # какая область уровня ближе всех к принятому целиком
                 exact = metki_s[y0:y1, x0:x1]
                 where = waits[exact]
@@ -679,7 +679,7 @@ def parse(rgb, limit_px=None):
             metki_s[fell_apart[metki_s]] = 0
             okolo_s[fell_apart[okolo_s]] = 0
         s_etogo = len(live)
-        for y0, y1, x0, x1, marks, resp_, yi, xi, m_s, n_s in vidy:
+        for y0, y1, x0, x1, marks, resp_, yi, xi, m_s, n_s in views:
             h, w = y1 - y0, x1 - x0
             ms, exactly = okolo_s[y0:y1, x0:x1], metki_s[y0:y1, x0:x1]   # виды: правятся на месте
             N, M = len(resp_['kind']), len(live) + 1

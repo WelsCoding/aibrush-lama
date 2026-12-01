@@ -14,7 +14,7 @@ the tape band goes under `--tape_band`; a jab and a set of lines ("lines") stay 
 
 `motion.py` — motion (throws, lever, pressure, the brush in the hand), `alive.py` — the state of the hand from stroke to
 stroke, `patch.py` — a journal through the hand. (`brush/hand.py` is something else: the measure of stroke shape, Mn-2.)"""
-from .motion import Human, Hand, v_tochki, intention                      # noqa: F401
+from .motion import Human, Hand, to_points, intention                      # noqa: F401
 from .alive import Livehand, State                                  # noqa: F401
 
 

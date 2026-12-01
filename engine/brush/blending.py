@@ -65,7 +65,7 @@ def _px(v, px):
     return float(v) * px
 
 
-def _geom(len_):
+def _stand_geometry(len_):
     """Стенд под ход длиной дл мм: (ширина стенда, (x0, y0, x1, y1) заливки, (x от, x до) хода), мм."""
     sh_ = float(len_) + 2 * FIELDS_MM[0]
     z_ = FIELDS_MM[1]
@@ -74,7 +74,7 @@ def _geom(len_):
 
 def _canvas(px, len_=LENGTH):
     from .canvas import Canvas
-    return Canvas(int(round(_geom(len_)[0] * px)), int(round(HEIGHT_MM * px)), ground=GROUND, px_on_mm=px, cores=1,
+    return Canvas(int(round(_stand_geometry(len_)[0] * px)), int(round(HEIGHT_MM * px)), ground=GROUND, px_on_mm=px, cores=1,
                  hints=False)
 
 
@@ -87,7 +87,7 @@ def _rows(h_, rgb, load, px, seed, len_, how, layer):
     import os
     sh_, step, entry = (_px(v, px) for v in ROWS_MM)
     k_ = Brush.from_file(os.path.join(cal._PRESETS, 'flat.json'), width=sh_)
-    x0, y0, x1, y1 = (_px(v, px) for v in _geom(len_)[1])
+    x0, y0, x1, y1 = (_px(v, px) for v in _stand_geometry(len_)[1])
     i = 0
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
@@ -159,7 +159,7 @@ def wet_thickness(h_, region):
 
 def _stroke_window(px, w, len_=LENGTH):
     yc = HEIGHT_MM * px / 2
-    a, b = (_px(v, px) for v in _geom(len_)[2])
+    a, b = (_px(v, px) for v in _stand_geometry(len_)[2])
     len_ = b - a
     return (int(round(a + len_ / 4)), int(round(yc - w / 4)), int(round(b - len_ / 4)), int(round(yc + w / 4)) + 1)
 
@@ -226,7 +226,7 @@ def zamer_hoda(h_, brush, paint, load, pressure, seed, thinner=None, even_const=
     from .path import path_with_pressure
     sh_ = float(brush.width)
     yc = HEIGHT_MM * px / 2
-    a, b = (_px(v, px) for v in _geom(len_)[2])
+    a, b = (_px(v, px) for v in _stand_geometry(len_)[2])
     t_ = path_with_pressure([(a, yc), (b, yc)], sh_, pressure=float(pressure), entry=sh_ / 2, convergence=sh_ / 2, seed=seed)
     d_ = {}
     if thinner:

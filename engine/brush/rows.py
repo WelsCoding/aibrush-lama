@@ -200,11 +200,11 @@ def table(file_name=FILE):
 
 def _node_of(t_, preset, sh_, pressure, load, iv, r_):
     """Профиль и снятие в точке — интерполяцией по log ширины, нажиму, log нагрузки (вне осей — по краю) и разбавителю."""
-    parts = [(w, _uzla_r(t_, preset, sh_, pressure, load, iv, ir)) for ir, w in cal.weights_thinner(t_, r_)]
+    parts = [(w, _thinner_node(t_, preset, sh_, pressure, load, iv, ir)) for ir, w in cal.weights_thinner(t_, r_)]
     return [sum(w * ch_[k] for w, ch_ in parts) for k in range(len(FIELDS))]
 
 
-def _uzla_r(t_, preset, sh_, pressure, load, iv, ir):
+def _thinner_node(t_, preset, sh_, pressure, load, iv, ir):
     """То же в узле разбавителя номер iр."""
     pr = t_['presets'][preset]
     shh = pr['widths_mm']

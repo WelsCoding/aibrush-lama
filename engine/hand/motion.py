@@ -328,7 +328,7 @@ def intention(strokes, step=1.0):
     return out
 
 
-def v_tochki(piece, px_mm):
+def to_points(piece, px_mm):
     """Кусок касания (мм) -> точки ядра в px; точки ближе 0,4 px сливаются (время копится, нажим — больший)."""
     P = np.array(piece, float)
     P[:, :2] *= px_mm

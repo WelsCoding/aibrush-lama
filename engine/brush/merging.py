@@ -307,7 +307,7 @@ class Edge:
         self.threshold = 0.2 + m_ * (flank[0] - 0.2 + (flank[1] - flank[0]) * clamp(0.5 + 0.6 * _noise(rng, N, 2, max(0.5 * W, 8.0) / ds), 0.0, 1.0))   # (N, 2)
         # п. 13 (хвост 11ж): у кисти уже 16 px бок мельче вместе с шириной (как кромка по сырому, `укладка._узко`): иначе кисть
         # 6 px — вся «бок», в три гребня клала нить в 2 px, а в два гребня (без струй и краёв) — брусок, по сиду
-        self.carries = CH_.nosha_u_kraya((with_.half_width - np.abs(with_.u)) / min(W / CH_._OSTRAYA[0], 1.0))    # (nm,)
+        self.carries = CH_.carry_at_edge((with_.half_width - np.abs(with_.u)) / min(W / CH_._OSTRAYA[0], 1.0))    # (nm,)
         self.st = (with_.u > 0).astype(np.intp)
         self.wet_amount = wet_amount
         self.thin_factor = thin_factor

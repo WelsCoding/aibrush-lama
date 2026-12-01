@@ -57,7 +57,7 @@ _ENGINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ENGINE not in sys.path:
     sys.path.insert(0, _ENGINE)
 
-from .motion import Human, v_tochki          # noqa: E402
+from .motion import Human, to_points          # noqa: E402
 from .alive import Livehand                # noqa: E402
 
 FORCE = 0.15                                  # Den 27.11 00:49 +04: «По умолчанию 0.15»
@@ -151,7 +151,7 @@ def path_engine(d, seed_stroke):
     return np.asarray(path_with_pressure(ctrl, size, rng, pressure=pressure, entry=entry), float)
 
 
-def yadro_dvizhka(d, seed_stroke):
+def engine_core(d, seed_stroke):
     """Точки ядра строки с профилями по ходу, как их кладёт повтор: путь движка, углы кисти в руке ("rotation_along",
     "tilt_along", "azimuth_along"), нажим по ходу ("pressure_along"). Отрыв по ходу (множитель 0) — None."""
     from brush.replay import pressure_along, angles_along, sections_touches
@@ -170,7 +170,7 @@ def _share(xy):
     return s_ / max(s_[-1], 1e-9)
 
 
-def _v_predel(dx, dy, limit, drag=None, where=None):
+def _into_limit(dx, dy, limit, drag=None, where=None):
     """Увод (dx, dy) плавно ограничен: не дальше `предел` (None — без предела). `снос` — память глаза (`живая.Снос`):
     среднее увода хода правится по ходам, уже лежащим под путём `где`. Ответ: dx, dy, длины увода."""
     if drag is not None and len(dx):
@@ -223,7 +223,7 @@ def attach(H, E, force, limit=None, lead_away=None, tempo=1.0, drag=None, stroke
     Ex, Ey, Ep = (np.interp(uH, uE, E[:, k]) for k in (0, 1, 2))
     out = H.copy()
     Oh, Ou = (Ex, Ey) if stroke_t is None else _support(stroke_t, px_mm, uH).T
-    dx, dy, r_ = _v_predel(g * (H[:, 0] - Oh), g * (H[:, 1] - Ou), limit, drag, np.column_stack([Ex, Ey]))
+    dx, dy, r_ = _into_limit(g * (H[:, 0] - Oh), g * (H[:, 1] - Ou), limit, drag, np.column_stack([Ex, Ey]))
     out[:, 0] = Ex + dx
     out[:, 1] = Ey + dy
     out[:, 2] = np.clip(Ep * _sway(H[:, 2], uH, g), 0, 1)
@@ -387,7 +387,7 @@ def lead(A, idx, stroke_t, pieces, force, px_mm, lead_away=None, tempo=1.0, drag
         if here.any():
             support[here] = _arc(C_[k], C_[k + 1], bend[k], f[here])
     uH = _share(H[:, :2])
-    dx, dy, r_ = _v_predel(g * (np.interp(u, uH, H[:, 0]) - support[:, 0]), g * (np.interp(u, uH, H[:, 1]) - support[:, 1]),
+    dx, dy, r_ = _into_limit(g * (np.interp(u, uH, H[:, 0]) - support[:, 0]), g * (np.interp(u, uH, H[:, 1]) - support[:, 1]),
                            DRIFT_MM * force if DRIFT_MM else None, drag, P)
     out = A.copy()
     out[:, 0] += dx * px_mm
@@ -408,7 +408,7 @@ def lead_away_strip(d, force, r, px_mm):
     """Лента скотча с малой ошибкой места и угла: маска сдвинута (σ `ЛЕНТА_ММ`·сила) и довёрнута вокруг своей середины
     (σ `ЛЕНТА_ГРАД`·сила). Ответ: строка маски, сдвиг мм, угол °; пустая маска — None."""
     from scipy import ndimage
-    from brush.tape import maska_v_stroku, mask_from_lines
+    from brush.tape import mask_to_row, mask_from_lines
     m_ = mask_from_lines(d['mask'], d['shape'])
     ys, xs = np.nonzero(m_)
     if not len(ys):
@@ -420,7 +420,7 @@ def lead_away_strip(d, force, r, px_mm):
     M = np.array([[c, s_], [-s_, c]])                                   # откуда берётся пиксель выхода: поворот назад
     dest = c_ + np.array([sdvig[1], sdvig[0]]) * px_mm
     fresh = ndimage.affine_transform(m_.astype(np.float32), M, offset=c_ - M @ dest, order=1, mode='nearest') > 0.5
-    return maska_v_stroku(fresh), (float(sdvig[0]), float(sdvig[1])), angle
+    return mask_to_row(fresh), (float(sdvig[0]), float(sdvig[1])), angle
 
 
 def _points(d):
@@ -609,7 +609,7 @@ def run_line(d, seed_stroke, hand, txt, interest, mark, shapes, px_mm, shared, b
         return None, 'force 0'
     if path == 'yadro':                               # профиль по ходу: точки ядра, как их кладёт повтор, дальше — как сырые
         try:
-            A = yadro_dvizhka(d, seed_stroke)
+            A = engine_core(d, seed_stroke)
         except ValueError:
             A = None
         if A is None or len(A) < 2:
@@ -650,7 +650,7 @@ def run_line(d, seed_stroke, hand, txt, interest, mark, shapes, px_mm, shared, b
             pieces, E = [np.column_stack([k_[:, :3], k_[:, 3] * time_, k_[:, 4:]]) for k_ in pieces], None
         for k, piece in enumerate(pieces):
             # на малой силе плоскую доворачивает сам движок; инструменту углы кисти не нужны
-            t_ = v_tochki(piece[:, :4] if 'tool' in d else piece if (flat and with_ >= 0.3) else piece[:, :6], px_mm)
+            t_ = to_points(piece[:, :4] if 'tool' in d else piece if (flat and with_ >= 0.3) else piece[:, :6], px_mm)
             if E is not None and len(t_) >= 3:
                 at_ = []
                 t_ = attach(np.asarray(t_, float), E, with_, limit, at_, tempo_hand(hand, rec), drift_px, stroke_t, px_mm).tolist()

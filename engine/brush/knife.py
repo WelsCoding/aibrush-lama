@@ -167,9 +167,9 @@ def _stroke_t(path, W, H, clean, mt, paints, touch, hard_low, ho, wo, conv, Co, 
     # --- твёрдое и сырое
     w_podv = (wo * (1.0 - _GRIP * clamp(conv, 0.0, 1.0))).ravel()
     h_pl, w_pl, sch_pl = ho.ravel(), wo.ravel(), clamp(conv, 0.0, 1.0).ravel()
-    syroe_pole = h_pl * w_podv
-    T = (hard_low.ravel() + h_pl - syroe_pole)[px]
-    wet = syroe_pole[px]
+    wet_field = h_pl * w_podv
+    T = (hard_low.ravel() + h_pl - wet_field)[px]
+    wet = wet_field[px]
     est_syroe = bool(wet.max() > 1e-4) if n else False
     if clean and not est_syroe:
         return None
@@ -220,7 +220,7 @@ def _stroke_t(path, W, H, clean, mt, paints, touch, hard_low, ho, wo, conv, Co, 
     p0 = 0.0 if clean else N_[21] * N_[3] / (N_[8] * float(hill.max()))   # ненажатый нож: горка стоит под лезвием сама и вершиной как раз достаёт до холста
     shod_b = [[], []]                                        # (ряд, комок 6), оставленный у бока целиком
     B_before = N_[30] * He * (8.0 * mm) ** 2                    # комок у бока, который ещё держит бок лезвия
-    Tv = None if clean else hard_low.ravel() + h_pl - syroe_pole     # твёрдое: об него за краем краски стирается комок у бока
+    Tv = None if clean else hard_low.ravel() + h_pl - wet_field     # твёрдое: об него за краем краски стирается комок у бока
     edge_u = np.full((2, nR), np.nan)                        # где поперёк кромки шёл край краски под ножом (нож с краской)
     edges = None
     # опора: нож лежит на вершинах твёрдого не только вдоль кромки, но и подошвой по ходу (`_НОЖ[17]` мм) — в борозду
@@ -454,4 +454,4 @@ def _stroke_t(path, W, H, clean, mt, paints, touch, hard_low, ho, wo, conv, Co, 
     kind = lambda a: a.reshape(bh, bw)   # noqa: E731
     return dict(h=kind(h1), w=kind(clamp(w1, 0.0, 1.0)), sch=kind(clamp(sh1, 0.0, 1.0)), V=kind(all_area), c_=c_.reshape(bh, bw, 3), wV=kind(wV), shV=kind(shV),
                 mixed=kind(dolya_m), c_meshano=c_m.reshape(bh, bw, 3), touch=kind(touch_map), removed=float(cut.sum()), on_knife=on_knife,
-                syroe=kind(syroe_pole) if est_syroe else None, supply=float(supply.sum()) + carried)
+                syroe=kind(wet_field) if est_syroe else None, supply=float(supply.sum()) + carried)

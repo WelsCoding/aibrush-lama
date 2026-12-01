@@ -32,7 +32,7 @@ from dataclasses import asdict
 
 import numpy as np
 
-from .tool import syroe_pole, Loaded
+from .tool import wet_field, Loaded
 
 PHYSICS = 'Дл-2d_'   # версия физики мазка: правка физики, что меняет пиксели принятых журналов, меняет и её (И-4)
 # И-4: версии физики по порядку и что каждая поменяла в пикселях; новая версия — строкой в конец. До Ф-3 версию
@@ -137,7 +137,7 @@ def _color_lines(color):
         if kind is not None and kind != 'opaque':
             d_['paint'] = kind
         return d_
-    paints, vidy = [], []
+    paints, views = [], []
     for src in c_:
         eh = list(src)
         if len(eh) == 2 and not _number(eh[0]):
@@ -147,10 +147,10 @@ def _color_lines(color):
         else:
             rgb, share = src, 1.0          # долг Нт-5: вид краски без доли — в "paint" (`_вид` у самой краски)
         paints.append([to_json(v) for v in list(rgb)[:3]] + [to_json(share)])
-        vidy.append(_kind(rgb) or 'opaque')
+        views.append(_kind(rgb) or 'opaque')
     d_ = {'colors': paints}
-    if any(in_ != 'opaque' for in_ in vidy):
-        d_['paint'] = vidy[0] if all(in_ == vidy[0] for in_ in vidy) else vidy
+    if any(in_ != 'opaque' for in_ in views):
+        d_['paint'] = views[0] if all(in_ == views[0] for in_ in views) else views
     return d_
 
 
@@ -292,7 +292,7 @@ class Journal:
             z_[2] = fields
         kr = k_._paint
         if kr is not z_[4] and (isinstance(kr, Loaded) or isinstance(z_[4], Loaded)):      # Д-1: живая краска — своими строками
-            if kr is None and syroe_pole(k_, '_left') is None:      # Нт-2: промытая — ядра не ждать (досчёт сырого None не меняет)
+            if kr is None and wet_field(k_, '_left') is None:      # Нт-2: промытая — ядра не ждать (досчёт сырого None не меняет)
                 self.line({'rinse': z_[1]})
                 z_[3] = z_[4] = z_[5] = None
             elif isinstance(kr, Loaded):
@@ -308,7 +308,7 @@ class Journal:
                             self.line(d_)
                         else:
                             self.line({case[0]: z_[1]})
-                            if syroe_pole(k_, '_left') is None:
+                            if wet_field(k_, '_left') is None:
                                 z_[3] = z_[5] = None
                 else:                             # загрузка пришла не делами после хода этого журнала (ход на другом холсте, откат чужого снимка): как есть
                     paints, layout = kr
@@ -317,7 +317,7 @@ class Journal:
                                  'layout': layout, 'left': [to_json(kr.supply), to_json(kr.drop)]})
             if isinstance(kr, Loaded):
                 z_[4] = kr
-        syroe = syroe_pole(k_, '_left')
+        syroe = wet_field(k_, '_left')
         wiped = syroe is None and z_[5] is not None and z_[5] != k_.__dict__.get('_wipes', 0)
         if syroe is not z_[3] or wiped:                 # 2б: мазок этого холста, что ещё считается на ядрах, — тот же объект-метка
             ost = None if syroe is None else k_._left  # (мазок другого холста — досчитывается); Нт-2: вытертая — ядра не ждать:
@@ -349,7 +349,7 @@ class Journal:
 
     def after_stroke(self, k_):
         z_ = self.brushes[id(k_)]
-        z_[3], z_[4] = syroe_pole(k_, '_left'), k_._paint
+        z_[3], z_[4] = wet_field(k_, '_left'), k_._paint
         z_[5] = k_.__dict__.get('_wipes', 0)          # ход был: вытирание после него — строкой wipe (хвост Нт-3)
 
     def computed(self, k_, label, left):

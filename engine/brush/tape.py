@@ -36,7 +36,7 @@ def _edt(mask, indices=False):
     return ndimage.distance_transform_edt(mask, return_indices=indices)
 
 
-def maska_v_stroku(mask):
+def mask_to_row(mask):
     """bool H×W -> строка журнала: zlib(packbits) в base64."""
     return base64.b64encode(zlib.compress(np.packbits(np.asarray(mask, bool), axis=None).tobytes(), 9)).decode('ascii')
 
@@ -47,7 +47,7 @@ def mask_from_lines(line, shape):
     return np.unpackbits(bits, count=in_ * sh_).astype(bool).reshape(in_, sh_)
 
 
-def v_razmer(mask, height, width):
+def to_size(mask, height, width):
     """Маска журнала другого масштаба (повтор `--scale`) — ближайшим пикселем."""
     if mask.shape == (height, width):
         return mask
@@ -139,7 +139,7 @@ def _directions(points):
     return t_, d_
 
 
-def u_kromki(tape_band, with_, straight, to_h, to_a, points, px_on_mm, thinner, fluidity=0.0, angle=(0, 0)):
+def at_tape_edge(tape_band, with_, straight, to_h, to_a, points, px_on_mm, thinner, fluidity=0.0, angle=(0, 0)):
     """После мазка в слой `с`, у кромки ленты на холсте: обрыв — волосок, сошедший с ленты, касается холста не сразу
     (щель короче с нажимом и у густой краски); валик — кисть, идущая на ленту, сгребает краску кончиков о её стенку
     к кромке (больше с нажимом и густотой). Откуда и куда шёл волосок — по ходу кисти у этого места."""

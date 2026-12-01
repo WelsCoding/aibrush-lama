@@ -96,7 +96,7 @@ class Soft:
         return touch_map * self.touch_map
 
 
-def syroe_pod(k_, layer, x, y, angle, center, ox, oy, tau):
+def wet_under(k_, layer, x, y, angle, center, ox, oy, tau):
     """Сырая краска слоя под волосками мягкой кисти до мазка (часть 4б): (N, nr), в толщинах плёнки `тау` (покрытие 63 %);
     None — у щетины и на слое без сырого. Берётся по месту волоска на оси кисти, без ухода вбок и отставания."""
     if getattr(k_, 'border', 0.0) <= 0.0 or k_.shape == 'palette_knife':
@@ -112,7 +112,7 @@ def syroe_pod(k_, layer, x, y, angle, center, ox, oy, tau):
     return np.where(inside, layer.thickness[iy, ix] * layer.wetness[iy, ix], 0.0) / tau
 
 
-def s_osyu(k_, frame, x, y):
+def with_axis(k_, frame, x, y):
     """2б: рамка мазка (x0, y0, x1, y1) — прямоугольник, вне которого мазок холста не читает и не пишет. У щетины это след
     прядей с полями; мягкая кисть ещё до следа читает сырое слоя под своими волосками на оси хода (`сырое_под`), а след
     с отставанием прядей может лежать в стороне от оси — её рамка накрывает и ось."""
@@ -433,7 +433,7 @@ def supply(m_, uneven, density):
     return 1.0 + _along_neighbours(uneven - 1.0, _BODY[0]), 1.0 + _along_neighbours(density - 1.0, _BODY[4])
 
 
-def borozdy(m_, bor):
+def grooves(m_, bor):
     """Жизнь борозд (`борозда.борозды`) под мягким волосом: тонкий гибкий волосок плёнку до дна не скребёт и комка,
     сорвавшись, не оставляет — борозда и капля мельче щетинных во столько раз (`_ТЕЛО[3]`). Место и ход борозд — те же."""
     if m_ is None or bor is None:

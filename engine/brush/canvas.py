@@ -859,17 +859,17 @@ class Canvas:
         except Nomix as e:
             raise from_file(e, self) from None
 
-    def palitra_s(self, region=None, sample=None, n=12, path=None, light=False):
+    def palette_from(self, region=None, sample=None, n=12, path=None, light=False):
         """М-1: n замесов по образцу в области холста (образец — как цель глаз: картинка в координатах холста, путь,
         холст; `уложить`) — черновик `Черновик` «имя → (r, g, b)» с долями площади и замощением образца замесами;
         ничего не заводит и не кладёт: `х.палитра(ч)` или своей правкой. путь — PNG «образец | замощение | плашки»."""
-        self._taken('palitra_s')
+        self._taken('palette_from')
         from .eye import _frame, _target
-        from .palette import palitra_s
+        from .palette import palette_from
         if sample is None:
             raise ValueError('палитра_с: нужен образец (картинка, путь, холст) — в координатах холста, как цель глаз')
         frame = _frame(self, region)
-        return palitra_s(_target(sample, frame, light), n, path)
+        return palette_from(_target(sample, frame, light), n, path)
 
     @staticmethod
     def _parse_stroke(points, color, brush, layout, load, polyline, fibres):
@@ -1041,12 +1041,12 @@ class Canvas:
                                       before_record=before,
                                       measure=fields.update if z_.get('measure', True) else None)
                 if tapes and to_bands.get('h') is not None:
-                    from .tape import u_kromki
+                    from .tape import at_tape_edge
                     ya, yb, xa, xb = to_bands['p_']
                     t_ = np.asarray(z_['points'])
                     fluidity = max(float(z_.get('thinner') or 0.0), float(even_const or 0.0))
                     for l_ in tapes:
-                        u_kromki(l_, target, to_bands['p_'], to_bands['h'], to_bands['a'], t_, self.px_on_mm, z_.get('thinner'), fluidity,
+                        at_tape_edge(l_, target, to_bands['p_'], to_bands['h'], to_bands['a'], t_, self.px_on_mm, z_.get('thinner'), fluidity,
                                  (self.y0, self.x0))
                     after = np.array(target.thickness[ya - self.y0:yb - self.y0, xa - self.x0:xb - self.x0])
                     pressure = float(np.mean(t_[:, 2])) if t_.ndim == 2 and t_.shape[1] > 2 else 0.85
@@ -1595,7 +1595,7 @@ class Canvas:
         self._border(writing=True)
         zh_ = self._writes()
         if zh_ is not None:
-            d_ = {'tape': str(name), 'shape': [self.height, self.width], 'mask': S_.maska_v_stroku(mask)}
+            d_ = {'tape': str(name), 'shape': [self.height, self.width], 'mask': S_.mask_to_row(mask)}
             if layer is not None:
                 d_['layer'] = layer
             if height_mm != S_.HEIGHT_MM:
@@ -2101,12 +2101,12 @@ class Canvas:
         with self._eye('grid'):
             return eye.grid(self, sample, step, region, scale, laying, nearby, path, light)
 
-    def vidy(self, region=None, journal=None, without=None, until=None, size=500, path=None, light=True, target=None):
+    def views(self, region=None, journal=None, without=None, until=None, size=500, path=None, light=True, target=None):
         """К-6: один лист видов холста — прищур, тон, насыщенность, тепло-холод, края, толщина, сырость, направления и
         размеры мазков (из журнала) — и словарь их массивов; цель — её прищур рядом. Подробно — `кисть.глаз.виды`."""
         from . import eye
-        with self._eye('vidy'):
-            return eye.vidy(self, region, journal, without, until, size, path, light, target)
+        with self._eye('views'):
+            return eye.views(self, region, journal, without, until, size, path, light, target)
 
     def overview(self, target, region=None, crop_count=4, window=300, size=800, path=None, light=True, without=None, until=None):
         """Б-10: лист — область издали с рамками мест наибольшей разности с целью и эти места 1:1 «холст | цель».
@@ -2232,11 +2232,11 @@ class Canvas:
         with self._eye('darker'):
             return eye.darker(self, region, background, light, until)
 
-    def borozdy(self, region=None, width=12, light=True, force=None):
+    def grooves(self, region=None, width=12, light=True, force=None):
         """Мерка «борозды, L»: то, что уже `ширина` px, со светом рельефа. Подробно — `кисть.глаз.борозды`."""
         from . import eye
-        with self._eye('borozdy'):
-            return eye.borozdy(self, region, width, light, force)
+        with self._eye('grooves'):
+            return eye.grooves(self, region, width, light, force)
 
     def _in_bands(self):
         for y0 in range(0, self.height, _BAND):

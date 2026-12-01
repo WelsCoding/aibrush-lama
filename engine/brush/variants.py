@@ -476,7 +476,7 @@ def _on_disk(h_, vv, v_papku):
         ensure_ascii=False, indent=1).encode('utf-8'))
 
 
-def _s_diska(bytes_, what, file_name, own_paint):
+def _from_disk(bytes_, what, file_name, own_paint):
     """С-1: pickle из файла варианта. Чужая папка (своя=False) — чтецом `распаковка`: только то, что движок сам пишет
     в вариант; иное имя или вызов в файле — ValueError до того, как оно выполнено. своя=True — обычный pickle (он
     выполняет то, что названо в файле): только для папки, что считал сам."""
@@ -505,7 +505,7 @@ def read(path, own_paint=False):
                                 'варианты(…, в_папку=))')
     with open(file_name, 'rb') as f:
         try:
-            z_ = _s_diska(zlib.decompress(f.read()), 'в файле', file_name, own_paint)
+            z_ = _from_disk(zlib.decompress(f.read()), 'в файле', file_name, own_paint)
         except (zlib.error, pickle.UnpicklingError, EOFError):
             z_ = None
     if not isinstance(z_, dict) or z_.get('format') != FORMAT:
@@ -514,7 +514,7 @@ def read(path, own_paint=False):
     in_ = Variant()
     try:
         in_.number, in_.region, in_.picture, in_.words = z_['number'], tuple(z_['region']), z_['picture'], z_['words']
-        in_.response, in_.sameness, in_.folder = _s_diska(z_['response'], 'в ответе куска', file_name, own_paint), z_['sameness'], os.path.dirname(file_name)
+        in_.response, in_.sameness, in_.folder = _from_disk(z_['response'], 'в ответе куска', file_name, own_paint), z_['sameness'], os.path.dirname(file_name)
         in_._data, in_._group = z_['data'], None
         in_._disk = {'imprint': z_['imprint'], 'journal_to': z_['journal_to'], 'pustye_do': z_['pustye_do'],
                    'own_paint': bool(own_paint), 'file_name': file_name}
@@ -549,7 +549,7 @@ def _say(in_):
         warnings.warn(Emptystroke(text) if kind == 'Emptystroke' else UserWarning(text), stacklevel=4)
 
 
-def _vzyat_s_diska(h_, in_):
+def _take_from_disk(h_, in_):
     z_ = in_._disk
     various = _difference(z_['imprint'], imprint(h_, in_.region))
     if various:
@@ -557,7 +557,7 @@ def _vzyat_s_diska(h_, in_):
                          'считать с сохранённого холста (`сохранить`, затем `варианты(…, в_папку=)`) и брать в холст, '
                          '`загрузить`-нутый из того же .npz, до новых мазков; иначе — посчитать варианты заново')
     try:
-        d_ = _s_diska(in_._data, 'в данных варианта (слои, кисти куска)', z_['file_name'], z_['own_paint'])
+        d_ = _from_disk(in_._data, 'в данных варианта (слои, кисти куска)', z_['file_name'], z_['own_paint'])
     except (pickle.UnpicklingError, EOFError) as e:
         raise ValueError(f'взять: {z_["file_name"]} — файл варианта не цел ({e}); посчитать варианты заново') from None
     zh_ = getattr(h_, 'journal', None)
@@ -594,7 +594,7 @@ def take(h_, in_, own_paint=False):
     if not isinstance(in_, Variant):
         raise TypeError('взять: нужен вариант из х.варианты(…) или папка варианта на диске (`<в_папку>/<i>`)')
     if in_._group is None:
-        return _vzyat_s_diska(h_, in_)
+        return _take_from_disk(h_, in_)
     g_ = in_._group
     if g_.canvas is not h_:
         if in_.folder is not None:

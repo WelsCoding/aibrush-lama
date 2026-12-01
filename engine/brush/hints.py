@@ -135,9 +135,9 @@ KINDS = {'S_1': 'series', 'S_3': 'пуск этапа', 'S_4': 'eyes', 'S_5': 'r
         'S_14': 'однообразие места', 'S_15': 'scale', 'S_16': 'цвет формулой', 'S_17': 'раскраска точками', 'S_18': 'срезано ножом',
         'S_19': 'сырое чужое', 'S_20': 'серый мягкой', 'S_21': 'под верхним слоем', 'S_22': 'straightness', 'S_23': 'depth'}
 SENIORITY = ('S_21', 'S_19', 'S_20', 'S_15', 'S_3', 'S_6', 'S_16', 'S_17', 'S_23', 'S_13', 'S_11', 'S_10', 'S_14', 'S_1', 'S_22', 'S_12', 'S_18', 'S_8', 'S_9', 'S_5', 'S_4')
-EYES = ('view', 'vidy', 'overview', 'difference', 'transition', 'mean', 'windows', 'grey', 'darker', 'gap_map', 'borozdy',
+EYES = ('view', 'views', 'overview', 'difference', 'transition', 'mean', 'windows', 'grey', 'darker', 'gap_map', 'grooves',
          'sameness', 'regularity', 'manner', 'sweep', 'grid')
-_LOOK = ('view', 'vidy', 'overview')           # С4: после них счёт мазков — с нуля
+_LOOK = ('view', 'views', 'overview')           # С4: после них счёт мазков — с нуля
 _FOLDER = os.path.dirname(os.path.abspath(__file__))
 _v_konce = [False]                                  # идёт `_конец_процесса`
 _v_processe = [0]                                   # строк, сказанных этим процессом
@@ -151,7 +151,7 @@ class Hint(UserWarning):
 _format_previous = warnings.formatwarning
 
 
-def _format(message, category, filename, lineno, line=None):
+def _format_hint(message, category, filename, lineno, line=None):
     """5г (хвост 5б): в stderr подсказка — одной своей строкой `подсказка: …`, без «Подсказка:» перед ней и без строки
     исходника под ней; прочие предупреждения — как были."""
     if isinstance(category, type) and issubclass(category, Hint):
@@ -159,7 +159,7 @@ def _format(message, category, filename, lineno, line=None):
     return _format_previous(message, category, filename, lineno, line)
 
 
-warnings.formatwarning = _format
+warnings.formatwarning = _format_hint
 
 
 def enabled(hints=None):
@@ -211,7 +211,7 @@ def _hermite_basis(t, k):
     return out
 
 
-def _k_lekalu(p, t):
+def _to_template(p, t):
     """С22: наибольшее отклонение точек `p` (N×2, px, по длине `t` 0–1) от гладкой кривой в `РОВНОСТЬ[1]` куска (кубика,
     гладкая касательная: прямая, дуга, клотоида, S с одним перегибом — лекало по 2–3 опорам), px. Подгонка по наименьшим
     квадратам, точка — к основанию своего перпендикуляра (4 шага Ньютона)."""
@@ -292,7 +292,7 @@ def even_map(m_):
             u = np.linspace(0.0, d[-1], n)
             p = np.stack([np.interp(u, d, t_[:, 0]), np.interp(u, d, t_[:, 1])], 1)
             p = gaussian_filter1d(p, max(EVENNESS[0] * W, 1.5) / (u[1] - u[0]), axis=0, mode='nearest')
-            r_ = _k_lekalu(p, u / u[-1]) <= max(THRESHOLD_EVENNESS * W, EVENNESS[3]) or _wave(p, W)
+            r_ = _to_template(p, u / u[-1]) <= max(THRESHOLD_EVENNESS * W, EVENNESS[3]) or _wave(p, W)
     m_['_r'] = bool(r_)
     return m_['_r']
 
@@ -664,12 +664,12 @@ class Hints:
         if len(keys) < 2:
             self._raznicy, self._vidy = {}, {}
             return {k_: self.snapshots[k_] for k_ in keys}, None
-        vidy = self._vidy
+        views = self._vidy
 
         def kind(k_):                               # вид файла — раз на снимок, и только для пары, что считается
-            with_, was = self.snapshots[k_], vidy.get(k_)
+            with_, was = self.snapshots[k_], views.get(k_)
             if was is None or was[0] is not with_:
-                was = vidy[k_] = (with_, _kind_file(with_))
+                was = views[k_] = (with_, _kind_file(with_))
             return was[1]
         back_idx, raznicy = [], {}
         for k_, sl in zip(keys, keys[1:]):
@@ -684,7 +684,7 @@ class Hints:
             raznicy[k_] = (with_, n_, r_)
             back_idx.append([k_, r_])
         self._raznicy = raznicy
-        self._vidy = {keys[-1]: vidy[keys[-1]]} if keys[-1] in vidy else {}    # следующей паре нужен только последний
+        self._vidy = {keys[-1]: views[keys[-1]]} if keys[-1] in views else {}    # следующей паре нужен только последний
         return {keys[-1]: self.snapshots[keys[-1]]}, back_idx
 
     def _write(self, always=False):
@@ -734,7 +734,7 @@ class Hints:
         text = p_['text'] + (f' (ещё {len(self.wait)}: х.подсказки)' if self.wait else '')
         warn_hint(Hint(text), stacklevel=2)
         if not _v_konce[0]:            # конец процесса: stdout скрипта уже кончился (его последнюю строку читают) —
-            _v_stdout(text)           # там только stderr, а полю ответа строка достанется в следующем процессе
+            _to_stdout(text)           # там только stderr, а полю ответа строка достанется в следующем процессе
 
     @staticmethod
     def _name(key):
@@ -829,9 +829,9 @@ class Hints:
         if soft and not wiped and len(t_):
             label['tiles'] = _tiles(t_, sh_ / 2.0)
         if paints and not wiped and len(t_):                # С13: кисть, место хода, названный тон
-            from .tool import syroe_pole
+            from .tool import wet_field
             c_ = _cveta(paints)
-            label['brush'] = [id(brush), str(name_brushes or brush.name), syroe_pole(brush, '_left') is None]
+            label['brush'] = [id(brush), str(name_brushes or brush.name), wet_field(brush, '_left') is None]
             label['where'] = [float(t_[:, 0].mean()), float(t_[:, 1].mean()), max(DIRT_WIDTHS * sh_, 64.0)]
             label['tone'] = [sum(x[i] * d_ for x, d_ in c_) for i in range(3)]
             k_ = self.__dict__.setdefault('_brushes', {})
@@ -988,7 +988,7 @@ class Hints:
         share = sum(with_.values()) / max(h_.full_width * h_.full_height, 1)
         if share > CUT_SHARE:
             self._add('S_18', 'S_18:canvas', f'ножом (`х.прижать`) срезано {share:.0%} холста — срез гладкий, фактуры мазка на нём нет',
-                           ['h_.view(region)', 'h_.borozdy(region)', 'h_.png_height(path)'])
+                           ['h_.view(region)', 'h_.grooves(region)', 'h_.png_height(path)'])
 
     # ------------------------------------------------------------ глаза
     def eye(self, name):
@@ -1005,9 +1005,9 @@ class Hints:
         if with_['after_eye'] < THRESHOLD_EYE:
             return
         stage = h_._stage
-        count = ', '.join(f'{and_} {self.eyes.get(and_, 0)}' for and_ in EYES if and_ in ('view', 'vidy', 'overview', 'difference')
+        count = ', '.join(f'{and_} {self.eyes.get(and_, 0)}' for and_ in EYES if and_ in ('view', 'views', 'overview', 'difference')
                          or self.eyes.get(and_, 0))
-        zeros = {'view': 'х.взгляд(область, рядом=)', 'vidy': 'h_.vidy(target=)', 'overview': 'h_.overview(target)', 'difference': 'h_.difference(target)'}
+        zeros = {'view': 'х.взгляд(область, рядом=)', 'views': 'h_.views(target=)', 'overview': 'h_.overview(target)', 'difference': 'h_.difference(target)'}
         and_ = [in_ for k_, in_ in zeros.items() if not self.eyes.get(k_, 0)]
         for k_, in_ in zeros.items():
             if len(and_) >= 2:
@@ -1128,7 +1128,7 @@ class Hints:
                     + [t_ for t_ in d_['narrow_by'] if t_[0] == 'wiped'])
             self._add('S_14', 'S_14:' + ko, f'{self._name(ko)}, рамка {tuple(d_["frame"])}: {d_["stroke_count"]} ходов — '
                            + ', '.join(t_[2] for t_ in narrow_any) + f'; мест от {_ch_(O_.THRESHOLD_SPOTS)} — {ob["worst"]} из {ob["n_spots"]}',
-                           ['c.uniformity(path=…)', f'h_.sameness({self._selection(ko)})', 'h_.vidy(region)'])
+                           ['c.uniformity(path=…)', f'h_.sameness({self._selection(ko)})', 'h_.views(region)'])
             if any(p_['key'] == 'S_1:' + ko for p_ in self.said + self.wait):      # о серии уже говорит С1: адрес —
                 p_ = next((p_ for p_ in self.wait if p_['key'] == 'S_14:' + ko), None)   # полем `подсказки` и в
                 if p_ is not None:                                                    # `х.подсказки`, без второй
@@ -1148,7 +1148,7 @@ class Hints:
         for z_, mm in gr.items():
             if len(mm) < O_.SPOT_STROKES:
                 continue
-            h_ = O_._stroke_t([O_._priznaki_mazka(m_) for m_ in mm])
+            h_ = O_._stroke_t([O_._stroke_features(m_) for m_ in mm])
             share = h_['shorter_than_1.5_width']
             if share < O_.SHARE_POINTS:
                 continue
@@ -1168,7 +1168,7 @@ class Hints:
             if z_ in zones:
                 gr.setdefault(z_, []).append(m_)
         for z_, mm in gr.items():
-            p_ = [O_._priznaki_mazka(m_) for m_ in mm]
+            p_ = [O_._stroke_features(m_) for m_ in mm]
             d_ = [q for q in p_ if q['length'] >= STRAIGHTNESS_WIDTHS * max(q['width'], 1e-6)]
             if len(d_) < STRAIGHTNESS_STROKES:
                 continue
@@ -1290,7 +1290,7 @@ class Hints:
                     share = 100.0 * len(s[4]) / max(cell_count, 1)
                     self._add('S_1', 'S_1:' + ko, f'{self._name(ko)} — {_mn(resp_["stroke_count"], "stroke_t", "of_stroke", "stroke_count")}, из них {s[0]} '
                                    f'одной кистью ({s[1]}), {sector}, {s[3]}; под ними {share:.0f} % холста',
-                                   [f'h_.sameness({self._selection(ko)})', 'h_.vidy(region)', 'х.манера(область, образец=)'])   # 5г: строка до ~220 знаков
+                                   [f'h_.sameness({self._selection(ko)})', 'h_.views(region)', 'х.манера(область, образец=)'])   # 5г: строка до ~220 знаков
             r_ = _spread(resp_)
             if r_ is not None and r_[1] <= SPREAD_AB and r_[2] <= SPREAD_L:
                 at_ = ''
@@ -1301,9 +1301,9 @@ class Hints:
                                ['х.манера(область, образец=)', 'measure(picture)', 'h_.difference(target)'])
             empty = sum(resp_['pustye'].values())
             if empty >= THRESHOLD_EMPTY and resp_['read'] < SHARE_READ * resp_['stroke_count']:
-                vidy = sorted(resp_['pustye'].items(), key=lambda t: -t[1])[:2]
+                views = sorted(resp_['pustye'].items(), key=lambda t: -t[1])[:2]
                 self._add('S_5', 'S_5:' + ko, f'{self._name(ko)} — {_mn(empty, "stroke", "stroke", "stroke_count")} без следа ('
-                               + ', '.join(f'{in_[:40]} {n}' for in_, n in vidy) + f'), ответ мазка прочитан у {resp_["read"]} из {resp_["stroke_count"]}',
+                               + ', '.join(f'{in_[:40]} {n}' for in_, n in views) + f'), ответ мазка прочитан у {resp_["read"]} из {resp_["stroke_count"]}',
                                ['h_.pustye', 'print(resp_)', 'resp_.breaks', 'h_.rectangle_stroke'])
         self._spots()                   # после С1: о зоне, где С1 уже сказала серию, С14 строкой не звучит
         for key, k_ in self.count.get('k_', {}).items():
@@ -1336,7 +1336,7 @@ def fact_formulas(zone, stroke_count, ne_s_palitry, different):
             f'цветов у них {different} разных: цвет формулой на каждый ход, не замесами')
 
 
-def _v_stdout(text):
+def _to_stdout(text):
     """Канал: сказанная строка — и в stdout, если он не тот же файл, что stderr (иначе строка уже видна)."""
     import sys
     try:

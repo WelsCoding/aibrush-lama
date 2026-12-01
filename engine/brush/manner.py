@@ -134,7 +134,7 @@ class Manner:
 
 # ---------------------------------------------------------------- счёт
 
-def _gauss(a, σ):
+def _gaussian(a, σ):
     from scipy import ndimage
     return ndimage.gaussian_filter(a, σ, mode='reflect') if σ > 0 else a
 
@@ -146,7 +146,7 @@ class _Blur:
 
     def __call__(self, σ):
         if σ not in self.was:
-            self.was[σ] = _gauss(self.L, σ)
+            self.was[σ] = _gaussian(self.L, σ)
         return self.was[σ]
 
 
@@ -179,7 +179,7 @@ def _pc(v, n=2):
 
 
 def _palette(rgb, lab):
-    smooth = np.stack([_gauss(lab[..., i], 0.5 * WORKING) for i in range(3)], -1)
+    smooth = np.stack([_gaussian(lab[..., i], 0.5 * WORKING) for i in range(3)], -1)
     key = np.floor(smooth / STEP).astype(np.int64).reshape(-1, 3)
     low_side = key.min(0)
     row = key.max(0) - low_side + 1
@@ -285,8 +285,8 @@ def _width_stroke(L, lab, θ, log, step, limit=0.0, blurred=None):
     from scipy import ndimage
     V_, SH_ = L.shape
     blurred = blurred or _Blur(L)
-    kan = [blurred(BLUR * WORKING)] + [_gauss(lab[..., i] * 255.0, BLUR * WORKING) for i in (1, 2)]
-    fact, chalk = (np.sqrt(_gauss((blurred(0.25 * WORKING) - blurred(r_ * WORKING)) ** 2, r_ / 2 * WORKING))
+    kan = [blurred(BLUR * WORKING)] + [_gaussian(lab[..., i] * 255.0, BLUR * WORKING) for i in (1, 2)]
+    fact, chalk = (np.sqrt(_gaussian((blurred(0.25 * WORKING) - blurred(r_ * WORKING)) ** 2, r_ / 2 * WORKING))
                 for r_ in (1.0, TEXTURE))
     k = int(round(PEREPAD * WORKING))
     add = int(round(0.5 * WORKING))
@@ -539,7 +539,7 @@ def _tone_in_blot(L, blurred=None):
     sigmap = BLOT * WORKING / 2.0
     blurred = blurred or _Blur(L)
     Lf, Lc = blurred(0.25 * WORKING), blurred(sigmap)
-    tone = np.sqrt(np.maximum(_gauss((Lf - Lc) ** 2, sigmap), 0.0))
+    tone = np.sqrt(np.maximum(_gaussian((Lf - Lc) ** 2, sigmap), 0.0))
     return tone, {k_: v for k_, v in _pc(tone).items() if k_ != 'sigma/mean'}
 
 
@@ -607,8 +607,8 @@ def measure(picture, px_on_mm=None, window=8.0, what='picture', region=None, lig
     tone, with_['tone_in_blot'] = _tone_in_blot(L, blurred)
     ab = 0.0
     for i in (1, 2):
-        ab = ab + (_gauss(lab[..., i], 0.25 * WORKING) - _gauss(lab[..., i], sigmap)) ** 2
-    ab = np.sqrt(np.maximum(_gauss(ab, sigmap), 0.0))
+        ab = ab + (_gaussian(lab[..., i], 0.25 * WORKING) - _gaussian(lab[..., i], sigmap)) ** 2
+    ab = np.sqrt(np.maximum(_gaussian(ab, sigmap), 0.0))
     with_['color_in_patch'] = {k_: v for k_, v in _pc(ab, 4).items() if k_ != 'sigma/mean'}
     with_['edges'], hard, soft = _edges_spots(L, px_on_mm)
     with_['limit'] = round(limit_mm, 3)

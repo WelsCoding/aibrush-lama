@@ -360,11 +360,11 @@ def _color(z_, field='color'):
         return color
     if not pick:
         return Paint(color, z_['paint'])
-    vidy = z_['paint'] if isinstance(z_['paint'], list) else [z_['paint']] * len(color)
-    if len(vidy) != len(color):
+    views = z_['paint'] if isinstance(z_['paint'], list) else [z_['paint']] * len(color)
+    if len(views) != len(color):
         raise ValueError('"paint" списком — по виду на каждую краску "colors"')
     return [(Paint(eh[:3] if len(eh) != 2 else eh[0], in_), eh[3] if len(eh) == 4 else eh[1] if len(eh) == 2 else 1.0)
-            for eh, in_ in zip(color, vidy)]
+            for eh, in_ in zip(color, views)]
 
 
 def _check_fields(z_, number, strict, said):
@@ -635,10 +635,10 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
             border(layers=True)
             try:
                 if 'tape' in z_:
-                    from .tape import mask_from_lines, v_razmer
+                    from .tape import mask_from_lines, to_size
                     if 'mask' not in z_ or 'shape' not in z_:
                         raise ValueError('у ленты нужны "mask" и "shape"')
-                    mask = v_razmer(mask_from_lines(z_['mask'], z_['shape']), h_.height, h_.width)
+                    mask = to_size(mask_from_lines(z_['mask'], z_['shape']), h_.height, h_.width)
                     h_.tape(mask, layer=z_.get('layer'), name=z_['tape'], height_mm=z_.get('height'))
                 else:
                     h_.remove_tape(z_['untape'])

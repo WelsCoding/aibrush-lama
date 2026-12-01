@@ -15,7 +15,7 @@ from .path import _path, supply_fringe
 from .strands import _edge_ridge, _window_along, _landing, _composition, _noise, reveals_hand
 from .pick import _pick, _layout, _hatchline
 from .tiles import Tiles
-from .groove import borozdy, uneven_supply, profile_grooves, ton_borozdy
+from .groove import grooves, uneven_supply, profile_grooves, groove_tone
 from .merging import Jets, Ridge, Gap, Edge
 from .grain import along_grain
 from .soft import Soft, spread_fn
@@ -165,7 +165,7 @@ def _ryadom_s_plenkoi(film):
     return nearby
 
 
-def _syroe_nizhe(lower, take, wet_h, Co):
+def _wet_below(lower, take, wet_h, Co):
     """Сырая краска, с которой мазок мешается: своя (сыр_h, цвет Cо) и нижних слоёв, если просили (`мешать_ниже`);
     схватившаяся плёнка подвижна лишь отчасти. Ответ — (толщина, цвет смеси по толщине, [(слой, толщина, сырая,
     цвет)] нижних). Вынесено из `положить_мазок` (Ф-1: функция на потолке строк)."""
@@ -513,7 +513,7 @@ def _relief_film(V, thick, bor):
     return V + (_blur(V, 2) / np.maximum(_blur(is_V, 2), 1e-6) - V) * is_V * (_BOR_RASTEK[0] * (1.0 - thick / _BOR_RASTEK[1]))
 
 
-def _sklon_kromki(exists, thinner):
+def _edge_slope(exists, thinner):
     """v4, 5в: доля толщины плёнки у её края (маска `есть`) — smoothstep по расстоянию до края внутрь плёнки на длине
     `Ч._КРОМКА_ММ` в мм; None — склон короче пикселя или края нет."""
     m_ = float(thinner or 0.0)
@@ -534,7 +534,7 @@ def _rim(V_r, thinner, underfill=None):
     только то, что встаёт над прежней поверхностью: `недолив` — сколько сырой краски под ходом убыло (снято кистью,
     вытеснено, ушло в шов); столько плёнка доливает в уровень без склона — иначе у края по сырому ложбина, и жидкая
     заливка рядами шьёт каждый ряд швом. По сухому `недолив` 0 — как в 5в. Короче пикселя — как было."""
-    slope = _sklon_kromki(V_r > 0.0, thinner)
+    slope = _edge_slope(V_r > 0.0, thinner)
     if slope is None:
         return V_r
     V2 = V_r * slope
@@ -584,7 +584,7 @@ def _close_seam(V_r, low_side, dry_flag, runny_factor, thinner=0.0):
     frame = _frame(exists & (dry_flag > 0.0), 2)
     if n <= 0 or frame is None:
         return V_r
-    slope = _sklon_kromki(exists, thinner)
+    slope = _edge_slope(exists, thinner)
     V, b, m_ = V_r[frame].copy(), low_side[frame], exists[frame]
     e = None if slope is None else np.maximum(slope[frame], 0.05)
     along_x, along_y = m_[:, 1:] & m_[:, :-1], m_[1:] & m_[:-1]      # течёт только по своему следу
@@ -629,7 +629,7 @@ def _covers(M, tau, turbidity):
     return M * turbidity * clamp(M / tau, 0.0, 1.0) ** (CH_._KIND[6] * (1.0 - turbidity))
 
 
-def _rovnyaet_syroe(h, w, even_map, k_rovnomu):
+def _levels_wet(h, w, even_map, k_rovnomu):
     """Ф-3: с какой силой кисть ровняет лежащую краску своего слоя под собой (поле) и где та стоит сухой (доля, поле).
     Двигается только сырое. Бугор кисть срезает по его влажности `w` (у корки `схватить` — по подвижной доле): высохший
     стоит. Ложбину и голое место рядом заливает то, что кисть согнала с краски вокруг, — по влажности краски в окне
@@ -721,7 +721,7 @@ def _narrow(W):
     return min(W / CH_._OSTRAYA[0], 1.0)
 
 
-def _shum2(rng, a, b, step):
+def _noise_field(rng, a, b, step):
     """Н-2: гладкое поле (len(a), len(b)) на плоскости (a, b) — узлы через ~`шаг` тех же единиц на решётке, повёрнутой
     на случайный угол (без осей: края пятен не ложатся прямой ни вдоль хода, ни поперёк), среднее 0, разброс ~1."""
     step = max(float(step), 1e-3)
@@ -749,7 +749,7 @@ def _threshold_tuft(with_, k_, path, W, sharp, ss):
     по всей длине, у тычка прямой полосой она легла бы гранью и щелью. Случай — свой поток от сида: прежние не сдвигаются."""
     from scipy.special import ndtr
     rng = np.random.default_rng(np.random.SeedSequence(ss.entropy, spawn_key=tuple(ss.spawn_key) + (0x4E2,)))
-    resp_ = _ostraya(W, sharp)
+    resp_ = _pointed(W, sharp)
     A_ = _A_PRESSURE * (1.0 - CH_._OSTRAYA[5] * resp_)
     pressure = float(path['p'].max())
     reaches = min(max((pressure - 0.04) / A_, 0.0) ** (1.0 / 1.15), 1.0)
@@ -760,14 +760,14 @@ def _threshold_tuft(with_, k_, path, W, sharp, ss):
     step = max(float(np.median(2.0 * with_.halfwidth)), 1.0)
     width_strands = max(5.0 * CH_._MM, W * (0.30 - 0.12 * k_.clumps))
     along_stroke = along * (0.5 * W) / (0.5 * L) * max(reaches, 1e-3)    # ряды пучка — в px его сечения, как гребни поперёк
-    strand = ndtr(_shum2(rng, along_stroke, with_.center, _JAB_TUFT[0] * width_strands))
-    hair_single = ndtr(_shum2(rng, along_stroke, with_.center, _JAB_TUFT[1] * step))
+    strand = ndtr(_noise_field(rng, along_stroke, with_.center, _JAB_TUFT[0] * width_strands))
+    hair_single = ndtr(_noise_field(rng, along_stroke, with_.center, _JAB_TUFT[1] * step))
     force = k_.clumps
     threshold = A_ * ρ ** 1.15 + k_.spread_lengths * (_JAB_TUFT[4] * (strand ** 1.2) * (0.25 + 0.75 * force) + 0.14 * hair_single ** 1.5)
     threshold = threshold - threshold.min() + 0.04
     # где кончается пучок: у каждого волоска свой кончик — бахрома. Гребень касается, если внутренний его край в пучке;
     # выборки профиля за кругом краски не кладут (`маска`): иначе крайний гребень клал прямую грань длиной √(R·ширина гребня)
-    tips = _shum2(rng, along_stroke, with_.u, step)
+    tips = _noise_field(rng, along_stroke, with_.u, step)
     krai_m = 1.0 + _JAB_TUFT[2] * tips                         # (N, nm)
     r_vn = clamp((np.abs(with_.center) - with_.halfwidth) / (0.5 * W), 0.0, None)
     _vn = np.sqrt(d[:, None] ** 2 + r_vn[None, :] ** 2)
@@ -776,10 +776,10 @@ def _threshold_tuft(with_, k_, path, W, sharp, ss):
     rho_m = np.sqrt(d[:, None] ** 2 + (with_.u / (0.5 * W))[None, :] ** 2)
     # борозда волоска — чёрточка: по ходу отпечатка идут разные волоски, у каждого кончик давит по-своему (N, nv)
     leading = (with_.center[1:] + with_.center[:-1]) * 0.5
-    dashes = clamp(0.5 + _shum2(rng, along_stroke, leading, _JAB_TUFT[3] * step), 0.0, 1.0)
+    dashes = clamp(0.5 + _noise_field(rng, along_stroke, leading, _JAB_TUFT[3] * step), 0.0, 1.0)
     # ноша волосков: у хода прядь несёт одно и то же весь ход (`пряди._состав`, `нагр`), у тычка ряды пучка — разные
     # волоски: ноша идёт полем по кругу с тем же разбросом (прядь, волосок), иначе гребни ложатся полосами через пятно
-    burden = np.exp(0.30 * force * _shum2(rng, along_stroke, with_.u, _JAB_TUFT[0] * width_strands) + 0.14 * _shum2(rng, along_stroke, with_.u, step))
+    burden = np.exp(0.30 * force * _noise_field(rng, along_stroke, with_.u, _JAB_TUFT[0] * width_strands) + 0.14 * _noise_field(rng, along_stroke, with_.u, step))
     return threshold, _Tuft(clamp((krai_m - rho_m) / 0.03 + 0.5, 0.0, 1.0), dashes, burden / burden.mean())
 
 
@@ -918,7 +918,7 @@ def _short_stroke_t(path, W):
     return float(clamp((CH_._SHORT[0] * W - path['L']) / ((CH_._SHORT[0] - CH_._SHORT[1]) * W), 0.0, 1.0))
 
 
-def _ostraya(W, sharp=1.0):
+def _pointed(W, sharp=1.0):
     """П. 10: насколько кисть — узкая с острым кончиком: 1 до 12 px, к 16 px сходит на нет (шире — как было).
     П. 12: `остр` — свойство кисти `Кисть.остриё`: 0 — щетина в обойме, и узкая лежит плашмя всей шириной."""
     return float(clamp((CH_._OSTRAYA[0] - W) / CH_._OSTRAYA[1], 0.0, 1.0)) * sharp
@@ -977,7 +977,7 @@ def _point(with_, W, p_r, dist, palette_knife, alive=False, round_=False, sharp=
     Ворс узкой кисти собран в остриё: пряди одной длины и отходят от холста по гребню от краёв к середине, а не прядью
     разом (кончик травинки 9–12 px выходил уступом); на слабом нажиме след сходится к оси, а не идёт двумя-тремя
     иглами на половине ширины; сужает его сбор ворса, а не уход гребней по одному. Широкая кисть — как было."""
-    resp_ = 0.0 if palette_knife else _ostraya(W, sharp)
+    resp_ = 0.0 if palette_knife else _pointed(W, sharp)
     if resp_ <= 0 and merged <= 0:
         return _A_PRESSURE * dist ** 1.15 + with_.threshold[None, :], 1.0
     avg = np.bincount(with_.strand, weights=with_.threshold, minlength=with_.ns) / np.maximum(np.bincount(with_.strand, minlength=with_.ns), 1)
@@ -998,7 +998,7 @@ def _tremor(rng, p, W, ds, thick, no, sharp=1.0):
     (выше заданного не идёт); с ним идут ширина следа (`_остриё`) и отдача краски. Только кисть в одну краску; густая
     краска держит ворс обоймой, широкая кисть и набор — как было (свой поток случая, прежние не сдвигаются).
     Ответ: насколько кисть живая (0 — нет), нажим и нажим руки, каким он пришёл (по нему меряется вход, `_посадка`)."""
-    alive = 0.0 if (no or len(p) < 3) else _ostraya(W, sharp) * (1.0 - thick)
+    alive = 0.0 if (no or len(p) < 3) else _pointed(W, sharp) * (1.0 - thick)
     if alive <= 0:
         return 0.0, p, p
     noise = _noise(np.random.default_rng(rng.bit_generator.seed_seq.spawn(1)[0]), len(p), 1, max(CH_._TREMOR[1] * W, CH_._TREMOR[2]) / ds)[:, 0]
@@ -1098,7 +1098,7 @@ def _narrow_pick(rng, paints, palette_knife, W, layout, thick, sharp=1.0):
     запас, щель), краски лежат прядями ворса (`_пряди_красок`). Только тонкая краска (густо = 0): густой набор, и у узкой
     кисти, — как был (п. 2в–2д: его держит `test_узкая_кисть_и_боковые_полосы`), как и набор широкой кисти."""
     return (np.random.default_rng(np.random.SeedSequence(rng.bit_generator.seed_seq.entropy, spawn_key=(41,))),
-            len(paints) > 1 and not palette_knife and thick <= 0.0 and _ostraya(W, sharp) >= 1.0 and layout in ('bands', 'row'))
+            len(paints) > 1 and not palette_knife and thick <= 0.0 and _pointed(W, sharp) >= 1.0 and layout in ('bands', 'row'))
 
 
 def _strands_narrow(with_, leaving, alive, rng, N, W, ds, round_):
@@ -1328,7 +1328,7 @@ def _tail(k_, with_, p, p_r, rec, lies, W, thick, flat, speed_smooth, share, fas
     `держит` — `_держит`) хвост — утоньшением плёнки (`_Плёнка`): гребни лежат до конца нажима. Ответ: сход прядей (N, nr), касание на укладке
     (N, nr), `_Плёнка` — сколько краски отдаёт волосок — или None."""
     comes_off = None if shod_g is None or dry else _comes_off(k_, with_, palette_knife, clean, W, p, share, fast, merged, None)
-    force = 1.0 - _ostraya(W, k_.point)
+    force = 1.0 - _pointed(W, k_.point)
     if comes_off is None or force <= 0:
         return shod_g, touch_map, None
     if retains is not None:
@@ -1338,7 +1338,7 @@ def _tail(k_, with_, p, p_r, rec, lies, W, thick, flat, speed_smooth, share, fas
     return np.where(tail, melts, shod_g), kas_h, _Film(thin_factor, retains, share, thick)
 
 
-def _rasp(k_, p, torn, lies, belly, shod_o, retains=None):
+def _width_share(k_, p, torn, lies, belly, shod_o, retains=None):
     """Ширина следа в долях ширины кисти (N,): при обычном нажиме 0,85 след — в ширину кисти; придавленная кисть
     расходится веером шире; на слабом нажиме ворс собирается к оси (сорванная кисть отходит плашмя). П. 18в, `держит`
     (`_держит`): пока рука сходит с кисти плашмя на ходу, обойма держит ворс в ширину — к оси он не собирается и на
@@ -1357,7 +1357,7 @@ def _holds(k_, p, W, flat, speed_smooth, share, torn, even_const, no):
     кисть не встаёт на кончик и не сужает след углами (`пряди._посадка`), она кладёт всё более тонкую плёнку
     (`_Плёнка`). Вставшая (`_ТОРЕЦ`), сорванная, текучая (`ровно`), узкая с острым кончиком, а с `нет` — мастихин,
     вытертая, сухая, скупо набранная, мягкая и не кроющая — как были."""
-    if no or flat <= 0 or even_const > 0 or k_.shape != 'flat' or W < CH_._OSTRAYA[0] or _ostraya(W, k_.point) >= 1.0:
+    if no or flat <= 0 or even_const > 0 or k_.shape != 'flat' or W < CH_._OSTRAYA[0] or _pointed(W, k_.point) >= 1.0:
         return None
     convergence = np.arange(len(p)) > int(np.argmax(p))
     # п. 18г: сорванная и смахнутая кисть хвоста плашмя не кладёт вовсе — ворс за рукой распрямиться не успевает. Жест
@@ -1366,7 +1366,7 @@ def _holds(k_, p, W, flat, speed_smooth, share, torn, even_const, no):
     body = speed_smooth[share >= 0.97]
     acceleration = clamp((float(speed_smooth[convergence].max(initial=0.0)) / max(float(np.median(body)) if len(body) else 1.0, 1e-6) - CH_._FILM[13]) / CH_._FILM[14], 0.0, 1.0)
     force = (1.0 - float(torn[convergence].max(initial=0.0))) * (1.0 - acceleration * acceleration * (3.0 - 2.0 * acceleration))
-    goes = convergence * clamp((speed_smooth - CH_._END[2]) / (2.0 * CH_._END[0] - CH_._END[2]), 0.0, 1.0) * force * (1.0 - _ostraya(W, k_.point)) * flat
+    goes = convergence * clamp((speed_smooth - CH_._END[2]) / (2.0 * CH_._END[0] - CH_._END[2]), 0.0, 1.0) * force * (1.0 - _pointed(W, k_.point)) * flat
     z = clamp((CH_._FILM[0] - share) / CH_._FILM[1], 0.0, 1.0)
     return goes * z * z * (3.0 - 2.0 * z) if goes.any() else None
 
@@ -1479,7 +1479,7 @@ def _strands_blots(with_, thick, flat, merged, even_const=0.0):
     return (1.0 + CH_._BLOT[4] * (settled * strand + dry_flag * ridge_center)) * (1.0 + CH_._BLOT[5] * dry_flag * own), (1.0 + CH_._BLOT[4] * dry_flag * (strand + ridge_center)) * (1.0 - CH_._BLOT[5] * dry_flag * own), (apart, strand)
 
 
-def _sela(s, ia, window, zapas_g, where, lags):
+def _landing_spot(s, ia, window, zapas_g, where, lags):
     """П. 18а: откуда меряется пятно посадки, когда рука набирает нажим по ходу. Гребни касаются холста по одному,
     каждый по своему порогу, и позже, чем легла бы кромка пятна от первого коснувшегося волоска: начало следа выходило
     веером прядей, а текучая краска затягивала веер в прямой срез. Кисть села там, где её ворс уже лежит пятном:
@@ -1568,7 +1568,7 @@ def _blot(with_, s, p, zapas_g, W, thick, flat, speed_smooth, merged, even_const
             lags = oval(0.5 * (lo + hi))
         # гружёную кисть краска заливает между гребнями: кромка пятна идёт по месту на кисти, а не ступенями гребней
         along_spot = lambda resp_: resp_[with_.ridge_center] + thick * (np.interp(with_.u, with_.center, resp_) - resp_[with_.ridge_center])
-        end_points.append((end, _sela(s, ia, window, zapas_g, where, lags) if end == 0 else float(s[ib]), lags, along_spot(lags)))
+        end_points.append((end, _landing_spot(s, ia, window, zapas_g, where, lags) if end == 0 else float(s[ib]), lags, along_spot(lags)))
         if lags is not even_map:                                                        # Д1, строка 5: ровный овал той же остановки — по нему меряется краска наплыва (`_вал_конца`): пряди врозь двигают кромку, а краски у пряди столько же
             end_points[-1] += (even_map, along_spot(even_map))
     return end_points, stood
@@ -1636,7 +1636,7 @@ def _lay(end_points, with_, s, otst_g, drags, ferrule, limit):
     return lies, lezhit_m
 
 
-def _naplyv(s, p, speed_smooth, W, thick):
+def _bulge(s, p, speed_smooth, W, thick):
     """П. 18: наплыв на остановке. Гружёная кисть гонит перед собой валик краски, выжатой из ворса; когда её
     останавливают (скорость руки в конце хода ниже `_ТОРЕЦ[0]` — так кончается «остановка»), валик остаётся там, где
     кисть встала: на длине `_НАПЛЫВ[1]` ширины у конца краски больше, чем в теле, и лежит она по пятну касания
@@ -1671,7 +1671,7 @@ def _roller_sides(D, with_, k_, p, rasp, Out, Hg, uneven, i0, i1, f0, f1, ds, W,
     Случайных чисел нет. Узкая с острым кончиком, круглая, мастихин, а с `нет` — мягкая, вытертая, сухая, скупо
     набранная, не кроющая и текучая — как были (тот же массив)."""
     V_ = CH_._ROLLER
-    force = 0.0 if no or k_.shape != 'flat' else thick * (1.0 - _ostraya(W, k_.point)) * V_[0] * float(clamp((100.0 / W) ** 0.5, 1.0, 1.12))   # выдавливает кромка ворса: у узкой кисти её доля больше (п. 19а: ненамного — тело не тоньше 0,7 прежнего)
+    force = 0.0 if no or k_.shape != 'flat' else thick * (1.0 - _pointed(W, k_.point)) * V_[0] * float(clamp((100.0 / W) ** 0.5, 1.0, 1.12))   # выдавливает кромка ворса: у узкой кисти её доля больше (п. 19а: ненамного — тело не тоньше 0,7 прежнего)
     if force <= 0 or with_.nm < 8 or with_.nr < 3:
         return D
     full_share = clamp(((Out / Hg[None, :]).mean(axis=1) - V_[8]) / V_[9], 0.0, 1.0)
@@ -1740,7 +1740,7 @@ def _column(V, x, y, W):
     return float(V.max() / _body(p_)) if len(p_) else 0.0
 
 
-def _zona_koma(com, D, Xl, Yl, u, bh, bw, W, V):
+def _clump_zone(com, D, Xl, Yl, u, bh, bw, W, V):
     """П. 21: где кисть, уходя с холста, оставила ком — пиксели прямоугольника мазка (маска): последняя `_КОМ[5]` ширины
     следа (по холсту, от места, где кончилось его тело, и всё, что дальше) и ряды пути, где лёг сгусток срыва (`ком`,
     (N, nm)). Тело хода в зону не входит. Пряди — следы самих волосков (`Xл`, `Yл` — где шёл волосок на каждом шаге,
@@ -2035,7 +2035,7 @@ def _full_brush(k_, H, Hg, supply_px, kaplya0, with_, W, alive, sparingly, rvet)
     return Hk * hair, kaplya0 * (Hk / np.maximum(Hg, 1e-12))
 
 
-def _s_zagruzki(brush_load, spot, full_brush_all, kaplya0, capacity):
+def _from_load(brush_load, spot, full_brush_all, kaplya0, capacity):
     """Д-1: ход начинает с того, что на кисти: в ворсе — доля краски полной кисти (`_полная_кисть`) по месту гребня
     поперёк кисти (`место` — номер корзины, (nr,)), на кончике — доля её капли. Пока кисть в воздухе, краска из ворса
     подходит к кончику: капля доливается до того, сколько держит кончик этого гребня с таким запасом (`капля0`; полная —
@@ -2050,7 +2050,7 @@ def _s_zagruzki(brush_load, spot, full_brush_all, kaplya0, capacity):
     return (hair - topup) / capacity, vors0 / capacity, drop + topup
 
 
-def _v_zagruzku(spot, supply, drop, weight=None):
+def _into_load(spot, supply, drop, weight=None):
     """Д-1: что осталось в ворсе и на кончиках после хода — по местам поперёк кисти (`_КОРЗИН`), как `Кисть._запомнить`:
     запас, капля (nr,) — доли краски полной кисти (`_полная_кисть`; на кончике гребня, набранного гуще, — и больше 1);
     пустое место берёт у ближнего. Ответ: (запас, капля) по корзинам."""
@@ -2071,7 +2071,7 @@ def _level(ho, wo, conv, Co, Ao, wo_podv, touches, palette_knife, clean, along_h
     `мягкая.по_волосу`. Ответ: толщина, влажность, схват и цвет слоя под ходом."""
     even_map = _box(_box(ho, 8), 8)
     k_rovnomu = even_map * along_hair - ho
-    force, stands_dry = (0.95, 0.0) if palette_knife else _rovnyaet_syroe(ho, wo_podv, even_map, k_rovnomu)
+    force, stands_dry = (0.95, 0.0) if palette_knife else _levels_wet(ho, wo_podv, even_map, k_rovnomu)
     h_after = ho + M_.even_const(clean, k_rovnomu * (touches * force), touches * (1.0 - stands_dry), ho * wo_podv, lambda a: _box(_box(a, 8), 8))
     return (h_after,) + _carries_wetness(ho, h_after, wo, conv, Co, Ao, clean)
 
@@ -2167,7 +2167,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
     if path['on_spot'] and k_.shape == 'round_':
         p = p_hand   # касание-2: поставленную на месте кисть рука по холсту не ведёт — дрожи хода нет, а капля посадки садится тем же пятном, что пучок: нажим по хорде (`путь._отпечаток_пучка`) остаётся как дан, иначе капля держала все гребни на всей длине отпечатка и узкая круглая ставила брусок
     # густые несмешанные краски на кисти (п. 2в): набраны с палитры рядом и не размешаны
-    pick, soft_n = len(paints) > 1 and thick > 0 and not palette_knife and layout in ('bands', 'row') and not narrow_pick, Soft.for_(k_, with_, rng, p, ds, N, W, M_.syroe_pod(k_, layer, x, y, angle, with_.center, ox, oy, tau), recoil)   # п. 10, инструмент 4: мягкая кисть (`Кисть.кайма`); у щетины — None, и всё как было; 4б: по сырой плёнке соседнего мазка короткий волос достаёт
+    pick, soft_n = len(paints) > 1 and thick > 0 and not palette_knife and layout in ('bands', 'row') and not narrow_pick, Soft.for_(k_, with_, rng, p, ds, N, W, M_.wet_under(k_, layer, x, y, angle, with_.center, ox, oy, tau), recoil)   # п. 10, инструмент 4: мягкая кисть (`Кисть.кайма`); у щетины — None, и всё как было; 4б: по сырой плёнке соседнего мазка короткий волос достаёт
     kraski_r = paints
     if pick:
         # доли из вызова — в среднем: с палитры кисть набирает каждый раз чуть по-своему, до ±30 %
@@ -2209,7 +2209,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
         e0, e1 = rng.uniform(-0.7, 0.7, 2)
         center = np.full(N, e0)
         # порог идёт больше от места пряди, чем от места гребня: прядь отрывается почти разом, хвост — прядью, а не иглой
-        spot = M_.spot_lift(k_, clean, with_.center, ((0.35 + 0.65 * _ostraya(W, sharp)) * with_.center + 0.65 * (1.0 - _ostraya(W, sharp)) * _axis_lift(with_, even_const * (1.0 - flat)))) / with_.half_width   # 5а-2: вытертый мягкий пучок отходит от холста куполом, не прядями обоймы
+        spot = M_.spot_lift(k_, clean, with_.center, ((0.35 + 0.65 * _pointed(W, sharp)) * with_.center + 0.65 * (1.0 - _pointed(W, sharp)) * _axis_lift(with_, even_const * (1.0 - flat)))) / with_.half_width   # 5а-2: вытертый мягкий пучок отходит от холста куполом, не прядями обоймы
         dist = np.abs(spot[None, :] - center[:, None]) / (1.0 + np.abs(center))[:, None]
     threshold, shod_o = _point(with_, W, p_r, dist, palette_knife, alive > 0, k_.shape == 'round_', sharp, even_const * (1.0 - flat))   # п. 10: у узкой кисти — острый кончик
     if thick > 0 and not palette_knife:
@@ -2269,8 +2269,8 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
     # всём отпечатке — по его длине идёт только пятно касания (порог гребней), а ворс вбок за ним не ходит: иначе крайние
     # пряди чертили дуги от оси к краю и обратно («усы» вместо пятна)
     p_wid, p_shir_r, shod_sh = (np.full(N, p.max()), np.full(N, p_r.max()), (np.full(N, shod_o[int(np.argmax(p))]) if isinstance(shod_o, np.ndarray) else shod_o)) if path['on_spot'] and k_.shape == 'round_' else (p, p_r, shod_o)
-    rasp0 = rasp = _rasp(k_, p_wid, fast * flat, lies, _belly(W, alive > 0 and k_.shape == 'round_', p_shir_r), shod_sh)
-    if retains is not None: rasp = _rasp(k_, p_wid, fast * flat, lies, _belly(W, alive > 0 and k_.shape == 'round_', p_shir_r), shod_sh, retains)   # п. 18в: рука сходит с кисти плашмя — ворс к оси не собирается
+    rasp0 = rasp = _width_share(k_, p_wid, fast * flat, lies, _belly(W, alive > 0 and k_.shape == 'round_', p_shir_r), shod_sh)
+    if retains is not None: rasp = _width_share(k_, p_wid, fast * flat, lies, _belly(W, alive > 0 and k_.shape == 'round_', p_shir_r), shod_sh, retains)   # п. 18в: рука сходит с кисти плашмя — ворс к оси не собирается
     axis = center * with_.half_width
     sides = None
     if palette_knife:
@@ -2379,7 +2379,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
     bx0, by0 = max(int(np.floor(X.min())) - field, -_BEHIND_EDGE), max(int(np.floor(Y.min())) - field, -_BEHIND_EDGE)
     bx1 = min(int(np.ceil(X.max())) + field + 1, SH_ + _BEHIND_EDGE)
     by1 = min(int(np.ceil(Y.max())) + field + 1, V_ + _BEHIND_EDGE)
-    bw, bh = bx1 - bx0, by1 - by0; (why if why is not None else {})['frame'] = M_.s_osyu(k_, (bx0, by0, bx1, by1), x, y)   # 2б: вне её мазок холста не читает и не пишет (`Холст.прямоугольник_мазка`, `ядра.py`)
+    bw, bh = bx1 - bx0, by1 - by0; (why if why is not None else {})['frame'] = M_.with_axis(k_, (bx0, by0, bx1, by1), x, y)   # 2б: вне её мазок холста не читает и не пишет (`Холст.прямоугольник_мазка`, `ядра.py`)
     if bw < 3 or bh < 3:
         return _empty(why, 'outside', X, Y)
     cx0, cy0, cx1, cy1 = max(bx0, ox), max(by0, oy), min(bx1, ox + layer.coverage.shape[1]), min(by1, oy + layer.coverage.shape[0])
@@ -2403,7 +2403,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
     # схватившаяся плёнка подвижна лишь отчасти
     wo_podv = wo * (1.0 - _GRIP * conv)
     wet_h = ho * wo_podv
-    wet_h, wet_c, low_side = _syroe_nizhe(lower, take, wet_h, Co)
+    wet_h, wet_c, low_side = _wet_below(lower, take, wet_h, Co)
     est_syroe = bool(wet_h.max() > 1e-4)
 
     # --- перенос краски по гребням, шаг 2 px
@@ -2435,7 +2435,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
     perepad = clamp((ho - _blur(ho, 3)) / mt, -0.6, 0.6) if is_paint else None
     relief = np.where(inside, perepad[iyg, ixg], 0.0) * 1.1 if is_paint and not (_dry(k_, load) or along_ridges) else np.zeros((Nc, nr))   # у полупустой кисти (и с полем "ridges", п. 13) рельеф лежащего — по волоску (`зерно.по_зерну`)
     rvet, perepad, uneven = along_grain(grain, _dry(k_, load), rng, with_, X, Y, (bx0, by0, bx1, by1), ho, mt, H, p, ic, ds, steepness, perepad, uneven, along_ridges, lambda: [(ho, wo_podv)] + [(take(ns.thickness), take(ns.wetness)) for ns in neighbouring], sparingly is not None, fibres); uneven = sparingly.evener(uneven, with_.halfwidth) if sparingly is not None else uneven   # п. 13: рельеф краски соседних слоёв; п. 5б и п. 10, инструмент 2: зерно холста и нагрузка 'сухая' (`зерно.py`)
-    bor = M_.borozdy(soft_n, borozdy(with_, k_, path, p, touch_map, thick, rng_e, X - bx0, Y - by0, perepad))   # жизнь борозд вдоль хода (п. 4); 4а-2: борозда мягкого волоска мельче
+    bor = M_.grooves(soft_n, grooves(with_, k_, path, p, touch_map, thick, rng_e, X - bx0, Y - by0, perepad))   # жизнь борозд вдоль хода (п. 4); 4а-2: борозда мягкого волоска мельче
     if tuft is not None: bor = tuft.dashes(bor)
     # подбор сырой краски: доля растёт с толщиной и влажностью лежащего и с нажимом
     takes = v_syrom = None
@@ -2452,8 +2452,8 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
                 # глубина — в долях ширины (2–15 px у кисти 16): иначе широкая кисть втирает слабее узкой
                 deep = (2.0 + 13.0 * clamp(0.55 + 0.7 * _noise(rng, Nc, ns, 70.0 / shag_k)[:, with_.strand]
                                               + 0.25 * rng.standard_normal(nr)[None, :], 0.0, 1.0)) * max(W / 16.0, 1.0) * Jets.rim(thick)
-                u_kromki = clamp((deep * _narrow(W) - from_edges[None, :]) / (3.0 * _narrow(W)) + 0.5, 0.0, 1.0)   # п. 10: у узкой кисти кромка мельче вместе с шириной
-                v_syrom = 1.0 - u_kromki * clamp(syr_g / (0.06 * mt), 0.0, 1.0)
+                at_tape_edge = clamp((deep * _narrow(W) - from_edges[None, :]) / (3.0 * _narrow(W)) + 0.5, 0.0, 1.0)   # п. 10: у узкой кисти кромка мельче вместе с шириной
+                v_syrom = 1.0 - at_tape_edge * clamp(syr_g / (0.06 * mt), 0.0, 1.0)
     # втирание: нажим с поправкой на скорость (быстрая рука касается короче, стоящая — давит дольше)
     nazhim_vt = p[ic] * (0.8 + 0.4 / (1.0 + speed_smooth[ic] / v0))
     u_kraya_vt = 1.0 - 0.3 * clamp((1.5 - from_edges) / 1.5, 0.0, 1.0)   # у самого края кисти подушка тоньше
@@ -2522,7 +2522,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
     lambda_ = max(k_.carry * W, 4.0)
     merge = 1.0 - np.exp(-shag_k / lambda_)
     # капля сытой кисти; у краёв кисть держит меньше
-    full_brush = Hg * lambda_ * (1.0 if palette_knife else CH_.nosha_u_kraya(from_edges)); full_brush = full_brush * float(clamp(CH_._BREAKTHROUGH[10] * sparingly.widths, CH_._BREAKTHROUGH[11], 1.0)) if sparingly is not None else full_brush   # п. 17: у скупо набранной кисти и на кончике краски меньше — садится она плотно, а хватает её ненадолго
+    full_brush = Hg * lambda_ * (1.0 if palette_knife else CH_.carry_at_edge(from_edges)); full_brush = full_brush * float(clamp(CH_._BREAKTHROUGH[10] * sparingly.widths, CH_._BREAKTHROUGH[11], 1.0)) if sparingly is not None else full_brush   # п. 17: у скупо набранной кисти и на кончике краски меньше — садится она плотно, а хватает её ненадолго
     drop = full_brush * (1.0 + alive * CH_._DROP_NAR[3]) if rvet is None else rvet.drop(full_brush)   # п. 10: узкая кисть садится каплей; нагрузка 'сухая' — с тем, что осталось
     ks_kapli = (ks_own[0] if narrow_pick else ks_paints[indexes[0], gr]).copy()
     if k_._left is not None:
@@ -2533,7 +2533,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
         ks_kapli = ks_kapli * (1.0 - g) + ks_ost[spot] * g
     charge = zaryad0 = _OVERLOAD * np.exp(0.10 * rng.standard_normal(nr) + 0.18 * rng.standard_normal() * (rvet is None or not rvet.dry)) * (1.0 if rvet is None else rvet.charge); charge = zaryad0 = sparingly.charge(np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(171,))), nr) if sparingly is not None else zaryad0   # полупустая кисть отжата: набрано, сколько сказано; п. 17: свой поток случая
     supply_px = sparingly.supply(with_, W) if sparingly is not None else k_.supply * (with_.supply * W * (32.0 * CH_._MM / W) ** 0.5 * _narrow_paint(alive, W) if rvet is None or not rvet.dry else rvet.supply(with_.supply, with_.halfwidth) * 32.0 * CH_._DRY[7])   # полупустая кисть набрана кончиком: на гребне краски поровну у узкой и широкой
-    mesto_g, kaplya0 = clamp(((with_.center / W + 0.5) * _BASKETS).astype(np.intp), 0, _BASKETS - 1), drop; zhk = None if brush_load is None or clean else _full_brush(k_, H, Hg, supply_px, drop, with_, W, alive, sparingly, rvet); charge, zaryad0, drop = (charge, zaryad0, drop) if zhk is None else _s_zagruzki(brush_load, mesto_g, zhk, drop, Hg * supply_px)   # Д-1: живая краска — ход начинает с остатка; Д-1-2: в объёме полной кисти, а не в долях случайного набора хода
+    mesto_g, kaplya0 = clamp(((with_.center / W + 0.5) * _BASKETS).astype(np.intp), 0, _BASKETS - 1), drop; zhk = None if brush_load is None or clean else _full_brush(k_, H, Hg, supply_px, drop, with_, W, alive, sparingly, rvet); charge, zaryad0, drop = (charge, zaryad0, drop) if zhk is None else _from_load(brush_load, mesto_g, zhk, drop, Hg * supply_px)   # Д-1: живая краска — ход начинает с остатка; Д-1-2: в объёме полной кисти, а не в долях случайного набора хода
     # срыв: кисть уходит с холста под нажимом — капля остаётся сгустком
     dp = np.gradient(p, ds)[ic]
     breakthrough = np.maximum(clamp(-dp / 0.06 - 0.35, 0.0, 1.0), fast[ic]) * (0.25 + 0.75 * k_.viscosity)
@@ -2546,7 +2546,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
 
     Out, light, belly_vol = np.empty((Nc, nr)), (_full_gives(alive, W, p[ic]) if alive > 0 else None), _open(k_, W, alive)                                # толщина, которую гребень кладёт (на единицу касания)
     Full = np.empty((Nc, nr))                                 # насколько гребень кладёт сплошь (0 — пропуск)
-    Clot, (Napl, Napl0) = np.zeros((Nc, nr)), ((None if g is None else _naplyv(path['s'], p, speed_smooth, W, thick)[ic][:, None] * (kas_k * g[ic]) ** 3 * (Hg * shag_k)[None, :]) for g in (pyatno_g, pyatno_g0))   # сгусток на отрыве: объём на единицу ширины; п. 18: и наплыв остановленной гружёной кисти (п. 19: кладёт `_вал_конца`); Д1, строка 5: `Напл0` — наплыв при ровном овале: столько краски у пряди и остаётся
+    Clot, (Napl, Napl0) = np.zeros((Nc, nr)), ((None if g is None else _bulge(path['s'], p, speed_smooth, W, thick)[ic][:, None] * (kas_k * g[ic]) ** 3 * (Hg * shag_k)[None, :]) for g in (pyatno_g, pyatno_g0))   # сгусток на отрыве: объём на единицу ширины; п. 18: и наплыв остановленной гружёной кисти (п. 19: кладёт `_вал_конца`); Д1, строка 5: `Напл0` — наплыв при ровном овале: столько краски у пряди и остаётся
     Col, rep = np.empty((Nc, nr, 2 * BANDS)), M_.released_fn(soft_n, ic)
     for c in range(Nc):
         k = kas_k[c]; ko = k * rep[c]                          # К5: отпущенная кисть ("load_along") краску с ворса не тратит — подача, расход запаса и сход капли идут той же отдачей
@@ -2641,9 +2641,9 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
             g = ceplyaet_kr[c][:, None]
             Cv_kr[c] = Col[c] * (1.0 - g) + ks_canvas[c] * g
     # что осталось на кончиках — в память кисти (следующий мазок начнётся с этого)
-    k_._picked = 0.0 if clean else float(((Hg * supply_px * zaryad0 + Hg * lambda_ * CH_.nosha_u_kraya(from_edges)) * 2.0 * with_.halfwidth * (1.0 if with_.exists is None else with_.exists)).sum()); M_.Exchange.remember(exchange, k_, with_.center / W, ks_kapli); M_.Exchange.balance(exchange, k_, Hg * supply_px, zaryad0, charge, Hg * lambda_ * CH_.nosha_u_kraya(from_edges), 2.0 * with_.halfwidth)   # 4в-4: баланс краски кисти
+    k_._picked = 0.0 if clean else float(((Hg * supply_px * zaryad0 + Hg * lambda_ * CH_.carry_at_edge(from_edges)) * 2.0 * with_.halfwidth * (1.0 if with_.exists is None else with_.exists)).sum()); M_.Exchange.remember(exchange, k_, with_.center / W, ks_kapli); M_.Exchange.balance(exchange, k_, Hg * supply_px, zaryad0, charge, Hg * lambda_ * CH_.carry_at_edge(from_edges), 2.0 * with_.halfwidth)   # 4в-4: баланс краски кисти
 
-    if zhk is not None: k_._consumption = _v_zagruzku(mesto_g, charge / np.maximum(zaryad0, 1e-12), drop / np.maximum(zhk[1], 1e-12), with_.exists)   # Д-1: с этим начнётся следующий ход; Д-1-2: убыль ворса — объём, пришедший на кончик
+    if zhk is not None: k_._consumption = _into_load(mesto_g, charge / np.maximum(zaryad0, 1e-12), drop / np.maximum(zhk[1], 1e-12), with_.exists)   # Д-1: с этим начнётся следующий ход; Д-1-2: убыль ворса — объём, пришедший на кончик
     # --- с шага переноса на шаг пути (линейно) и на выборку профиля
     if_ = np.arange(N) / _SHK
     i0 = np.minimum(if_.astype(np.intp), Nc - 1)
@@ -2697,7 +2697,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
         mask = mask * rvet_m
     D = out * mask * profile * (valik_m * (wid * ds)) * krai_m[None, :] * (1.0 if tonko_g is None else tonko_g.thinner(with_, uneven, density, i0, i1, f0, f1, shag_k, None if perepad is None or rvet is not None else lambda zh_: perepad[clamp(np.floor(Y[zh_] - by0).astype(np.intp), 0, perepad.shape[0] - 1), clamp(np.floor(X[zh_] - bx0).astype(np.intp), 0, perepad.shape[1] - 1)])) * (shod_o[:, None] if alive > 0 else 1.0) * (1.0 if soft_n is None else soft_n.lays[:, g_] * put_m) * (1.0 if rvet is None else rvet.s_grebnya())   # п. 13: гребень лежащей краски снимает с волоска полупустой кисти больше; мягкая кисть: слабо прижатый волос оставляет плёнку тоньше; п. 10: собранный к оси ворс кладёт краски по своей ширине, а не гуще
     # борозда цветом (п. 5, 5в): тон идёт за живой глубиной борозды — у тонкой краски. Пастозная кроет телом, её гребень и дно одного тона
-    ton_bor = (ton_borozdy(with_, bor, profile, D / (H * wid * ds), 1.0 - np.exp(-D / (tau * wid * ds)), k_.spread_tone * (1.0 - thick), ds)
+    ton_bor = (groove_tone(with_, bor, profile, D / (H * wid * ds), 1.0 - np.exp(-D / (tau * wid * ds)), k_.spread_tone * (1.0 - thick), ds)
                if bor is not None and thick < 1.0 else None)
     if along_spot is not None:
         D = D * (1.0 - _HATCHLINE[2] * (along_spot[2][i0] * f0 + along_spot[2][i1] * f1))
@@ -2747,7 +2747,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
     if edge_spots is not None:
         kasanie_m = kasanie_m * rvet_m
     kasanie_m = M_.release_val(soft_n, kasanie_m)[ii, jj]; pl_m = wid * ds if np.ndim(put_m) == 0 else (wid * ds) * along_counts(put_m, ii, jj)   # К5: и касание, и съём сырого — на ту же площадь
-    d, c_, edge, krai_v, obm_m = M_.Exchange.v_sled(exchange, c_, lambda: (lambda chh: along_ridge(chh, i0, g_, ii, jj) * f0[ii] + along_ridge(chh, i1, g_, ii, jj) * f1[ii])(from_ks(ks_canvas)), (d, c_, None, []) if jets is None else jets.v_plenku(d, c_, i0, i1, f0, f1, g_, ii, jj, None if edge is None else edge.k_plenke(kasanie_m, Rub, _ostraya(W, k_.point))), i0, i1, f0, f1, g_, ii, jj, kasanie_m * pl_m * M_.stroke_t_hair(soft_n, clean, profile, ii, jj))   # Г-3: разворошённое вытертым мягким волосом ложится по его бороздкам; 6а-1: в струе своей краски нет; 6а-2: у входа, бока и отрыва по сырому своя плёнка меняется местами с лежащей (`Край`)
+    d, c_, edge, krai_v, obm_m = M_.Exchange.v_sled(exchange, c_, lambda: (lambda chh: along_ridge(chh, i0, g_, ii, jj) * f0[ii] + along_ridge(chh, i1, g_, ii, jj) * f1[ii])(from_ks(ks_canvas)), (d, c_, None, []) if jets is None else jets.v_plenku(d, c_, i0, i1, f0, f1, g_, ii, jj, None if edge is None else edge.k_plenke(kasanie_m, Rub, _pointed(W, k_.point))), i0, i1, f0, f1, g_, ii, jj, kasanie_m * pl_m * M_.stroke_t_hair(soft_n, clean, profile, ii, jj))   # Г-3: разворошённое вытертым мягким волосом ложится по его бороздкам; 6а-1: в струе своей краски нет; 6а-2: у входа, бока и отрыва по сырому своя плёнка меняется местами с лежащей (`Край`)
     weights = [d, d * c_[:, 0], d * c_[:, 1], d * c_[:, 2], kasanie_m * pl_m]
     if takes is not None:
         removed = between_steps(takes, i0, i1, f0, f1, g_, ii, jj) * kasanie_m * with_.removal[jj] * pl_m
@@ -2771,7 +2771,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
     # на голом месте краска, не собравшаяся в плёнку (едва заметные пиксели дальше 2 px от закрашенного),
     # не остаётся: за кромкой покрытие падает до нуля не дальше 2 px
     if soft_n is None: V = np.where(_ryadom_s_plenkoi(coverage_from(V) >= 0.25) | (Ao > 0.02), V, 0.0)   # у мягкой кисти тонкая плёнка края и есть след
-    V, c_nov = (V, c_nov) if koma_net else _settled(V, c_nov, W, _zona_koma(clot, D, Xl, Yl, with_.u, bh, bw, W, V), one)                  # п. 21: ком у конца хода оседает по плёнке своего следа
+    V, c_nov = (V, c_nov) if koma_net else _settled(V, c_nov, W, _clump_zone(clot, D, Xl, Yl, with_.u, bh, bw, W, V), one)                  # п. 21: ком у конца хода оседает по плёнке своего следа
     V_r = _relief_film(V, thick, bor)                       # рельеф плёнки; V — её пигмент: он красит и кроет
 
     if turbidity < 1.0 and thick < 1.0 and not _dry(k_, load):

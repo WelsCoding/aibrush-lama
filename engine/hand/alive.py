@@ -17,7 +17,7 @@ import math
 
 import numpy as np
 
-from .motion import Hand, v_tochki  # noqa: F401
+from .motion import Hand, to_points  # noqa: F401
 
 
 class State:

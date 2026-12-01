@@ -50,7 +50,7 @@ class Fix(dict):
 
 
 # ------------------------------------------------------------------ правка строк по фильтру
-def _sdvig_tona(rgb, dL=0.0, dC=0.0, dh=0.0, warmer=0.0):
+def _shift_tone(rgb, dL=0.0, dC=0.0, dh=0.0, warmer=0.0):
     from .eye import oklab, from_oklab
     L, a, b = oklab(np.asarray(rgb[:3], np.float64))
     C, h = math.hypot(a, b), math.atan2(b, a) + math.radians(dh)
@@ -59,7 +59,7 @@ def _sdvig_tona(rgb, dL=0.0, dC=0.0, dh=0.0, warmer=0.0):
     return [round(float(v), 2) for v in from_oklab(lab)]
 
 
-def _v_oblasti(z_, region, scale=1.0):
+def _in_region(z_, region, scale=1.0):
     t_ = np.asarray(z_.get('core', z_.get('points', z_.get('ctrl'))), np.float64)
     if t_.ndim != 2 or t_.shape[1] < 2:
         return False
@@ -111,7 +111,7 @@ def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None,
             continue
         if mix is not None and z_.get('swatch') != mix:
             continue
-        if region is not None and not _v_oblasti(z_, region):
+        if region is not None and not _in_region(z_, region):
             continue
         was = dict(z_)
         if delete:
@@ -132,10 +132,10 @@ def fix_lines(journal_rows, stroki_s=None, layer=None, stage=None, subject=None,
                 if 'swatch' in z_:
                     raise ValueError(f'правка, строка {number}: тон у набора с замесами — править замесы')
                 if 'colors' in z_:
-                    z_['colors'] = [[_sdvig_tona(c[0], dL, dC, dh, warmer), c[1]] if isinstance(c[0], (list, tuple))
-                                   else _sdvig_tona(c[:3], dL, dC, dh, warmer) + list(c[3:]) for c in z_['colors']]
+                    z_['colors'] = [[_shift_tone(c[0], dL, dC, dh, warmer), c[1]] if isinstance(c[0], (list, tuple))
+                                   else _shift_tone(c[:3], dL, dC, dh, warmer) + list(c[3:]) for c in z_['colors']]
                 elif 'color' in z_:
-                    z_['color'] = _sdvig_tona(z_['color'], dL, dC, dh, warmer)
+                    z_['color'] = _shift_tone(z_['color'], dL, dC, dh, warmer)
                 else:
                     raise ValueError(f'правка, строка {number}: у мазка нет цвета (краска кисти) — тон не сдвинуть')
             if sdvig is not None:
@@ -366,7 +366,7 @@ def rebuild(old, new_cells, folder, fixed_rows, width=4800, height=3000, ground=
             if n_ in analysis and analysis[n_][0] == 'stroke':
                 rr = [r for r in frames_was.get(n_, []) if r is not None]
                 zn, zs = analysis[n_][3], was.get(n_, (None,) * 4)[3] or {}
-                sd = _sdvig_stroki(zs, zn, scale)
+                sd = _shift_row(zs, zn, scale)
                 if sd is not None and rr:
                     rr = rr + [(r[0] + sd[0], r[1] + sd[1], r[2] + sd[0], r[3] + sd[1]) for r in rr]
                 predict[n_] = rr
@@ -437,7 +437,7 @@ def rebuild(old, new_cells, folder, fixed_rows, width=4800, height=3000, ground=
     return result, numbers, frame
 
 
-def _sdvig_stroki(zs, zn, scale):
+def _shift_row(zs, zn, scale):
     for k_ in STROKE:
         if k_ in zs and k_ in zn and len(zs[k_]) == len(zn[k_]) and zs[k_]:
             dx, dy = (zn[k_][0][0] - zs[k_][0][0]) * scale, (zn[k_][0][1] - zs[k_][0][1]) * scale

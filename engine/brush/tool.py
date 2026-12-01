@@ -31,7 +31,7 @@ def _after_strokes(k_, field):
     return d_.get(field + '·')
 
 
-def syroe_pole(k_, field):
+def wet_field(k_, field):
     """То же поле как лежит, без досчёта мазков на ядрах (в нём может стоять метка мазка очереди) — для `ядра.py` и журнала."""
     return k_.__dict__.get(field + '·')
 
@@ -261,7 +261,7 @@ def parse_color(color, v_lineinyi):
     if _number(c_[0]):
         if len(c_) != 3:
             raise ValueError('цвет: нужны три числа (r, g, b) или список [(rgb, доля), ...]')
-        paints = _s_vidom([(np.asarray(v_lineinyi(c_), dtype=np.float64), 1.0)], [getattr(color, 'turbidity', 1.0)])
+        paints = _with_kind([(np.asarray(v_lineinyi(c_), dtype=np.float64), 1.0)], [getattr(color, 'turbidity', 1.0)])
         if getattr(color, 'kind', None) == 'medium':
             paints.medium = True          # Ф-2: плёнка без пигмента — недомеса прядей у неё нет (`Холст._положить`)
         return paints
@@ -283,7 +283,7 @@ def parse_color(color, v_lineinyi):
     if not paints:
         raise ValueError('цвет: все доли нулевые')
     total = sum(d_ for _, d_ in paints)
-    paints = _s_vidom([(c, d_ / total) for c, d_ in paints], turbid)
+    paints = _with_kind([(c, d_ / total) for c, d_ in paints], turbid)
     if any(medium):
         paints.without_pigment = tuple(medium)  # Нт-5: медиум в наборе — `набор.намешать` берёт его разбавителем, не белой краской
     return paints
@@ -316,7 +316,7 @@ class _Paints(list):
     """Краски набора с видом (п. 10, инструмент 3): `мутность` — средняя по долям (набор на кисти мешается в одну плёнку)."""
 
 
-def _s_vidom(paints, turbid):
+def _with_kind(paints, turbid):
     if all(m >= 1.0 for m in turbid):
         return paints                       # кроющие — как было, простой список
     k_ = _Paints(paints)

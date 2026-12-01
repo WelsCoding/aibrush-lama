@@ -235,7 +235,7 @@ def _at_once(f_, zz):
     return [f_(z_) for z_ in zz]
 
 
-class _Tochka:
+class _Point:
     """Кисть, краска, подложка, нажим, сырая — всё, кроме нагрузки и проходов: счёт полей с памятью."""
 
     def __init__(self, brush, W, px, paint, under, wet, pressure):
@@ -363,7 +363,7 @@ def limit_lightness(brush, color, underlayer, load=None, pressure=0.6, passes=1,
     n0 = None if L is not None else count(brush.load if load is None else load)
     key = 'Ls' if light else 'L'
     zn = _sign(Lk, Lp)
-    t_ = _Tochka(brush.with_(), W, px, paint, c_p, wet, pressure)
+    t_ = _Point(brush.with_(), W, px, paint, c_p, wet, pressure)
     var = [(n_, p_) for n_ in LOADS for p_ in range(1, PASSES + 1)]
 
     def exactly(n_, p_):
@@ -451,7 +451,7 @@ def limit_lightness(brush, color, underlayer, load=None, pressure=0.6, passes=1,
         advice = ''
         if zn > 0 and rt > 0.0 and pr_L < Lk - 0.5:
             # та же точка краской без недомеса — сидами перебора: сколько съедает тон прядей
-            even = _Tochka(brush.with_(spread_tone=0.0), W, px, paint, c_p, wet, pressure)
+            even = _Point(brush.with_(spread_tone=0.0), W, px, paint, c_p, wet, pressure)
             L0 = float(even.measures([(best[0], SEEDS_SEARCH)], best[1])[(best[0], SEEDS_SEARCH)][key][:, best[1] - 1].mean())
             if L0 - pr_L > 0.5:
                 if target < L0:

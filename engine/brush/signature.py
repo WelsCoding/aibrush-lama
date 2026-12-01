@@ -82,7 +82,7 @@ def step_grooves(grey_band=None, angle=None, half=None, profiles=None, threshold
     return L / n if n else None
 
 
-def shirina_kromki(profiles, low_side=0.1, top=0.9):
+def edge_width(profiles, low_side=0.1, top=0.9):
     """Ширина перехода, px: профили (строка — от фона к краске, шаг 1 px). Уровень фона — медиана первых 3 px,
     краски — медиана последней трети; переход — от первой доли «низ» до первой доли «верх». Среднее по профилям
     (не медиана: ширины у одного мазка двугорбые — резкий бок и рваный, медиана прыгала между горбами)."""
@@ -160,7 +160,7 @@ def signature(brush, load=None, seed=1, px_on_mm=None, stroke_count=12):
         kr.append(b_)
         pr.append(in_)
     step = step_grooves(profiles=np.vstack(prof))
-    rim = shirina_kromki(np.vstack(kr))
+    rim = edge_width(np.vstack(kr))
     response = {'step_grooves': step, 'rim': rim, 'showthrough': float(np.mean(pr))}
     if px_on_mm:
         response['step_grooves_mm'] = None if step is None else step / px_on_mm

@@ -52,7 +52,7 @@ from multiprocessing.connection import wait
 import numpy as np
 
 from .paint import thin
-from .tool import syroe_pole
+from .tool import wet_field
 from .tiles import along_grid
 
 CEILING = 16            # процессов — не больше (правило машины)
@@ -118,13 +118,13 @@ class _Sayframe(dict):
 
     def __setitem__(self, key, v):
         if key == 'frame':
-            if u_lenty(self.h_, self.layer, v):      # Нт-3: мазок у ленты — в главном; здесь стоп, до чтения и записи холста
+            if at_tape(self.h_, self.layer, v):      # Нт-3: мазок у ленты — в главном; здесь стоп, до чтения и записи холста
                 raise _AtTape(v)
             self.pipe.send_bytes(pickle.dumps({'number': self.number, 'frame': v, 'further': True}, pickle.HIGHEST_PROTOCOL))
         super().__setitem__(key, v)
 
 
-def u_lenty(h_, layer, r):
+def at_tape(h_, layer, r):
     """Нт-3: задевает ли рамка мазка r (x0, y0, x1, y1 холста) рамку ленты, что ловит мазки слоя `слой`."""
     if r is None or r is _NO or r[2] <= r[0] or r[3] <= r[1]:
         return False
@@ -262,8 +262,8 @@ def _count(h_, task, pipe=None):
                 for with_, slot, a in arrays:
                     if getattr(with_, slot, None) is not a:
                         raise TightRectangle(f'мазок завёл или подменил массив слоя «{slot}» в процессе')
-                response.update(meas=meas, why=dict(why), left=syroe_pole(brush, '_left'), picked=syroe_pole(brush, '_picked'),
-                             balance=syroe_pole(brush, '_balance'), words=[(str(w.message), w.category) for w in words])
+                response.update(meas=meas, why=dict(why), left=wet_field(brush, '_left'), picked=wet_field(brush, '_picked'),
+                             balance=wet_field(brush, '_balance'), words=[(str(w.message), w.category) for w in words])
     except BaseException as e:      # noqa: BLE001 — ошибка мазка идёт в главный процесс и звучит там
         response['error'] = (e if isinstance(e, (ValueError, TightRectangle)) else None, traceback.format_exc())
     response['sec'] = time.perf_counter() - t0       # сколько шёл счёт: для замеров очереди
@@ -304,7 +304,7 @@ class Cores:
         self._signature = None      # слои и их массивы, какими их видят процессы
         self._bands = ()          # Нт-3: ленты скотча, какими их видят процессы
         self._number = 0
-        self._syroe = {}          # слой -> (ys, xs): сырые пиксели-свидетели, которых не тронул ни один мазок слоя с тех пор
+        self._wet_film = {}          # слой -> (ys, xs): сырые пиксели-свидетели, которых не тронул ни один мазок слоя с тех пор
         self._tail = {}          # id(кисти) -> последний её мазок в очереди
         self._brushes = {}         # id(кисти) -> сколько её мазков в очереди
         self._broken = None
@@ -376,7 +376,7 @@ class Cores:
         if self._processes and not self._layers_those_same():     # новый слой или массив: процессам он не виден — завести их заново
             self.compute(leave=True)
             self._stop()
-        until = syroe_pole(brush, '_left')
+        until = wet_field(brush, '_left')
         if isinstance(until, _Stroke) and until.queue is not self:
             until = brush._left                           # кисть с недосчитанным мазком другого холста: досчитать его
         m_ = _Stroke()
@@ -410,7 +410,7 @@ class Cores:
         earlier = [d_ for d_ in self._waiting[:i] if d_.layer == layer and not d_.ready]
         if any(d_.frame is _NO for d_ in earlier):      # рамки более ранних мазков слоя ещё не все известны: свидетели под ними не сняты
             return False
-        with_ = self._syroe.get(layer)
+        with_ = self._wet_film.get(layer)
         w = h_._layers[layer]._wetness
         if with_ is None or not len(with_[0]):
             ys, xs = np.nonzero(np.array(w[::_GRID, ::_GRID]))      # копия: под рамками недосчитанных мазков слой сейчас пишется
@@ -421,7 +421,7 @@ class Cores:
                     outside = (xs < r[0]) | (xs >= r[2]) | (ys < r[1]) | (ys >= r[3])
                     ys, xs = ys[outside], xs[outside]
             step = len(ys) // _WITNESSES + 1
-            with_ = self._syroe[layer] = (ys[::step], xs[::step])
+            with_ = self._wet_film[layer] = (ys[::step], xs[::step])
         if len(with_[0]):
             m_.wet_amount = True
         elif earlier:                                  # свидетеля нет: ждать, пока более ранние мазки слоя досчитаются
@@ -443,11 +443,11 @@ class Cores:
         """Рамка мазка стала известна: кто из более ранних недосчитанных ему мешает, кому из более поздних мешает он;
         сырые свидетели слоя под рамкой — сняты."""
         r = m_.frame
-        m_.main = u_lenty(self.h_, m_.layer, r)        # Нт-3: у ленты — считать в главном процессе (ему ленты видны настоящие)
-        with_ = self._syroe.get(m_.layer)
+        m_.main = at_tape(self.h_, m_.layer, r)        # Нт-3: у ленты — считать в главном процессе (ему ленты видны настоящие)
+        with_ = self._wet_film.get(m_.layer)
         if with_ is not None and len(with_[0]):
             outside = (with_[1] < r[0]) | (with_[1] >= r[2]) | (with_[0] < r[1]) | (with_[0] >= r[3])
-            self._syroe[m_.layer] = (with_[0][outside], with_[1][outside])
+            self._wet_film[m_.layer] = (with_[0][outside], with_[1][outside])
         if r[2] <= r[0] or r[3] <= r[1]:
             return
         r = along_grid(r)                  # 2в: мазки, что идут разом, плиток полей не делят (плитку заводит тот, кто в неё пишет)
@@ -486,7 +486,7 @@ class Cores:
                 write_frame(h_, why.get('frame'))
                 h_._account_empty(meas, z_['points'], k_, z_['opacity'], z_['load'], why, z_=z_)
         finally:
-            self._syroe.clear()
+            self._wet_film.clear()
         if ready is not None:
             ready(h_.__dict__.get('_mark'), meas, [(w.message, w.category) for w in words])
         else:
@@ -600,7 +600,7 @@ class Cores:
             d_.mix.discard(m_)
         m_.komu = []
         owner = m_.owner
-        if syroe_pole(owner, '_left') is m_:
+        if wet_field(owner, '_left') is m_:
             owner._left = resp_
         zh_ = getattr(self.h_, 'journal', None)
         if zh_ is not None:
@@ -766,5 +766,5 @@ class Cores:
             return
         if self._waiting:
             self.compute(leave=True)
-        if self._syroe:
-            self._syroe.clear()
+        if self._wet_film:
+            self._wet_film.clear()

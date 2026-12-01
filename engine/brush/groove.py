@@ -168,7 +168,7 @@ def _sticking(with_, k_, jerky, N, ds, W, rng):
     return stuck * stuck * (3.0 - 2.0 * stuck)
 
 
-def borozdy(with_, k_, path, p, touch_map, thick, rng, X, Y, perepad):
+def grooves(with_, k_, path, p, touch_map, thick, rng, X, Y, perepad):
     """Жизнь борозд одного мазка. кас — касание гребней (N, nr); X, Y — места выборок профиля в прямоугольнике
     мазка (N, nm); перепад — рельеф лежащей краски в толщинах плёнки (или None).
     Ответ: None (у кисти борозд нет) или (глубже, шире, капля, слип): первые три — (N, nv) по ведущим волоскам,
@@ -232,7 +232,7 @@ def profile_grooves(with_, bor, finely):
     return profile + (drop[:, j] * (1.0 - t * t * (3.0 - 2.0 * t))) * with_.edge_prof[None, :]
 
 
-def ton_borozdy(with_, bor, profile, mass, visible, undermix, ds):
+def groove_tone(with_, bor, profile, mass, visible, undermix, ds):
     """Борозда цветом (версия 3, пункты 5 и 5в): тон идёт за живой глубиной борозды (N, nm, 3), множитель к цвету
     гребня. Краска на кисти недомешана (`недомес` — `разброс_тона` кисти): плотная светлая её часть сходит с полного
     кончика, жидкая тёмная остаётся там, где волосок скребёт пустым. Тёмное — двух родов: место в два-три волоска,

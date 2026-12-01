@@ -94,7 +94,7 @@ def _stroke(m_, j):
     return d_
 
 
-def _s_znacheniem(d_, parameter):
+def _with_value(d_, parameter):
     d_ = dict(d_)
     for name, v in parameter.items():
         if name in _ARGUMENTS:
@@ -132,7 +132,7 @@ def sweep(h_, strokes, region=None, target=None, path=None, scale=1, cores=None,
     if not pack:
         raise ValueError('перебор: мазков нет')
     values = [{name: zn[k] for name, zn in parameter.items()} for k in range(n)]
-    sets = [[_s_znacheniem(d_, z_) for d_ in pack] for z_ in values]
+    sets = [[_with_value(d_, z_) for d_ in pack] for z_ in values]
     if region is None:                                  # рамка всех мазков всех значений: место, что они читают и пишут
         frames = []
         hand = h_.__dict__.get('_hand')                   # Рм: включённая рука уводит ход от намерения — рамка с её запасом

@@ -19,7 +19,7 @@ def oklab(rgb):
     return np.cbrt(_LIN[0][rgb] @ eye._M1.T) @ eye._M2.T
 
 
-def _yadro(σ):
+def _kernel(σ):
     """Ядро `ndimage.gaussian_filter` (truncate 4)."""
     if σ not in _CORES:
         r = int(4.0 * float(σ) + 0.5)
@@ -57,7 +57,7 @@ class Grid:
         return self._count(band, nodes)
 
     def _count(self, band, nodes):
-        w = _yadro(self.σ)
+        w = _kernel(self.σ)
         r = len(w) // 2
         V_, SH_ = self.h.shape
         start_idx, step = self.start_idx, self.step
@@ -179,7 +179,7 @@ def along_key(key):
     return z_ & ((1 << b_) - 1)
 
 
-def po_klyuchu_i_chislu(key, v):
+def by_key_then_value(key, v):
     """`np.lexsort((v, ключ))`: сперва по целому ключу, при равных — по числу, при равных — по месту."""
     n = len(key)
     if not n:
@@ -227,7 +227,7 @@ def unique_count(key):
 def medians(v, marks, N):
     """`ndimage.median(v, метки, np.arange(N))`, когда у каждой метки есть px."""
     v, m_ = v.ravel(), marks.ravel()
-    and_ = po_klyuchu_i_chislu(m_, v)
+    and_ = by_key_then_value(m_, v)
     n = np.bincount(m_, minlength=N)
     n_ = np.r_[0, np.cumsum(n)[:-1]]
     s = v[and_]

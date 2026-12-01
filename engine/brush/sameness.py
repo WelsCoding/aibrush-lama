@@ -202,7 +202,7 @@ def select(strokes, subject=None, stage=None, layer=None, region=None, indexes=N
         if indexes is not None and m_['number'] not in indexes:
             continue
         if region is not None:
-            c = _priznaki_mazka(m_)['center']
+            c = _stroke_features(m_)['center']
             x0, y0, x1, y1 = region
             if not (x0 <= c[0] < x1 and y0 <= c[1] < y1):
                 continue
@@ -210,7 +210,7 @@ def select(strokes, subject=None, stage=None, layer=None, region=None, indexes=N
     return response
 
 
-def _priznaki_mazka(m_):
+def _stroke_features(m_):
     p_ = m_.get('_p_')
     if p_ is not None:
         return p_
@@ -465,7 +465,7 @@ def regularity_strokes(strokes):
     n = len(strokes)
     if n < 5:
         return {'stroke_count': n, 'grid': 0.0, 'case': 0.0, 'result': 0.0, 'word': f'мазков {n} — мало для мерки (от 5)'}
-    p_ = [_priznaki_mazka(m_) for m_ in strokes]
+    p_ = [_stroke_features(m_) for m_ in strokes]
     c = np.asarray([q['center'] for q in p_])
     d, k_sosedu = _neighbours(c)
     avg_d = float(d.mean())
@@ -536,7 +536,7 @@ def report(strokes, zone='', sample=None, px_mm=None):
         resp_.score, resp_.summary, resp_.regularity = 0.0, {}, regularity_strokes([])
         resp_.words = f'{zone}: мазков нет' if zone else 'мазков нет'
         return resp_
-    p_ = [_priznaki_mazka(m_) for m_ in strokes]
+    p_ = [_stroke_features(m_) for m_ in strokes]
     log2 = lambda v: np.floor(np.log2(np.maximum(v, 1e-3))).astype(int)
     with_ = {'length': _continuous(_along_lines(p_, 'length'), log2),
          'tilt_val': _angular([q['tilt_val'] for q in p_]),
@@ -693,7 +693,7 @@ def measure_spots(strokes):
     оценку не идёт); 'narrow_by' — те же [(признак, узость, слова)], узкие первыми; 'numbers' — из чего.
     Нагрузка — числом (σ/ср) или словом (доля частого); у ходов без нагрузки в строке — не меряется."""
     n = len(strokes)
-    p_ = [_priznaki_mazka(m_) for m_ in strokes]
+    p_ = [_stroke_features(m_) for m_ in strokes]
     brushes = {}
     for m_ in strokes:
         brushes.setdefault(m_['brush'], []).append(m_.get('brush_name') or '?')
@@ -768,14 +768,14 @@ def spots_strokes(strokes, cell_px=CELL_PX, zones=None):
         z_ = _name_zones(m_)
         if zones is not None and z_ not in zones:
             continue
-        c = _priznaki_mazka(m_)['center']
+        c = _stroke_features(m_)['center']
         k_ = (int(math.floor(c[0] / cell_px)), int(math.floor(c[1] / cell_px)))
         gr.setdefault((z_, k_), []).append(m_)
     s_palitroi = any(m_.get('mix') is not None for m_ in strokes)     # М-1: лист с палитрой — у места доля не с палитры
 
     def spot(mm, k_):
         x0, y0 = k_[0] * cell_px, k_[1] * cell_px
-        r_ = np.asarray([_priznaki_mazka(m_)['frame'] for m_ in mm])
+        r_ = np.asarray([_stroke_features(m_)['frame'] for m_ in mm])
         frame = (max(x0, float(r_[:, 0].min())), max(y0, float(r_[:, 1].min())),
                  min(x0 + cell_px, float(r_[:, 2].max())), min(y0 + cell_px, float(r_[:, 3].max())))
         d_ = measure_spots(mm)
@@ -934,7 +934,7 @@ def sameness(journal, subject=None, stage=None, region=None, strokes=None, layer
         if path is not None:
             r_ = meta.get('canvas')
             if r_ is None:
-                xs = [_priznaki_mazka(m_)['frame'] for m_ in zone_strokes] or [(0, 0, 1, 1)]
+                xs = [_stroke_features(m_)['frame'] for m_ in zone_strokes] or [(0, 0, 1, 1)]
                 r_ = (int(max(r[2] for r in xs)) + 1, int(max(r[3] for r in xs)) + 1)
             resp_.canvas_size = r_
             resp_.map_ = map_spots(resp_, path, background)

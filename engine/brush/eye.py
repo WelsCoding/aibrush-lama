@@ -399,7 +399,7 @@ def _blur(a, r):
     return a
 
 
-def borozdy(h_, region=None, width=12, light=True, force=None):
+def grooves(h_, region=None, width=12, light=True, force=None):
     """Мерка «борозды, L». Бриф Л4: `удар.борозды` — ворс внутри удара, в dL не входит; не шире 12 px.
     Здесь: L холста со светом рельефа (свет, сила — как у `картинка`) минус его среднее в квадрате (2·ширина + 1) px
     вокруг точки — остаётся то, что уже `ширина` px (ворс, борозды), тон удара и профиль уходят; ответ — {'σ' (σ
@@ -670,7 +670,7 @@ def legend_thickness(path, p16, naib_mm, above, what):
     return dest
 
 
-def vidy(h_, region=None, journal=None, without=None, until=None, size=500, path=None, light=True, target=None):
+def views(h_, region=None, journal=None, without=None, until=None, size=500, path=None, light=True, target=None):
     """К-6: холст в девяти разрезах одним вызовом — один лист PNG (три в ряд; первый ряд — массы, тон, толщина:
     М-2) и массивы клетками. Клетка k =
     ⌈длинная сторона области / размер⌉ px холста; разрез — среднее по клетке. Разрезы (ключи `массивы`):

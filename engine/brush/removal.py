@@ -47,7 +47,7 @@ def _step(points, step=1.0):
     return xy, d
 
 
-def _syroe(with_, where, remaining):
+def _wet_film(with_, where, remaining):
     """Сколько плёнки слоя можно снять (h): сырая доля, не схваченная, сверх `осталось` — пигмента, вошедшего в грунт
     (тряпка его не берёт, кромка скребка по грунту оставляет его меньше)."""
     h = with_.thickness[where]
@@ -150,7 +150,7 @@ def rag(canvas, points, width, seed, layers):
             break
         share = 1.0 - np.exp(-force * touch)
         for with_ in layers:
-            remove = _syroe(with_, where, _REMOVAL[0]) * share
+            remove = _wet_film(with_, where, _REMOVAL[0]) * share
             if remove.any():
                 absorbed += float(remove.sum())
                 _remove(with_, where, remove)
@@ -337,7 +337,7 @@ def scraper(canvas, points, width, seed, layers):
             exists = rim > 0
         spot = clamp(((across + W2) / shb).astype(np.int64), 0, nb - 1)
         for k, with_ in enumerate(layers):
-            remove = _syroe(with_, where, _SCRAPER[1]) * rim
+            remove = _wet_film(with_, where, _SCRAPER[1]) * rim
             if not remove.any():
                 continue
             ks = v_ks(with_.color[where][exists].astype(np.float64)) * remove[exists][:, None]
@@ -431,7 +431,7 @@ def scraper(canvas, points, width, seed, layers):
                         _put(with_, where, weight / sv * ridge[k, jm], ridge_ks[k, jm] / ridge[k, jm])
 
 
-def _polozhit_v_ramke(with_, where, dh, ks):
+def _put_in_frame(with_, where, dh, ks):
     """`_положить` только в рамке пикселей, куда краска ложится (dh > 0): итог тот же, счёт — по малому куску."""
     ys, xs = np.nonzero(dh > 0)
     if not len(ys):
@@ -531,7 +531,7 @@ def stylus(canvas, points, width, layers, all_items=None):
                     continue
                 for k, with_ in enumerate(all_items):
                     if ridge[k, j] > 0:
-                        _polozhit_v_ramke(with_, where, weight / sv * ridge[k, j], ridge_ks[k, j] / ridge[k, j])
+                        _put_in_frame(with_, where, weight / sv * ridge[k, j], ridge_ks[k, j] / ridge[k, j])
         ridge[:] = 0.0
         ridge_ks[:] = 0.0
 
@@ -555,7 +555,7 @@ def stylus(canvas, points, width, layers, all_items=None):
         open_ = np.ones(r2.shape, bool)
         wet = []
         for k, with_ in enumerate(all_items):
-            w = _syroe(with_, where, 0.0) * open_ if any(with_ is q for q in layers) else np.zeros(r2.shape)
+            w = _wet_film(with_, where, 0.0) * open_ if any(with_ is q for q in layers) else np.zeros(r2.shape)
             wet.append(w)
             open_ &= (h[k] - w) <= _STYLUS[5]
         taken = sum(wet)
@@ -656,7 +656,7 @@ def stylus(canvas, points, width, layers, all_items=None):
                 continue
             for k, with_ in enumerate(all_items):
                 if ushlo[k] > 0:
-                    _polozhit_v_ramke(with_, where, shape / total * ushlo[k], ushlo_ks[k] / ushlo[k])
+                    _put_in_frame(with_, where, shape / total * ushlo[k], ushlo_ks[k] / ushlo[k])
         x0, y0 = min(x0, x - m_), min(y0, y - m_)
         x1, y1 = max(x1, x + m_ + 1), max(y1, y + m_ + 1)
     if last is not None:
