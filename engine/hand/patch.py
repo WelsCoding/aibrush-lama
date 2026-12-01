@@ -1,46 +1,56 @@
-"""Рука патчем: готовый журнал мазков -> тот же журнал, где ходы проведены рукой (Рм-1 — кисть по опорным точкам; Рм-2 —
-сырые точки, инструменты, лента).
+"""The hand by a patch: a ready journal of passes -> the same journal where the passes are led by a hand (Rm-1 — a
+brush by control points; Rm-2 — raw points, tools, the tape).
 
-    python3 -m рука.патч вход.jsonl выход.jsonl [--сила 0.15] [--человек N] [--зерно N] [--сила-объекта лицо=0.1 …]
-                        [--без-сырых] [--лента]
+    python3 -m hand.patch input.jsonl output.jsonl [--force 0.15] [--human N] [--grain N] [--force-subject face=0.1 …]
+                        [--without-wet] [--tape_band]
 
-Запуск — из папки `движок/` (как `python3 -m кисть.повтор`). Движок не трогается: на выходе обычный журнал, его кладёт
-обычный повтор, руку повтор не считает — точки хода лежат в строке готовыми ("core").
+Run it from the folder `engine/` (as `python3 -m brush.replay`). The engine is not touched: the output is an ordinary
+journal, an ordinary replay lays it, and the replay does not count the hand — the points of a pass lie ready in the row
+("core").
 
-Сила: 0 — журнал как есть, байт в байт; к 0,3 геометрия хода целиком от руки; выше — рука размашистее (потолка нет).
-Число — на весь журнал; `--сила-объекта имя=число` (можно несколько раз) — своя сила объекту (поле "object" строки
-или последней пометки). «Человек» (постоянное у руки: правша или левша, опора, уклон, размах, хват) и «зерно»
-(поток случая этого раза) без ключа берутся случайно, один раз, печатаются и пишутся в строку холста:
+The force: 0 — the journal as it is, byte for byte; towards 0.3 the geometry of a pass is wholly the hand's; above — the
+hand is wider (there is no ceiling). The number — for the whole journal; `--force-subject name=number` (may be repeated) —
+its own force for an object (the field "object" of a row or of the last mark). 'Human' (what is constant at a hand:
+right-handed or left-handed, the support, the slope, the reach, the grip) and 'grain' (the stream of chance of this run)
+without a key are taken at random, once, are printed and are written into the row of the canvas:
     "arm": {"person": N, "seed": N, "strength": 0.15, "by_object": {…}, "who": "patch"}
-Те же вход, сила, человек и зерно — тот же выход байт в байт.
+The same input, force, human and grain — the same output byte for byte.
 
-Строка хода по опорным точкам, которую провела рука: вместо "ctrl", "end", "entry", "pressure", "path_seed", "path_rng", "angle" — "core"
-(готовые точки: x, y, нажим, dt мс, наклон °, азимут рад[, поворот °]) и "arm_from" — исходное намерение: убранные поля
-как были и порядок ключей строки. Ход, который рука сделала в два касания, — две строки, вторая с "arm_part": 1.
-По "arm_from" журнал патчится заново (патч сперва возвращает строки к исходным) и при силе 0 возвращается к исходному.
+The row of a pass by control points that the hand led: instead of "ctrl", "end", "entry", "pressure", "path_seed",
+"path_rng", "angle" — "core" (ready points: x, y, the pressure, dt ms, the tilt °, the azimuth rad[, the turn °]) and
+"arm_from" — the original intention: the removed fields as they were and the order of the keys of the row. A pass the
+hand made in two touches — two rows, the second with "arm_part": 1. By "arm_from" the journal is patched anew (the patch
+first returns the rows to the original ones) and at the force 0 returns to the original one.
 
-Что берётся из строки как намерение: опорные точки (цели), изгиб — по соседним точкам, нажим, ширина кисти (допуск
-цели — от неё), вид конца (остановка — приказ «медленно», отрыв и смахивание — «быстро»), объект и этап (интерес к
-месту). Вход, тело и конец нажима — всегда те, что выбрала модель: рука нажим только качает.
-К ходу движка прибавляется увод руки от её намерения (дуг через цели), а не разница двух ходов: гладкая кривая по
-редким опорным точкам остаётся гладкой; у хода в три и больше опорных точек цели руки берутся с кривой движка. Время
-шага — как у движка, рука его качает до 1,3 раза в степени силы (у цели медлит, но не встаёт). Точки хода пишутся
-реже (`РЕДКО_PX`): без выброшенной точки прямая между соседями уходит от хода не дальше 0,2 px.
+What is taken out of a row as the intention: the control points (the goals), the bend — by the neighbouring points, the
+pressure, the width of the brush (the tolerance of a goal — from it), the look of the end (a stop — the order 'slowly', a
+lift and a swipe — 'quickly'), the object and the stage (the interest in the place). The entry, the body and the end of
+the pressure — always the ones the model chose: the hand only sways the pressure.
+To a pass of the engine the drift of the hand from its intention is added (arcs through the goals) and not the difference
+of two passes: a smooth curve through rare control points stays smooth; at a pass of three and more control points the
+goals of the hand are taken from the curve of the engine. The time of a step — as at the engine, the hand sways it up to
+1.3 times to the power of the force (at a goal it lingers but does not stand). The points of a pass are written rarer
+(`RARELY_PX`): without the dropped point the straight line between the neighbours goes from the pass by not more than
+0.2 px.
 
-Рм-2 — сырые ходы и инструменты. Строка с готовым путём ("core", "points") — намерение целиком: рука берёт из пути
-немногие цели (упрощённая ломаная), ведёт к ним свой ход, и к записанным точкам прибавляется только то, чем ход руки
-разошёлся с её же намерением: снос, дуга рычага, срез угла, недолёт; темп (dt) и нажим качаются вокруг записанных.
-Точек столько же, столбцы наклона, азимута и поворота — как записала модель; мелкая форма пути остаётся её. Исходные
-точки — в "arm_from". Ручка `сырые` (`--без-сырых`) — такие строки как есть. Ход по опорным точкам с профилем по ходу
-("pressure_along", "rotation_along", "tilt_along", "azimuth_along") сперва считается точками ядра, как их кладёт
-повтор, и идёт тем же путём; с отрывом по ходу (множитель 0) — как есть. Увод от записанного пути ограничен: не дальше
-4 мм на единицу силы (0,15 — до 0,6 мм), и у хода по опорным точкам тоже.
-Инструменты — своя мера силы руки (`МЕРА`): кисть 1; мастихин 0,6; черенок 0,8; тряпка 1; скребок и нож 0,5 (твёрдая
-кромка идёт ровнее ворса). Лента скотча (`--лента`, по умолчанию выключено) — малая ошибка места и угла: 2 мм и 2° на
-единицу силы (0,15 — 0,3 мм и 0,3°), маска сдвинута и довёрнута вокруг своей середины, исходная — в "arm_from".
-Как есть всегда: тычок в одну точку, набор линий ("lines"), ход короче 0,5 мм.
-Глаза и дорисовки в патче нет: холста рука не видит. Состояние (разогрев, усталость, уверенность, внимание, скука,
-кураж, сеансы) идёт по журналу от мазка к мазку; пометка этапа — пауза. Большой журнал читается строкой за строкой."""
+Rm-2 — raw passes and tools. A row with a ready path ("core", "points") — the intention whole: the hand takes a few goals
+out of the path (a simplified polyline), leads its own pass to them, and to the written points only that by which the
+pass of the hand parted from its own intention is added: the drift, the arc of the lever, the cut of a corner, the
+undershoot; the tempo (dt) and the pressure sway around the written ones. The points are as many, the columns of the tilt,
+the azimuth and the turn — as the model wrote them; the small form of the path stays its own. The original points — in
+"arm_from". The handle `wet_rows` (`--without-wet`) — such rows as they are. A pass by control points with a profile
+along the pass ("pressure_along", "rotation_along", "tilt_along", "azimuth_along") is first counted by the points of the
+core, as the replay lays them, and goes the same way; with a break-off along the pass (a multiplier of 0) — as it is. The
+drift from the written path is limited: not further than 4 mm per unit of force (0.15 — up to 0.6 mm), and at a pass by
+control points too.
+The tools — their own measure of the force of the hand (`MEASURE`): a brush 1; a palette knife 0.6; a stylus 0.8; a rag 1;
+a scraper and a knife 0.5 (a hard edge goes evener than hair). A band of tape (`--tape_band`, off by default) — a small
+error of the place and the angle: 2 mm and 2° per unit of force (0.15 — 0.3 mm and 0.3°), the mask is shifted and turned
+around its middle, the original one — in "arm_from".
+Always as it is: a jab into one point, a set of lines ("lines"), a pass shorter than 0.5 mm.
+There are no eyes and no finishing in the patch: the hand does not see the canvas. The state (the warm-up, the fatigue,
+the confidence, the attention, the boredom, the courage, the sessions) goes by the journal from pass to pass; a mark of a
+stage — a pause. A big journal is read row by row."""
 import argparse
 import hashlib
 import json
@@ -60,36 +70,37 @@ if _ENGINE not in sys.path:
 from .motion import Human, to_points          # noqa: E402
 from .alive import Livehand                # noqa: E402
 
-FORCE = 0.15                                  # Den 27.11 00:49 +04: «По умолчанию 0.15»
-HEADER = 'arm'                            # поле строки холста ("hand" занято нажимом руки)
-INTENTION = 'arm_from'                       # поле строки мазка: исходные поля хода
-PART = 'arm_part'                           # поле строки мазка: второе и дальше касание того же хода
-PATCHED = 'arm_fill'                        # поле строки мазка: ход дорисовки руки вживую (Рм-4) — намерения модели за ним нет
+FORCE = 0.15                                  # Den 27.11 00:49 +04: 'By default 0.15'
+HEADER = 'arm'                            # the field of the row of the canvas ("hand" is taken by the pressure of the hand)
+INTENTION = 'arm_from'                       # the field of a row of a pass: the original fields of the pass
+PART = 'arm_part'                           # the field of a row of a pass: the second and the further touch of the same pass
+PATCHED = 'arm_fill'                        # the field of a row of a pass: a pass of the finishing of the hand live (Rm-4) — there is no intention of the model behind it
 ORDER = {'stop': 0.35, 'lift_off': 0.8, 'swiping': 0.9}
 ALONG_STROKE = ('pressure_along', 'load_along', 'rotation_along', 'tilt_along', 'azimuth_along')
-V_YADRO = ('pressure_along', 'rotation_along', 'tilt_along', 'azimuth_along')      # эти профили уходят в точки ядра
+V_YADRO = ('pressure_along', 'rotation_along', 'tilt_along', 'azimuth_along')      # these profiles go into the points of the core
 REMOVE = ('ctrl', 'end', 'entry', 'pressure', 'path_seed', 'path_rng', 'angle')
 _STROKE = ('ctrl', 'points', 'core')
-# Рм-2: своя мера силы руки у инструмента — твёрдая кромка идёт ровнее ворса, лента ложится почти по месту
+# Rm-2: a tool has its own measure of the force of the hand — a hard edge goes evener than hair, the tape lies almost in place
 MEASURE = {'brush': 1.0, 'palette_knife': 0.6, 'stylus': 0.8, 'rag': 1.0, 'scraper': 0.5, 'knife': 0.5}
-DRIFT_MM = 4.0                                # дальше стольких мм на единицу силы рука от записанного пути не уходит
-BAND_MM, BAND_GRAD = 2.0, 2.0              # ошибка места и угла ленты на единицу силы
-RARELY_PX = 0.2                               # ход руки по опорным точкам пишется точками реже: без выброшенной точки
-#                                              прямая между соседями уходит от хода не дальше стольких px (None — все точки)
-STEP_TIME = 1.3                            # во сколько раз рука качает время шага хода по опорным точкам (в степени силы);
-#                                              при 2 плоская кисть оставляла засечку поперёк хода у каждой цели (стенд 267)
-SHORT_MM = 0.5                            # сырой ход короче — касание на месте, как тычок: как есть
-# имя объекта — всё, что рука знает о месте, кроме кисти и этапа: фон пишут свободнее, глаз — собраннее
+DRIFT_MM = 4.0                                # further than this many mm per unit of force the hand does not go from the written path
+BAND_MM, BAND_GRAD = 2.0, 2.0              # the error of the place and of the angle of the tape per unit of force
+RARELY_PX = 0.2                               # the pass of the hand by control points is written with points rarer: without the dropped point
+#                                              the straight line between the neighbours goes from the pass by not more than this many px (None — all the points)
+STEP_TIME = 1.3                            # by how many times the hand sways the time of a step of a pass by control points (to the power of the force);
+#                                              at 2 a flat brush left a nick across the pass at every goal (the stand of 267)
+SHORT_MM = 0.5                            # a raw pass shorter — a touch in place, as a jab: as it is
+# the name of an object — all the hand knows about the place besides the brush and the stage: a background is written more freely, an eye — more collected
 _BACKGROUND = ('background', 'underpaint', 'imprimatura', 'sky', 'fill', 'distance', 'backgr', 'underpaint', 'sky')
 _IMPORTANT = ('eye', 'glare', 'accent', 'light', 'face', 'nose', 'mouth', 'thin_map', 'detail', 'highlight', 'eye', 'face', 'detail')
 
 
-# ---------------------------------------------------------------------------------------------- ход движка
+# ---------------------------------------------------------------------------------------------- the pass of the engine
 class _Seeds:
-    """Сид мазка строки, как его возьмёт повтор (`кисть.повтор._сид_строки`, `Холст.сид_мазка`): "seed"; без него у
-    журнала с "seeds": "tree" — из сида листа, этапа, объекта и точек (и счёта строк с теми же точками выше); у
-    прежнего — от номера строки. `на_выходе` — тот же счёт по строкам НОВОГО журнала: ход руки несёт свой "seed" и в
-    счёт повтора не идёт, поэтому строке «как есть» ниже повтор дал бы другой сид — такой строке сид пишется."""
+    """The seed of a pass of a row, as the replay will take it (`brush.replay._row_seed`, `Canvas.stroke_seed`): "seed";
+    without it at a journal with "seeds": "tree" — out of the seed of the sheet, the stage, the object and the points (and
+    the count of the rows with the same points above); at the former one — from the number of the row. `on_output` — the
+    same count over the rows of the NEW journal: a pass of the hand carries its own "seed" and does not go into the count of
+    the replay, so to a row 'as it is' below the replay would give another seed — such a row is written its seed."""
 
     def __init__(self):
         self.sheet, self.tree, self.replays, self.out = 0, False, {}, {}
@@ -135,7 +146,7 @@ class _Seeds:
 
 
 def path_engine(d, seed_stroke):
-    """Точки, которыми сам движок кладёт эту строку (как в `кисть.повтор`): x, y, нажим, dt — px журнала."""
+    """The points with which the engine itself lays this row (as at `brush.replay`): x, y, the pressure, dt — px of the journal."""
     from brush import gesture, path_with_pressure
     from brush.path import generator_hoda
     ctrl = np.asarray(d['ctrl'], float)
@@ -152,8 +163,9 @@ def path_engine(d, seed_stroke):
 
 
 def engine_core(d, seed_stroke):
-    """Точки ядра строки с профилями по ходу, как их кладёт повтор: путь движка, углы кисти в руке ("rotation_along",
-    "tilt_along", "azimuth_along"), нажим по ходу ("pressure_along"). Отрыв по ходу (множитель 0) — None."""
+    """The points of the core of a row with the profiles along the pass, as the replay lays them: the path of the engine,
+    the angles of the brush in the hand ("rotation_along", "tilt_along", "azimuth_along"), the pressure along the pass
+    ("pressure_along"). A break-off along the pass (a multiplier of 0) — None."""
     from brush.replay import pressure_along, angles_along, sections_touches
     t_ = path_engine(d, seed_stroke)
     if any(d.get(k) is not None for k in ('rotation_along', 'tilt_along', 'azimuth_along')):
@@ -171,8 +183,9 @@ def _share(xy):
 
 
 def _into_limit(dx, dy, limit, drag=None, where=None):
-    """Увод (dx, dy) плавно ограничен: не дальше `предел` (None — без предела). `снос` — память глаза (`живая.Снос`):
-    среднее увода хода правится по ходам, уже лежащим под путём `где`. Ответ: dx, dy, длины увода."""
+    """The drift (dx, dy) is limited smoothly: not further than `limit` (None — without a limit). `drag` — the memory of the
+    eye (`live.Drag`): the mean drift of a pass is corrected by the passes already lying under the path `where`. The
+    answer: dx, dy, the lengths of the drift."""
     if drag is not None and len(dx):
         m = np.array([dx.mean(), dy.mean()])
         m2 = drag(where, m)
@@ -186,21 +199,22 @@ def _into_limit(dx, dy, limit, drag=None, where=None):
 
 
 def _sway(Hp, u, g):
-    """Во сколько раз рука качает нажим в доле пути u (0–1): вокруг своего среднего, у концов хода — 1."""
+    """By how many times the hand sways the pressure at the share of the path u (0–1): around its own mean, at the ends of a pass — 1."""
     body = Hp > 0.5 * Hp.max()
     k_ = np.clip(Hp / max(float(np.median(Hp[body])), 1e-6), 0.6, 1.4)
-    u_koncov = np.clip(np.minimum(u, 1 - u) / 0.12, 0, 1)               # вход и конец — как записаны
+    u_koncov = np.clip(np.minimum(u, 1 - u) / 0.12, 0, 1)               # the entry and the end — as they are written
     return (1 + (k_ - 1) * u_koncov) ** g
 
 
 def tempo_hand(hand, rec):
-    """Во сколько раз этот ход руки дольше её обычного хода той же длины (собранная рука медленнее, беглая быстрее), 0,5–2."""
-    f = lambda b: 0.15 + 0.80 * (1 - b) ** 1.6          # noqa: E731 — как `Рука._длительность`
+    """By how many times this pass of the hand is longer than its usual pass of the same length (a collected hand is slower,
+    a fluent one faster), 0.5–2."""
+    f = lambda b: 0.15 + 0.80 * (1 - b) ** 1.6          # noqa: E731 — as `Hand.duration`
     return float(np.clip(f(rec['b']) / f(hand.ch0.tempo), 0.5, 2.0))
 
 
 def _support(stroke_t, px_mm, u):
-    """Намерение руки — дуги через цели хода (мм) — точками в px в долях пути u (0–1)."""
+    """The intention of the hand — arcs through the goals of the pass (mm) — by points in px at the shares of the path u (0–1)."""
     C_, bend = np.asarray(stroke_t['points'], float), stroke_t['curvature']
     f = np.linspace(0.0, 1.0, 33)
     O_ = np.vstack([_arc(C_[k], C_[k + 1], bend[k], f[(1 if k else 0):]) for k in range(len(C_) - 1)]) * px_mm
@@ -209,15 +223,18 @@ def _support(stroke_t, px_mm, u):
 
 
 def attach(H, E, force, limit=None, lead_away=None, tempo=1.0, drag=None, stroke_t=None, px_mm=8.0):
-    """Ход руки H (px, столбцы ядра) привязан к ходу движка E: к силе 0 это ход движка, к силе 0,3 увод руки в полную
-    меру, но не дальше `предел` px от хода движка (None — без предела). С `ход` (намерение руки, мм) к ходу движка
-    прибавляется то, чем рука разошлась со своим же намерением — дугами через цели (как у сырых точек, `увести`):
-    гладкая кривая движка между редкими опорными точками остаётся гладкой, а не ломается в целях; без `ход` —
-    прежний счёт: разница хода руки и хода движка. Нажим — всегда профиль движка (вход, тело и
-    конец выбрала модель), рука его только качает вокруг своего среднего. Наклон ручки растёт с силой. Время хода —
-    как у движка (краска ложится по времени касания, а его выбрала модель), помноженное на `темп` в степени силы; по
-    ходу время расходится, как шла рука (разгон, середина, торможение). `увод` — список: в него ложится медиана увода, px.
-    `снос` — память глаза в px: f(путь, средний увод) -> средний увод (ходы одного места уходят вместе)."""
+    """The pass of the hand H (px, the columns of the core) is tied to the pass of the engine E: at the force 0 it is the
+    pass of the engine, towards the force 0.3 the drift of the hand in full measure, but not further than `limit` px from
+    the pass of the engine (None — without a limit). With `stroke_t` (the intention of the hand, mm) to the pass of the
+    engine only that by which the hand parted from its own intention is added — by arcs through the goals (as at the raw
+    points, `lead`): the smooth curve of the engine between rare control points stays smooth and does not break at the
+    goals; without `stroke_t` — the former count: the difference of the pass of the hand and the pass of the engine. The
+    pressure — always the profile of the engine (the entry, the body and the end were chosen by the model), the hand only
+    sways it around its own mean. The tilt of the handle grows with the force. The time of a pass — as at the engine (the
+    paint lies by the time of the touch, and the model chose it), multiplied by `tempo` to the power of the force; along
+    the pass the time parts as the hand went (an acceleration, a middle, a braking). `lead_away` — a list: the median of
+    the drift, px, goes into it. `drag` — the memory of the eye in px: f(the path, the mean drift) -> the mean drift (the
+    passes of one place go together)."""
     g = float(np.clip(force / 0.3, 0.0, 1.0))
     uH, uE = _share(H[:, :2]), _share(E[:, :2])
     Ex, Ey, Ep = (np.interp(uH, uE, E[:, k]) for k in (0, 1, 2))
@@ -231,8 +248,8 @@ def attach(H, E, force, limit=None, lead_away=None, tempo=1.0, drag=None, stroke
         if stroke_t is None:
             out[:, 3] = H[:, 3] * (float(E[:, 3].sum()) / max(float(H[:, 3].sum()), 1e-9)) * tempo ** g
         else:
-            # время шага — как у движка в этой доле пути; рука его качает до `ШАГ_ВРЕМЕНИ` раз в степени силы:
-            # у цели она медлит, но не встаёт — стоячая кисть оставляла шов поперёк хода
+            # the time of a step — as at the engine at this share of the path; the hand sways it up to `STEP_TIME` times to
+            # the power of the force: at a goal it lingers but does not stand — a standing brush left a seam across the pass
             dt = np.diff(np.interp(uH, uE, np.cumsum(E[:, 3])), prepend=0.0)
             ds = np.hypot(*np.diff(H[:, :2], axis=0).T)
             ρ = (H[1:, 3] / np.maximum(ds, 1e-9)) / max(float(H[1:, 3].sum()) / max(float(ds.sum()), 1e-9), 1e-9)
@@ -246,11 +263,13 @@ def attach(H, E, force, limit=None, lead_away=None, tempo=1.0, drag=None, stroke
 
 
 def _rarer(t_, tolerance=RARELY_PX):
-    """Точки хода руки (px; x, y, нажим, dt мс, наклон °, азимут рад, поворот °) — реже: остаются те, без которых
-    прямая между соседями уходит от хода дальше `допуск`. Мера одна на все столбцы, в px места: нажим 0,01 — 0,2 px,
-    время хода 1 мс — 0,3 px, наклон и поворот 1° — 0,3 px, азимут 0,04 рад — 0,2 px. Время выброшенных точек уходит
-    следующей оставленной: время хода то же. Рука ставит точки через 0,4 px — журнал натюрморта рос впятеро; ядро
-    между точками идёт по прямой, и на картинке разницы нет (стенд Движка 267: 0,3 из 255 в среднем)."""
+    """The points of a pass of the hand (px; x, y, the pressure, dt ms, the tilt °, the azimuth rad, the turn °) — rarer:
+    those stay without which the straight line between the neighbours goes from the pass further than `tolerance`. The
+    measure is one for all the columns, in px of the place: the pressure 0.01 — 0.2 px, the time of a pass 1 ms — 0.3 px,
+    the tilt and the turn 1° — 0.3 px, the azimuth 0.04 rad — 0.2 px. The time of the dropped points goes to the next kept
+    one: the time of the pass is the same. The hand puts points every 0.4 px — the journal of a still life grew fivefold;
+    the core between the points goes by a straight line, and on the picture there is no difference (the stand of the engine
+    267: 0.3 out of 255 on average)."""
     A = np.asarray(t_, float)
     n = len(A)
     if tolerance is None or n < 4:
@@ -279,9 +298,9 @@ def _rarer(t_, tolerance=RARELY_PX):
     return B
 
 
-# ---------------------------------------------------------------------------------------------- намерение
+# ---------------------------------------------------------------------------------------------- the intention
 def _bends(P):
-    """Опорные точки — гладкая кривая через них: изгиб отрезка = поворот касательной между его концами, °."""
+    """Control points — a smooth curve through them: the bend of a segment = the turn of the tangent between its ends, °."""
     n = len(P)
     touch_map = np.zeros((n, 2))
     touch_map[0], touch_map[-1] = P[1] - P[0], P[-1] - P[-2]
@@ -293,7 +312,7 @@ def _bends(P):
 
 def intention_from_lines(d, px_mm):
     P = np.asarray(d['ctrl'], float)[:, :2] / px_mm
-    hold = np.concatenate([[True], np.hypot(*np.diff(P, axis=0).T) > 0.05])     # повтор точки на месте — не цель
+    hold = np.concatenate([[True], np.hypot(*np.diff(P, axis=0).T) > 0.05])     # a point repeated in place — not a goal
     P = P[hold]
     if len(P) < 2:
         return None, None
@@ -304,7 +323,7 @@ def intention_from_lines(d, px_mm):
 
 
 def _simplify(P, tolerance):
-    """Сырой путь — в немногие цели: номера точек, без которых ломаная уходит от пути дальше допуска (мм)."""
+    """A raw path — into a few goals: the numbers of the points without which the polyline goes from the path further than the tolerance (mm)."""
     hold = np.zeros(len(P), bool)
     hold[[0, -1]] = True
     stack = [(0, len(P) - 1)]
@@ -325,8 +344,9 @@ def _simplify(P, tolerance):
 
 
 def intention_from_wet(A, d, px_mm, width_px):
-    """Готовый путь (точки ядра A: x, y, нажим, …, px журнала) — намерение: цели — упрощённая ломаная (от 0,5 мм и
-    грубее, пока целей больше десяти), изгиб — по соседним целям. Ответ: ход и номера точек-целей; None — рука не берёт."""
+    """A ready path (the points of the core A: x, y, the pressure, …, px of the journal) — the intention: the goals — a
+    simplified polyline (from 0.5 mm and coarser while there are more than ten goals), the bend — by the neighbouring
+    goals. The answer: the pass and the numbers of the goal points; None — the hand does not take it."""
     P = A[:, :2] / px_mm
     tolerance = 0.5
     idx = _simplify(P, tolerance)
@@ -334,7 +354,7 @@ def intention_from_wet(A, d, px_mm, width_px):
         tolerance *= 1.6
         idx = _simplify(P, tolerance)
     hold = np.concatenate([[True], np.hypot(*np.diff(P[idx], axis=0).T) > 0.05])
-    if not hold[-1] and len(idx) > 2:                  # ход вернулся в начало: конец остаётся целью, сосед уходит
+    if not hold[-1] and len(idx) > 2:                  # the pass came back to the start: the end stays a goal, the neighbour goes
         hold[-1], hold[-2] = True, False
     idx = idx[hold]
     if len(idx) < 2 or idx[-1] != len(P) - 1 or (np.hypot(*np.diff(P[idx], axis=0).T) <= 0.05).any():
@@ -349,7 +369,7 @@ def intention_from_wet(A, d, px_mm, width_px):
 
 
 def _arc(A, B, curvature, f):
-    """Точки на дуге от A к B с поворотом касательной на `изгиб`° в долях f (как `движение._на_дуге`, разом)."""
+    """The points on the arc from A to B with the tangent turned by `curvature`° at the shares f (as `motion._on_arc`, at once)."""
     Δ = math.radians(curvature)
     if abs(Δ) < 1e-4:
         return A + np.outer(f, B - A)
@@ -363,11 +383,12 @@ def _arc(A, B, curvature, f):
 
 
 def lead(A, idx, stroke_t, pieces, force, px_mm, lead_away=None, tempo=1.0, drag=None):
-    """Готовый путь A (px) через руку. К каждой записанной точке прибавляется то, чем ход руки (куски касания, мм)
-    разошёлся с её же намерением — дугами через цели, — в той же доле пути: снос, дуга рычага, срез угла, недолёт.
-    Увод растёт с силой до 0,3 и не дальше `УВОД_ММ`·сила. Нажим качается вокруг записанного (у концов — как записан),
-    время шага — по ходу руки вокруг записанного (в 0,5–2 раза) и весь ход — в `темп` раз в степени силы. Точек столько
-    же; столбцы от пятого — как были."""
+    """A ready path A (px) through the hand. To every written point only that by which the pass of the hand (the pieces of
+    the touch, mm) parted from its own intention is added — by arcs through the goals — at the same share of the path: the
+    drift, the arc of the lever, the cut of a corner, the undershoot. The drift grows with the force up to 0.3 and not
+    further than `DRIFT_MM`·the force. The pressure sways around the written one (at the ends — as it is written), the time
+    of a step — by the pass of the hand around the written one (0.5–2 times) and the whole pass — `tempo` times to the power
+    of the force. The points are as many; the columns from the fifth — as they were."""
     g = float(np.clip(force / 0.3, 0.0, 1.0))
     H = np.vstack(pieces)
     P = A[:, :2] / px_mm
@@ -405,26 +426,27 @@ def lead(A, idx, stroke_t, pieces, force, px_mm, lead_away=None, tempo=1.0, drag
 
 
 def lead_away_strip(d, force, r, px_mm):
-    """Лента скотча с малой ошибкой места и угла: маска сдвинута (σ `ЛЕНТА_ММ`·сила) и довёрнута вокруг своей середины
-    (σ `ЛЕНТА_ГРАД`·сила). Ответ: строка маски, сдвиг мм, угол °; пустая маска — None."""
+    """A band of tape with a small error of the place and the angle: the mask is shifted (the σ `BAND_MM`·the force) and
+    turned around its middle (the σ `BAND_GRAD`·the force). The answer: the row of the mask, the shift mm, the angle °; an
+    empty mask — None."""
     from scipy import ndimage
     from brush.tape import mask_to_row, mask_from_lines
     m_ = mask_from_lines(d['mask'], d['shape'])
     ys, xs = np.nonzero(m_)
     if not len(ys):
         return None
-    shift = r.standard_normal(2) * BAND_MM * force                       # мм: по x, по y
+    shift = r.standard_normal(2) * BAND_MM * force                       # mm: in x, in y
     angle = float(r.standard_normal()) * BAND_GRAD * force
     c_ = np.array([ys.mean(), xs.mean()])
     c, s_ = math.cos(math.radians(angle)), math.sin(math.radians(angle))
-    M = np.array([[c, s_], [-s_, c]])                                   # откуда берётся пиксель выхода: поворот назад
+    M = np.array([[c, s_], [-s_, c]])                                   # from where the pixel of the output is taken: a turn back
     dest = c_ + np.array([shift[1], shift[0]]) * px_mm
     fresh = ndimage.affine_transform(m_.astype(np.float32), M, offset=c_ - M @ dest, order=1, mode='nearest') > 0.5
     return mask_to_row(fresh), (float(shift[0]), float(shift[1])), angle
 
 
 def _points(d):
-    """Готовые точки строки ("core" или "points") массивом; None — не числа или не таблица."""
+    """The ready points of a row ("core" or "points") as an array; None — not numbers or not a table."""
     try:
         A = np.array(d['core'] if 'core' in d else d['points'], dtype=np.float64)
     except (TypeError, ValueError):
@@ -433,8 +455,8 @@ def _points(d):
 
 
 def vid_hoda(d):
-    """Как рука берёт строку мазка: ('target_', None) — ход по опорным точкам; ('core_', None) — опорные точки с профилем
-    по ходу; ('wet_list', None) — готовые точки; (None, почему) — как есть."""
+    """How the hand takes a row of a pass: ('targets', None) — a pass by control points; ('core', None) — control points with
+    a profile along the pass; ('wet_rows', None) — ready points; (None, why) — as it is."""
     if 'lines' in d:
         return None, 'lines_set'
     if 'ctrl' in d:
@@ -449,12 +471,12 @@ def vid_hoda(d):
 
 
 def _hand(d):
-    """Строка Рм-1: ход кисти по опорным точкам без профиля по ходу (рука строит весь путь и привязывает к ходу движка)."""
+    """The row of Rm-1: a pass of a brush by control points without a profile along the pass (the hand builds the whole path and ties it to the pass of the engine)."""
     return 'tool' not in d and any(k in d for k in _STROKE) and vid_hoda(d)[0] == 'targets'
 
 
 def tool(d, shapes):
-    """Чем сделан ход — имя для `МЕРА`: "tool" строки, мастихин (форма кисти или имя пресета) или кисть."""
+    """What the pass was made with — a name for `MEASURE`: the "tool" of the row, a palette knife (the shape of a brush or the name of a preset) or a brush."""
     if 'tool' in d:
         return str(d['tool'])
     if shapes.get(d.get('brush')) == 'palette_knife' or 'palette_knife' in str(d.get('preset', '')):
@@ -463,15 +485,16 @@ def tool(d, shapes):
 
 
 class Interest:
-    """Интерес к месту (0 — фон, рука свободна; 1 — важное, рука собрана). Из "object" и "stage" строки (своих или
-    последней пометки): чем уже кисти объекта среди кистей картины и чем позже этап, тем место важнее; имя объекта
-    («фон», «глаза») — малая поправка. Где объекта и этапа нет — прежняя догадка: ширина кисти хода и счёт пометок.
-    Собирается первым проходом журнала (`учесть` каждой строке, затем `готово`). Ширина хода — "size" строки, без
-    него — ширина кисти из её строки "def"."""
+    """The interest in the place (0 — a background, the hand free; 1 — important, the hand collected). Out of the "object"
+    and "stage" of a row (its own or of the last mark): the narrower the brushes of an object among the brushes of the
+    picture and the later the stage, the more important the place; the name of an object ('background', 'eyes') — a small
+    correction. Where there is no object and stage — the former guess: the width of the brush of a pass and the count of
+    the marks. It is built by the first pass of the journal (`account` at every row, then `ready`). The width of a pass —
+    the "size" of a row, without it — the width of the brush out of its row "def"."""
 
     def __init__(self, records=None):
         self.Ws, self._along, self._stages, self.marks, self.widths = [], {}, [], 0, {}
-        if records is not None:                           # разом: [(строка словарём, текущие этап и объект), …]
+        if records is not None:                           # at once: [(the row as a dict, the current stage and object), …]
             for d, txt in records:
                 self.account(d, txt)
             self.ready()
@@ -513,7 +536,7 @@ class Interest:
         self._along = None
 
     def _spot(self, w):
-        return float(np.searchsorted(self.Ws, w) / len(self.Ws))            # 0 — самая узкая кисть картины
+        return float(np.searchsorted(self.Ws, w) / len(self.Ws))            # 0 — the narrowest brush of the picture
 
     def __call__(self, d, txt, mark):
         w = self.width(d)
@@ -530,7 +553,7 @@ class Interest:
         return float(np.clip(0.75 * (1 - spot) + 0.35 * stage + word, 0, 1))
 
 
-# ---------------------------------------------------------------------------------------------- журнал
+# ---------------------------------------------------------------------------------------------- the journal
 def _line(d):
     return json.dumps(d, ensure_ascii=False)
 
@@ -541,7 +564,7 @@ def _parse(l):
 
 
 def _remove(l):
-    """Строка журнала после патча -> исходная: (строка или None — строки не было, была ли в ней рука)."""
+    """A row of the journal after the patch -> the original one: (the row or None — there was no row, whether the hand was in it)."""
     if '"arm' not in l or l.lstrip().startswith('#'):
         return l, False
     d = json.loads(l)
@@ -557,9 +580,9 @@ def _remove(l):
 
 
 def remove_hand(journal_rows):
-    """Журнал после патча -> исходный: строки с "arm_from" возвращаются к намерению (поля и порядок ключей — как были),
-    строки "arm_part" и ходы дорисовки "arm_fill" (Рм-4) уходят, из строки холста уходит "arm". Журнал без руки
-    возвращается как есть (те же строки)."""
+    """A journal after the patch -> the original one: the rows with "arm_from" return to the intention (the fields and the
+    order of the keys — as they were), the rows "arm_part" and the passes of finishing "arm_fill" (Rm-4) go, out of the row
+    of the canvas "arm" goes. A journal without the hand is returned as it is (the same rows)."""
     out, was = [], False
     for l in journal_rows:
         x, b_ = _remove(l)
@@ -573,7 +596,7 @@ def _forces(force, force_subjects):
     shared = FORCE if force is None else float(force)
     by = {str(k): float(v) for k, v in (force_subjects or {}).items()}
     if shared < 0 or any(v < 0 for v in by.values()) or not all(map(math.isfinite, [shared, *by.values()])):
-        raise ValueError('сила руки — число от 0: 0 — журнал как есть, 0,15 — по умолчанию, к 0,3 геометрия хода целиком от руки')
+        raise ValueError('the force of the hand — a number from 0: 0 — the journal as it is, 0.15 — the default, towards 0.3 the geometry of a pass is wholly the hand\'s')
     return shared, by
 
 
@@ -583,11 +606,12 @@ def _count(shared, by):
 
 
 def run_line(d, seed_stroke, hand, txt, interest, mark, shapes, px_mm, shared, by, wet_rows, count, lead_away, eye=None):
-    """Одна строка мазка или снятия (словарь) через руку — общий ход патча и живого письма (`рука.вживую`). Ответ:
-    (новые строки словарями — первая с "arm_from", дальше касания с "arm_part"; None) или (None, почему как есть).
-    `тек` — этап и объект от последней пометки, `интерес` — `Интерес`, `пометка` — сколько пометок выше, `формы` —
-    {имя кисти: форма}; `счёт` и `увод` (мм) пополняются. `глаз` (Рм-4, только вживую) — функция: ход -> что рука
-    делает иначе, увидев холст под ходом (`тормоз`, `точнее`, `легче` для `ЖиваяРука.ход`; допуск правит в самом ходе)."""
+    """One row of a pass or of a removal (a dict) through the hand — the common course of the patch and of live writing
+    (`hand.live`). The answer: (the new rows as dicts — the first with "arm_from", the further touches with "arm_part";
+    None) or (None, why as it is). `txt` — the stage and the object from the last mark, `interest` — `Interest`, `mark` —
+    how many marks above, `shapes` — {the name of a brush: the shape}; `count` and `lead_away` (mm) are filled up. `eye`
+    (Rm-4, only live) — a function: a pass -> what the hand does otherwise having seen the canvas under the pass (`slow`,
+    `truer`, `lighter` for `Livehand.stroke`; it corrects the tolerance in the pass itself)."""
     out = []
     path, why = vid_hoda(d)
     than = tool(d, shapes)
@@ -607,7 +631,7 @@ def run_line(d, seed_stroke, hand, txt, interest, mark, shapes, px_mm, shared, b
     with_ = (by.get(str(subject), shared) if subject is not None else shared) * MEASURE.get(than, 0.5)
     if with_ == 0:
         return None, 'force 0'
-    if path == 'core':                               # профиль по ходу: точки ядра, как их кладёт повтор, дальше — как сырые
+    if path == 'core':                               # a profile along the pass: the points of the core as the replay lays them, further — as the raw ones
         try:
             A = engine_core(d, seed_stroke)
         except ValueError:
@@ -621,8 +645,9 @@ def run_line(d, seed_stroke, hand, txt, interest, mark, shapes, px_mm, shared, b
         if stroke_t is not None:
             E = path_engine(d, seed_stroke)
         if stroke_t is not None and len(stroke_t['points']) >= 3:
-            # кривая по редким опорным точкам: цели руки — с гладкой кривой движка, а не сами опорные точки
-            # (дуги через них ломаются в точках, и ход выходил с изломом); нажим — как назвала модель
+            # a curve through rare control points: the goals of the hand — from the smooth curve of the engine and not the
+            # control points themselves (arcs through them break at the points, and the pass came out with a kink); the
+            # pressure — as the model named it
             along_curve, _ = intention_from_wet(E, d, px_mm, float(d.get('size', 16.0)))
             if along_curve is not None:
                 stroke_t = {**along_curve, 'pressure': stroke_t['pressure']}
@@ -637,19 +662,19 @@ def run_line(d, seed_stroke, hand, txt, interest, mark, shapes, px_mm, shared, b
         pieces, rec = hand.stroke_t(stroke_t, order=order, **(eye(stroke_t) if eye is not None else {}))
         hand.saw(rec)
     if not pieces or not all(np.isfinite(k_).all() for k_ in pieces):
-        return None, 'рука не провела'
+        return None, 'the hand did not lead it'
     limit = DRIFT_MM * with_ * px_mm if DRIFT_MM else None
     drift_px = (lambda where, m: hand.drag(where / px_mm, m / px_mm) * px_mm) if hand.drag is not None else None
     if path == 'targets':
         flat = shapes.get(d.get('brush')) == 'flat'
         base = {k: v for k, v in d.items() if k not in REMOVE}
         if 'seed' not in base:
-            base['seed'] = seed_stroke                    # ворс — с тем же сидом, что был у хода без руки
+            base['seed'] = seed_stroke                    # the hair — with the same seed as the pass without the hand had
         time_ = float(E[:, 3].sum()) / max(sum(float(k_[:, 3].sum()) for k_ in pieces), 1e-9) if E.shape[1] > 3 else 1.0
-        if len(pieces) > 1:                               # рука оторвалась по ходу: куски её, время — как у движка
+        if len(pieces) > 1:                               # the hand lifted off along the pass: the pieces are its, the time — as at the engine
             pieces, E = [np.column_stack([k_[:, :3], k_[:, 3] * time_, k_[:, 4:]]) for k_ in pieces], None
         for k, piece in enumerate(pieces):
-            # на малой силе плоскую доворачивает сам движок; инструменту углы кисти не нужны
+            # at a small force the engine itself turns the flat one; a tool needs no angles of the brush
             t_ = to_points(piece[:, :4] if 'tool' in d else piece if (flat and with_ >= 0.3) else piece[:, :6], px_mm)
             if E is not None and len(t_) >= 3:
                 at_ = []
@@ -667,13 +692,13 @@ def run_line(d, seed_stroke, hand, txt, interest, mark, shapes, px_mm, shared, b
     else:
         B = lead(A, idx, stroke_t, pieces, with_, px_mm, lead_away, tempo_hand(hand, rec), hand.drag)
         if not np.isfinite(B).all():
-            return None, 'рука не провела'
+            return None, 'the hand did not lead it'
         if path == 'core':
             remove = REMOVE + V_YADRO
             n_ = {k: v for k, v in d.items() if k not in remove}
             n_['core'] = [[round(v, 3) for v in p] for p in B.tolist()]
             if d.get('pressure_along') is not None and 'hand' not in d and 'tool' not in d:
-                n_['hand'] = True                         # с профилем нажима ход клался «нажим ведёт рука» — так и остаётся
+                n_['hand'] = True                         # with a profile of the pressure the pass was laid "the hand leads the pressure" — so it stays
             fields = {f: d[f] for f in remove if f in d}
         else:
             src = d[field]
@@ -692,8 +717,9 @@ def run_line(d, seed_stroke, hand, txt, interest, mark, shapes, px_mm, shared, b
 
 
 def _run(source, hand, shared, by, header, wet_rows, tape_band, count):
-    """Журнал через руку, строкой за строкой. `источник()` — новый проход по строкам исходного журнала (руки в них
-    уже нет); проходов два: что за журнал (кисти, объекты, этапы), затем сам патч. Генератор строк нового журнала."""
+    """A journal through the hand, row after row. `source()` — a new pass over the rows of the source journal (the hand is
+    already not in them); the passes are two: what the journal is (the brushes, the objects, the stages), then the patch
+    itself. A generator of the rows of the new journal."""
     interest, txt, is_canvas = Interest(), dict(stage=None, object=None), False
     for l in source():
         d = _parse(l)
@@ -707,7 +733,7 @@ def _run(source, hand, shared, by, header, wet_rows, tape_band, count):
     px_mm, shapes, mark, shift, inscribed = 8.0, {}, 0, 0, False
     txt = dict(stage=None, object=None)
     lead_away = []
-    if not is_canvas:                                 # журнал без строки холста: заголовок руки — заметкой первой строкой
+    if not is_canvas:                                 # a journal without a row of the canvas: the header of the hand — by a note of the first row
         yield _line({'note': 'hand', HEADER: header})
         shift, inscribed = 1, True
 
@@ -715,8 +741,9 @@ def _run(source, hand, shared, by, header, wet_rows, tape_band, count):
         count['as_is'] += 1
         count['why'][why] = count['why'].get(why, 0) + 1
         if 'seed' not in d:
-            # дерево сидов: повтор считает строки с теми же точками без своего "seed" — ходы руки из счёта ушли;
-            # прежний журнал: сид шёл от номера строки, а он сдвинут. Сид пишется, строка возвращается по "arm_from"
+            # the tree of the seeds: the replay counts the rows with the same points without its own "seed" — the passes of
+            # the hand went out of the count; at a former journal: the seed went from the number of the row, and it is
+            # shifted. The seed is written, the row is returned by "arm_from"
             if (seeds.on_output(d, txt) != own) if seeds.tree else bool(shift):
                 return _line({**d, 'seed': own, INTENTION: {'keys': list(d), 'fields': {}}})
         return l
@@ -771,10 +798,11 @@ def _header(human, grain, shared, by, who, wet_rows, tape_band):
 
 
 def rewrite(journal_rows, force=FORCE, human=None, grain=None, force_subjects=None, who='patch', wet_rows=True, tape_band=False):
-    """Строки журнала -> (строки нового журнала, счёт, рука). Строки — без перевода строки на конце. `сила` — число на
-    весь журнал, `сила_объектов` — {объект: сила}. `человек`, `зерно` — None: случайные, один раз; выбранные — в
-    `счёт['human']`, `счёт['grain']` и в строке холста. Сила 0 везде — те же строки (журнал без руки — как есть).
-    `сырые=False` — строки с готовыми точками ("core", "points") как есть; `лента=True` — лента с ошибкой места и угла."""
+    """The rows of a journal -> (the rows of the new journal, the count, the hand). The rows — without the newline at the
+    end. `force` — a number for the whole journal, `force_subjects` — {the object: the force}. `human`, `grain` — None:
+    random, once; the chosen ones — in `count['human']`, `count['grain']` and in the row of the canvas. The force 0
+    everywhere — the same rows (a journal without the hand — as it is). `wet_rows=False` — the rows with ready points
+    ("core", "points") as they are; `tape_band=True` — the tape with an error of the place and the angle."""
     shared, by = _forces(force, force_subjects)
     journal_rows, was_patch = remove_hand([l.rstrip('\n') for l in journal_rows])
     count = _count(shared, by)
@@ -791,7 +819,7 @@ def rewrite(journal_rows, force=FORCE, human=None, grain=None, force_subjects=No
 
 
 def _lines_file(path):
-    """Строки файла без перевода строки, как `текст.split('\\n')`: после последнего перевода строки — пустая."""
+    """The rows of a file without the newline, as `text.split('\\n')`: after the last newline — an empty one."""
     end = False
     with open(path, encoding='utf-8', newline='') as f:
         for l in f:
@@ -808,8 +836,8 @@ def _write(path, journal_rows):
 
 
 def rewrite_file(entry, output, force=FORCE, human=None, grain=None, force_subjects=None, who='patch', wet_rows=True, tape_band=False):
-    """То же, что `переписать`, из файла в файл строкой за строкой: большой журнал в память не грузится.
-    Ответ: (счёт, рука). Сила 0 и журнал без руки — файл копируется байт в байт."""
+    """The same as `rewrite`, from a file into a file row after row: a big journal is not loaded into memory. The answer:
+    (the count, the hand). The force 0 and a journal without the hand — the file is copied byte for byte."""
     shared, by = _forces(force, force_subjects)
     count = _count(shared, by)
 
@@ -838,18 +866,18 @@ def rewrite_file(entry, output, force=FORCE, human=None, grain=None, force_subje
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog='python3 -m рука.патч', description='Рука патчем: журнал мазков -> журнал, где ходы проведены рукой (кисть и инструменты, опорные и сырые точки). Движок не трогается; выход кладёт обычный повтор.')
+    ap = argparse.ArgumentParser(prog='python3 -m hand.patch', description='The hand by a patch: a journal of passes -> a journal where the passes are led by a hand (a brush and tools, control and raw points). The engine is not touched; the output is laid by an ordinary replay.')
     ap.add_argument('entry', help='journal .jsonl')
     ap.add_argument('output', help='a new journal .jsonl (not the same file)')
-    ap.add_argument('--force', type=float, default=FORCE, help='0 — журнал как есть; 0.15 — по умолчанию; к 0.3 геометрия хода целиком от руки; выше — размашистее')
-    ap.add_argument('--force-subject', action='append', default=[], metavar='NAME=NUMBER', help='своя сила объекту ("object" строки или пометки); можно несколько раз')
-    ap.add_argument('--human', type=int, default=None, help='число руки (постоянное: правша/левша, опора, уклон, размах, хват); без ключа — случайное')
-    ap.add_argument('--grain', type=int, default=None, help='поток случая этого раза; без ключа — случайное')
-    ap.add_argument('--without-wet', action='store_true', help='строки с готовыми точками ("core", "points") — как есть')
-    ap.add_argument('--tape_band', action='store_true', help='лента скотча — с малой ошибкой места и угла (без ключа — как есть)')
+    ap.add_argument('--force', type=float, default=FORCE, help='0 — the journal as it is; 0.15 — the default; towards 0.3 the geometry of a pass is wholly the hand\'s; above — wider')
+    ap.add_argument('--force-subject', action='append', default=[], metavar='NAME=NUMBER', help='its own force for an object (the "object" of a row or of a mark); may be repeated')
+    ap.add_argument('--human', type=int, default=None, help='the number of the hand (what is constant: right-handed/left-handed, the support, the slope, the reach, the grip); without the key — random')
+    ap.add_argument('--grain', type=int, default=None, help='the stream of chance of this run; without the key — random')
+    ap.add_argument('--without-wet', action='store_true', help='the rows with ready points ("core", "points") — as they are')
+    ap.add_argument('--tape_band', action='store_true', help='a band of tape — with a small error of the place and the angle (without the key — as it is)')
     a = ap.parse_args(argv)
     if os.path.abspath(a.entry) == os.path.abspath(a.output):
-        ap.error('вход и выход — один файл: журнал без руки нужен, чтобы пропатчить заново')
+        ap.error('the input and the output are one file: the journal without the hand is needed to patch it anew')
     by = {}
     for pair in a.force_subject:
         name, sign, value = pair.rpartition('=')
@@ -858,34 +886,34 @@ def main(argv=None):
         except ValueError:
             sign = ''
         if not sign or not name:
-            ap.error(f'--сила-объекта {pair!r}: нужно ИМЯ=ЧИСЛО, например лицо=0.1')
+            ap.error(f'--force-subject {pair!r}: NAME=NUMBER is needed, for example face=0.1')
     t0 = time.time()
     try:
         count, hand = rewrite_file(a.entry, a.output, a.force, a.human, a.grain, by, wet_rows=not a.without_wet, tape_band=a.tape_band)
     except ValueError as e:
         ap.error(str(e))
     if hand is None:
-        print(f'{a.output}: сила 0 — ' + ('рука снята, строки возвращены к исходным' if count['removed']
-                                         else 'журнал как есть, байт в байт; заголовок руки не пишется'))
+        print(f'{a.output}: the force 0 — ' + ('the hand is removed, the rows are returned to the original ones'
+                                             if count['removed'] else 'the journal as it is, byte for byte; the header of the hand is not written'))
         return 0
     zh_ = hand.journal
-    print(f'{a.output}: человек {count["human"]}, зерно {count["grain"]}, сила {count["force"]:g}'
-          + (', по объектам ' + ', '.join(f'{k}={v:g}' for k, v in count['force_subjects'].items()) if count['force_subjects'] else ''))
-    print(f'  рука: {hand.ch0.line()}')
+    print(f'{a.output}: the human {count["human"]}, the grain {count["grain"]}, the force {count["force"]:g}'
+          + (', by the objects ' + ', '.join(f'{k}={v:g}' for k, v in count['force_subjects'].items()) if count['force_subjects'] else ''))
+    print(f'  the hand: {hand.ch0.line()}')
     all_total = count['hand'] + count['as_is']
     names = {'targets': 'by control points', 'wet_rows': 'by raw points', 'core': 'with a pressure profile'}
-    print(f'  мазков рукой {count["hand"]} из {all_total} ({100 * count["hand"] / max(all_total, 1):.1f} %; строк {count["pieces"]}): '
+    print(f'  passes by the hand {count["hand"]} out of {all_total} ({100 * count["hand"] / max(all_total, 1):.1f} %; the rows {count["pieces"]}): '
           + ', '.join(f'{names[k]} {v}' for k, v in count['path_frac'].items()) + '; '
           + ', '.join(f'{k} {v}' for k, v in count['tools'].items()))
-    print(f'  как есть {count["as_is"]}' + (' (' + ', '.join(f'{k} {v}' for k, v in count['why'].items()) + ')' if count['why'] else '')
-          + (f', лент с ошибкой места {count["bands"]}' if a.tape_band else '')
-          + f', сеансов {count["sessions"]}, {time.time() - t0:.1f} с')
+    print(f'  as it is {count["as_is"]}' + (' (' + ', '.join(f'{k} {v}' for k, v in count['why'].items()) + ')' if count['why'] else '')
+          + (f', bands with an error of the place {count["bands"]}' if a.tape_band else '')
+          + f', sessions {count["sessions"]}, {time.time() - t0:.1f} s')
     if count['drift_mm']:
-        print(f'  увод от записанного пути: медиана {count["drift_mm"][0]:.2f} мм, 95 % ходов — до {count["drift_mm"][1]:.2f} мм')
+        print(f'  the drift from the written path: the median {count["drift_mm"][0]:.2f} mm, 95 % of the passes — up to {count["drift_mm"][1]:.2f} mm')
     if zh_:
         b = [z_['b'] for z_ in zh_]
-        print(f'  темп {np.mean(b):.2f} ({min(b):.2f}–{max(b):.2f}), усталость к концу {zh_[-1]["fatigue"]:.2f}')
-    print(f'  повтор: python3 -m кисть.повтор {a.output} --out лист.png; тот же журнал снова — те же ключи --человек, --зерно')
+        print(f'  the tempo {np.mean(b):.2f} ({min(b):.2f}–{max(b):.2f}), the fatigue towards the end {zh_[-1]["fatigue"]:.2f}')
+    print(f'  the replay: python3 -m brush.replay {a.output} --out sheet.png; the same journal again — the same keys --human, --grain')
     return 0
 
 
