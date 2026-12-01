@@ -1,30 +1,31 @@
-"""Журнал пишется сам (А-1): `Холст(…, журнал='лист.jsonl')` — каждый вызов холста и кисти, от которого зависят
-пиксели, идёт строкой JSONL в том виде, в каком её читает `кисть.повтор`. Своего кода записи модели не нужно.
+"""The journal writes itself (A-1): `Canvas(…, journal='sheet.jsonl')` — every call of the canvas and of the brush that
+the pixels depend on goes as a row of JSONL in the very shape in which `brush.replay` reads it. The model needs no code of
+its own to write it.
 
-Строки, которые пишет холст:
-    {"canvas": [ш, в], "ground": [r, g, b], "px_per_mm": …, "grain": [шаг мм, глубина, сид], "physics": ФИЗИКА}
-    {"brush": "k1", "def": {все поля Кисть}}             — кисть, как она есть (без файлов пресетов); снова — если поля менялись
-    {"brush": "k1", "wipe": true}                          — кисть вытерли (`кисть.вытереть()`)
-    {"brush": "k1", "dirt": [[…], […]]}                    — что на кончиках, если кисть испачкали вне этого холста
-    {"brush": "k1", "pick": [r, g, b], "layout": "bands"} — `кисть.набрать(…)` ("pick": null — набранного нет)
-    {"palette": "ochre", "color": [r, g, b], "paint": …}   — `х.палитра`: замес завели или поправили (М-1); мазок и набор
-                                                             замесом — с полем "swatch" (имя или список имён)
-    {"brush": "k1", "layer": …, "color": …, "core": [[x, y, нажим, dt, …], …], "seed": …, …}   — `мазок`: точки ядра как есть
-                                                             (точки `жест`, `путь_с_нажимом`, `тычок` и `нажим_вдоль` над ними —
-                                                             опорными: "ctrl", "size", … "pressure_along"; `путь.Ход`)
-    {"tool": "rag", "size": …, "core": …, "seed": …}    — `снять` ("rag", "scraper", "stylus")
-    {"dry": 0.5, "layer": …, "area": […]} · {"set": 0.5, …} · {"wet": 1.0, …} — `подсушить`, `схватить`, `размочить`
-    {"tool": "knife", "size": …, "core": …, "depth": …}   — `прижать` (срез высохшего ходом ножа)
-    {"mark": "text", "stage": …, "object": …, "intent": …} — `пометка`: этап или объект; повтор не исполняет
-    {"note": …}                                            — `заметка`: что угодно JSON (отвергнутое, замеры); повтор пропускает
-    {"saved": "этап4.npz", "counter": …, "brushes": …}     — `сохранить`: отсюда `Холст.загрузить(…, журнал=)` пишет дальше
-Состояние кисти пишется перед мазком, который его видит: строк wipe, dirt, pick столько, сколько нужно повтору; wipe —
-и у кисти, которую вытерли после хода, ничего на ней не оставившего (мастихин): так журнал один на любом числе ядер.
-У каждой строки из пометки берутся "stage" и "object" (пока не сменит следующая пометка), у мазка — ещё "intent".
+The rows the canvas writes:
+    {"canvas": [w, h], "ground": [r, g, b], "px_per_mm": …, "grain": [the step in mm, the depth, the seed], "physics": PHYSICS}
+    {"brush": "k1", "def": {every field of Brush}}        — the brush as it is (without preset files); again — if the fields changed
+    {"brush": "k1", "wipe": true}                          — the brush was wiped (`brush.wipe()`)
+    {"brush": "k1", "dirt": [[…], […]]}                    — what is on the tips, if the brush was dirtied outside this canvas
+    {"brush": "k1", "pick": [r, g, b], "layout": "bands"} — `brush.pick(…)` ("pick": null — nothing is picked)
+    {"palette": "ochre", "color": [r, g, b], "paint": …}   — `c.palette`: a mix was made or corrected (M-1); a pass and a
+                                                             picking with a mix — with the field "swatch" (a name or a list of names)
+    {"brush": "k1", "layer": …, "color": …, "core": [[x, y, the pressure, dt, …], …], "seed": …, …}   — `stroke`: the points of the core as they are
+                                                             (the points of `gesture`, `path_with_pressure`, `jab` and `pressure_along` over them —
+                                                             as their supports: "ctrl", "size", … "pressure_along"; `path.Stroke_t`)
+    {"tool": "rag", "size": …, "core": …, "seed": …}    — `remove` ("rag", "scraper", "stylus")
+    {"dry": 0.5, "layer": …, "area": […]} · {"set": 0.5, …} · {"wet": 1.0, …} — `dry`, `grab`, `soften`
+    {"tool": "knife", "size": …, "core": …, "depth": …}   — `press` (a cut of what dried by a pass of the knife)
+    {"mark": "text", "stage": …, "object": …, "intent": …} — `mark`: a stage or an object; replay does not execute it
+    {"note": …}                                            — `note`: anything JSON (what was rejected, measurements); replay skips it
+    {"saved": "stage4.npz", "counter": …, "brushes": …}    — `save`: from here `Canvas.load(…, journal=)` writes on
+The state of the brush is written before the pass that sees it: as many rows wipe, dirt, pick as replay needs; wipe — also
+at a brush that was wiped after a pass that left nothing on it (a palette knife): so the journal is one at any number of
+cores. Every row takes "stage" and "object" from the mark (until the next mark changes them), a pass — also "intent".
 
-Откат (`Холст.откатить`) обрезает файл до места снимка (А-5): проба с откатом журнал не меняет. `Холст.загрузить(…,
-журнал=)` обрезает журнал до строки "saved" и пишет дальше; срезанный хвост (М-12) — в `<журнал>.до_отката` (`.2`, … —
-старое не затирается) и строкой в stderr."""
+A rollback (`Canvas.rollback`) cuts the file down to the place of the snapshot (A-5): a trial with a rollback does not
+change the journal. `Canvas.load(…, journal=)` cuts the journal down to the row "saved" and writes on; the cut-off tail
+(M-12) — into `<journal>.until_rollback` (`.2`, … — the old one is not overwritten) and a line into stderr."""
 import json
 import os
 import sys
@@ -34,69 +35,75 @@ import numpy as np
 
 from .tool import wet_field, Loaded
 
-PHYSICS = 'Дл-2d_'   # версия физики мазка: правка физики, что меняет пиксели принятых журналов, меняет и её (И-4)
-# И-4: версии физики по порядку и что каждая поменяла в пикселях; новая версия — строкой в конец. До Ф-3 версию
-# не поднимали: журналы всех правок от `3dc98a6` до `b46970c` несут в заголовке `3dc98a6` (имена — их коммиты).
+PHYSICS = 'Дл-2d_'   # the version of the physics of a pass: an edit of the physics that changes the pixels of accepted journals changes it too (I-4)
+# I-4: the versions of the physics in order and what each changed in the pixels; a new version — as a line at the end.
+# Until F-3 the version was not raised: the journals of all the edits from `3dc98a6` to `b46970c` carry `3dc98a6` in the
+# header (the names are their commits). The labels are kept in the spelling of the release that wrote them into journals:
+# they are data of the files on disk, not names of the code.
 HISTORY_PHYSICS = (
-    ('3dc98a6', 'первая версия в заголовке журнала'),
-    ('a96081b', 'У-1: вытертая кисть (нагрузка 0) по сырому растушёвывает без цвета набора'),
-    ('0c942e4', 'Г-3: вытертая мягкая кисть ровняет сырое к бороздкам своего волоса'),
-    ('f733f9a', 'Г-2: свет картинки — белила под светом не серят'),
-    ('781bc69', 'касание: тычок — отпечаток пучка, ход короче ширины кисти — во всю ширину'),
-    ('1902811', 'касание-2: тычок узкой кисти с острым кончиком — пятном'),
-    ('bca5b96', 'Д-1-2: набранная кисть (`набрать`) — полная кисть один объём, сходит иначе'),
-    ('6cf60bc', 'Р-1: запас ворса набранной кисти в мм — на холсте не 8 px/мм кисть сходит на другом пути'),
-    ('b46970c', 'Ф-2: текучий ход (`ровно`, разбавитель) по сухой краске затекает в её низины'),
-    ('F-3', 'Ф-3: ход не ровняет сухую краску своего слоя под собой (рельеф сухого стоит); корку и полусухое — слабее'),
-    ('knife-1', 'мастихин: нож считается своим ядром (гладкая плоскость, вал по ходу, валики у боков, ком на отрыве, по сухому — только новая краска); сырая краска, согнанная кистью на соседнее место, несёт влажность места, откуда пришла'),
-    ('jab-2', 'Н-2: тычок круглой — круг пучка с бахромой кончиков (не стопка прядей); короткий ход до 1,5 ширины — кисть встаёт во всю ширину и под «остановкой», без тонкого места штрихом и ухода прядей с первого касания'),
-    ('Z-1', 'З-1: вытертая мягкая кисть (нагрузка 0) у края краски своего слоя и за ним — за краем не кладёт ничего (была плёнка без цвета по всему следу — серое на светлом нижнем слое); входя в краску с пустого места, не несёт в неё серого (капля брала цвет первого пикселя кромки); краска, согнанная ею на почти пустое место, несёт свой цвет. В сыром слое под всем следом — как было'),
-    ('D-7', 'Д-7: у пучка плоской кисти есть толщина (поле кисти `пучок_мм`; без поля — 0,225 ширины, 0,5–3 мм): на ребре (`касание` < 1) кисть повёрнута ребром к ходу — след сплошной полосой толщины пучка, ширится с нажимом и наклоном, ворс вдоль хода (были нити со щелью и до всей ширины к нажиму 0,85: клин ребром по нажиму); то же — `"rotation_along"` 90° (была линия 2 px); тычок плоской от `касания` не зависит. Плашмя, и на дугах, — как было бит в бит; прежнее ребро — `пучок_мм` 0'),
-    ('K_-14but_', 'К-14а: новый инструмент снятия — черенок (`"tool": "stylus"`): твёрдый круглый конец раздвигает сырое в валики, объём на холсте тот же. Пиксели прежних журналов те же бит в бит: прежний движок строки с черенком не знает'),
-    ('K_-14b_', 'К-14б: кисть из пучков — поля кисти `просветы`, `в_пучке`, `веер` (пресеты `веерная`, `растрёпанная`): ворс стоит пучками с просветами, ход кладёт линии пучков, тычок — их чёрточки; строка хода такой кистью несёт линии полем "lines". Пиксели прежних журналов те же бит в бит: без этих полей кисть — как была; прежний движок полей не знает'),
-    ('K_-14b_-2', 'К-14б-2: тычок кистью из пучков с толщиной пучка (`растрёпанная`) — пятна клоков: пучок ложится всей толщиной, как плоская той же ширины, и расходом своих кончиков сверх неё (были крапины по 2–8 px: толщина пучка в длину отпечатка не шла). Ходы такой кистью, веерная (`пучок_мм` 0) и кисти без `просветы` — как были бит в бит'),
-    ('Долг-f_', 'Долг-ф: живая краска (ход без цвета после `набрать`) расходится в ворсе по соседним гребням, как у скупо набранной (`запас`), и кончик кормится из ворса в меру остатка — кисть пустеет вся, а не серединой (были «рельсы»: две нити по краям и пустая середина), исход — сухой кистью по всей ширине; тычок круглой — без запаса гребня вдоль хода (бедный гребень клал щель через точку: узкая круглая 5–6 px — кольцом или «буквой» с дыркой); почти пустая мягкая кисть с краской у края краски слоя — цвет пустого места слоя и плёнки в тысячные мазка в каплю не идёт (как у вытертой, З-1; были серые крапины). Ходы с цветом плоской, круглой и щетины, тычки других кистей — как были'),
-    ('Nt-1', 'Нт-1: схват плёнки не выходит за 0–1 (был до 2,3, где плёнка под ходом становилась тоньше): по схватившемуся ход не прибавляет краску вместо того, чтобы снять её, толщина не растёт без предела. Пиксели меняются только на листах, где схват был больше 1; сохранённый лист с таким схватом читается с 1'),
-    ('Dl-2', 'Дл-2: скребок снимает по покрытию пикселя ходом (сколько площади пикселя кромка прошла за проход), а не произведением долей шагов: ход не на целом px и косой снимает до грунта (была плёнка по всей длине: начало на 0,25 px — 0,058 h, наклон 1° — 0,017). Валик за концами кромки и ком на подъёме — те же. Журналы прежних версий (в шапке "physics" до Дл-2) повтор считает прежним скребком бит в бит, шапка без "physics" — нынешним; тряпка, черенок, нож и мазки — как были. Дл-2б (та же версия, до поставки): полоса шага — между средними линиями кромки соседних шагов на месте пикселя, а не полоса в шаг пути по середине кромки: по дуге и у вершин ломаной внешняя половина кромки снимает до грунта (была гребёнка зубцами и дымка к внешнему краю: R 170, +9 px — 0,035 h); прямой — как был. Дл-2в (та же версия): половина полосы шага снимает пиксель только в полуширине кромки от пути её середины на этой половине шага: на крутом повороте (150°–179°) и ходе туда-обратно кромка не снимает впереди вершины, где её не было (был клин грунта до ~29 px); дуга, угол и прямой — как в Дл-2б'),
-    ('Дл-2g_', 'Дл-2г: скребок туда-обратно ровно на 180°: на шаге в вершине точного разворота направления хода не было (средняя разность соседних точек — ноль) — снималось всё окно шага, рамкой до ~29 px вокруг следа, где кромки не было, и снятое пропадало (разворот 180° — −251 из 50 018 h·px²). Теперь направление там — поперёк пришедшего хода, как у поворота на 180,01°: след кончается у вершины скруглением в полуширину кромки, как на 179°, краска на холсте. Журналы физики Дл-2 повтор считает с прежним разворотом бит в бит; ходы без точного разворота — как были'),
-    ('Дл-2d_', 'Дл-2д: черенок туда-обратно ровно на 180°: на шаге в вершине точного разворота направление хода (среднее по окну в поперечник конца) было ноль — конец раздвигал всё окно шага, рамкой до ~28 px вокруг борозды, где конца не было, и краска пропадала (разворот 180° при 12 px — −56 h·px²). Теперь направление там до сглаживания — поперёк пришедшего хода (`снятие._разворот`, как у скребка с Дл-2г): след кончается у вершины, как на 179,99° и 180,01°, краска на холсте. Журналы прежних версий повтор считает прежним черенком бит в бит; ходы без точного разворота, скребок, тряпка и нож — как были'),
+    ('3dc98a6', 'the first version in the header of the journal'),
+    ('a96081b', 'U-1: a wiped brush (the load 0) over wet paint stumps it without the colour of the picking'),
+    ('0c942e4', 'G-3: a wiped soft brush levels the wet towards the grooves of its own hair'),
+    ('f733f9a', 'G-2: the light of the picture — whites under the light do not grey'),
+    ('781bc69', 'the touch: a jab — the print of a tuft, a pass shorter than the width of the brush — into the whole width'),
+    ('1902811', 'touch-2: a jab of a narrow brush with a sharp tip — as a spot'),
+    ('bca5b96', 'D-1-2: a picked brush (`pick`) — a full brush of one volume, it goes empty otherwise'),
+    ('6cf60bc', 'R-1: the supply of the hair of a picked brush in mm — on a canvas that is not 8 px/mm the brush goes empty on another path'),
+    ('b46970c', 'F-2: a flowing pass (`even`, a thinner) over dry paint runs into its hollows'),
+    ('F-3', 'F-3: a pass does not level the dry paint of its own layer under itself (the relief of the dry stands); a crust and a half-dry — weaker'),
+    ('knife-1', 'the palette knife: the knife counts by its own core (a smooth plane, a bank along the pass, rollers at its sides, a clod at the lift-off, over the dry — only the new paint); wet paint driven by a brush onto a neighbouring place carries the wetness of the place it came from'),
+    ('jab-2', 'N-2: a jab of a round brush — the circle of the tuft with a fringe of tips (not a stack of strands); a short pass up to 1.5 of the width — the brush stands into the whole width even under a `stop`, without a thin place by the stroke and without the strands leaving at the first touch'),
+    ('Z-1', 'Z-1: a wiped soft brush (the load 0) at the edge of the paint of its own layer and beyond it — past the edge it lays nothing (there was a film without colour over the whole track — grey over a light lower layer); coming into the paint out of an empty place it carries no grey into it (the drop took the colour of the first pixel of the edge); the paint it drives onto an almost empty place carries its own colour. In a wet layer under the whole track — as it was'),
+    ('D-7', 'D-7: the tuft of a flat has a thickness (the brush field `tuft_mm`; without the field — 0.225 of the width, 0.5–3 mm): on its edge (`touch` < 1) the brush is turned edge-on to the pass — the track is a solid band of the thickness of the tuft, it widens with the pressure and the tilt, the hair along the pass (there were threads with a gap and up to the whole width by the pressure 0.85: a wedge edge-on by the pressure); the same — `"rotation_along"` 90° (there was a line of 2 px); a jab of the flat does not depend on `touch`. Flat, and on arcs, — as it was, bit for bit; the former edge — `tuft_mm` 0'),
+    ('K_-14but_', 'K-14a: a new tool of removal — the stylus (`"tool": "stylus"`): a hard round end pushes the wet aside into rollers, the volume on the canvas is the same. The pixels of former journals are the same bit for bit: the former engine does not know rows with a stylus'),
+    ('K_-14b_', 'K-14b: a brush of tufts — the brush fields `tufts`, `in_tuft`, `fan` (the presets `fan`, `ragged`): the hair stands in tufts with gaps, a pass lays the lines of the tufts, a jab — their dashes; a row of a pass with such a brush carries the lines in the field "lines". The pixels of former journals are the same bit for bit: without these fields the brush is as it was; the former engine does not know the fields'),
+    ('K_-14b_-2', 'K-14b-2: a jab with a brush of tufts that have a thickness (`ragged`) — spots of clumps: a tuft lies with its whole thickness, as a flat of the same width, and with the spend of its tips beyond it (there were specks of 2–8 px: the thickness of the tuft did not go into the length of the print). The passes with such a brush, the `fan` one (`tuft_mm` 0) and brushes without `tufts` — as they were, bit for bit'),
+    ('Долг-f_', 'Debt-f: live paint (a pass without colour after `pick`) spreads in the hair over the neighbouring ridges, as at a sparely picked one (`supply`), and the tip is fed from the hair to the measure of the remainder — the brush empties as a whole and not in its middle (there were \'rails\': two threads at the edges and an empty middle), the outcome — as of a dry brush over the whole width; a jab of the round one — without the supply of a ridge along the pass (a poor ridge laid a gap through the point: a narrow round of 5–6 px — as a ring or as a \'letter\' with a hole); an almost empty soft brush with paint at the edge of the paint of the layer — the colour of the empty place of the layer and of the film in the thousandths of the pass does not go into the drop (as at a wiped one, Z-1; there were grey specks). The passes with colour of the flat, the round and the bristle, the jabs of other brushes — as they were'),
+    ('Nt-1', 'Nt-1: the grab of the film does not leave 0–1 (it went up to 2.3, where the film under the pass became thinner): over what has grabbed, a pass adds paint instead of taking it off, the thickness does not grow without a limit. The pixels change only on sheets where the grab was above 1; a saved sheet with such a grab is read with 1'),
+    ('Dl-2', 'Dl-2: the scraper takes off by the coverage of a pixel by the pass (how much of the area of the pixel the edge went over in a step) and not by the product of the shares of the steps: a pass not on a whole px and a slanting one take off down to the ground (there was a film over the whole length: the start at 0.25 px — 0.058 h, a tilt of 1° — 0.017). The roller past the ends of the edge and the clod at the lift — the same. The journals of former versions (with "physics" in the header before Dl-2) replay counts with the former scraper bit for bit, a header without "physics" — with the current one; the rag, the stylus, the knife and the passes — as they were. Dl-2b (the same version, before the release): the band of a step is between the middle lines of the edge of neighbouring steps at the place of the pixel and not a band of one step of the path at the middle of the edge: along an arc and at the vertices of a polyline the outer half of the edge takes off down to the ground (there was a comb of teeth and a haze towards the outer edge: R 170, +9 px — 0.035 h); a straight one — as it was. Dl-2c (the same version): half of the band of a step takes off a pixel only within a half-width of the edge from the path of its middle at that half of the step: on a sharp turn (150°–179°) and on a pass back and forth the edge does not take off ahead of the vertex where it was not (there was a wedge of the ground up to ~29 px); an arc, a corner and a straight one — as in Dl-2b'),
+    ('Дл-2g_', 'Dl-2d: the scraper back and forth exactly 180°: at the step at the vertex of an exact turnaround there was no direction of the pass (the mean difference of neighbouring points — zero) — the whole window of the step was taken off, with a frame up to ~29 px around the track, where there was no edge, and what was taken off vanished (a turnaround of 180° — −251 out of 50 018 h·px²). Now the direction there is across the pass that came in, as at a turn of 180.01°: the track ends at the vertex with a rounding of half the width of the edge, as at 179°, the paint on the canvas. The journals of the physics of Dl-2 replay counts with the former turnaround bit for bit; passes without an exact turnaround — as they were'),
+    ('Дл-2d_', 'Dl-2e: the stylus back and forth exactly 180°: at the step at the vertex of an exact turnaround the direction of the pass (the mean over the window of the diameter of the end) was zero — the end pushed apart the whole window of the step, with a frame up to ~28 px around the furrow, where there was no end, and the paint vanished (a turnaround of 180° at 12 px — −56 h·px²). Now the direction there, before the smoothing, is across the pass that came in (`removal._turnaround`, as at the scraper since Dl-2d): the track ends at the vertex, as at 179.99° and 180.01°, the paint on the canvas. The journals of former versions replay counts with the former stylus bit for bit; passes without an exact turnaround, the scraper, the rag and the knife — as they were'),
 )
 
 
 def previous_scraper(version):
-    """Дл-2: журнал физики `версия` считает скребок прежним счётом (до Дл-2) — версия из истории раньше Дл-2. Шапка без
-    "physics" (журнал, написанный рукой) и неизвестная версия (другой движок, новее) — нынешним, как прочая физика."""
+    """Dl-2: a journal of the physics `version` counts the scraper by the former count (before Dl-2) — a version of the
+    history earlier than Dl-2. A header without "physics" (a journal written by hand) and an unknown version (another
+    engine, a newer one) — by the current one, as the rest of the physics."""
     names = [in_ for in_, _ in HISTORY_PHYSICS]
     return version in names[:names.index('Dl-2')]
 
 
 def previous_turnaround(version):
-    """Дл-2г: журнал физики `версия` считает шаг точного разворота скребка прежним счётом (без направления) — версия
-    из истории раньше Дл-2г. Шапка без "physics" и неизвестная версия — нынешним."""
+    """Dl-2d: a journal of the physics `version` counts the step of an exact turnaround of the scraper by the former count
+    (without a direction) — a version of the history earlier than Dl-2d. A header without "physics" and an unknown
+    version — by the current one."""
     names = [in_ for in_, _ in HISTORY_PHYSICS]
     return version in names[:names.index('Дл-2g_')]
 
 
 def previous_stylus(version):
-    """Дл-2д: журнал физики `версия` считает шаг точного разворота черенка прежним счётом (без направления) — версия
-    из истории раньше Дл-2д. Шапка без "physics" и неизвестная версия — нынешним."""
+    """Dl-2e: a journal of the physics `version` counts the step of an exact turnaround of the stylus by the former count
+    (without a direction) — a version of the history earlier than Dl-2e. A header without "physics" and an unknown
+    version — by the current one."""
     names = [in_ for in_, _ in HISTORY_PHYSICS]
     return version in names[:names.index('Дл-2d_')]
 
 
 def difference_physics(version):
-    """Что сказать, когда журнал записан физикой `версия`, а у движка `ФИЗИКА`: что поменялось с тех пор."""
+    """What to say when a journal was written by the physics `version` and the engine has `PHYSICS`: what has changed
+    since then."""
     names = [in_ for in_, _ in HISTORY_PHYSICS]
     if version not in names:
-        return (f'журнал записан физикой {version}, у движка {PHYSICS}: этой версии движок не знает (журнал с другого '
-                'движка или новее этого) — пиксели могут разойтись с листом')
+        return (f'the journal was written by the physics {version}, the engine has {PHYSICS}: the engine does not know this '
+                'version (a journal of another engine or a newer one) — the pixels may part from the sheet')
     after = HISTORY_PHYSICS[names.index(version) + 1:]
-    return (f'журнал записан физикой {version}, у движка {PHYSICS}: пиксели разойдутся с листом; с тех пор — '
-            + '; '.join(f'{in_}: {what}' for in_, what in after))
+    return (f'the journal was written by the physics {version}, the engine has {PHYSICS}: the pixels will part from the '
+            'sheet; since then — ' + '; '.join(f'{in_}: {what}' for in_, what in after))
 
 
 def to_json(v):
-    """Числа numpy и кортежи -> то, что json пишет точно (float — repr, назад тот же бит)."""
+    """numpy numbers and tuples -> what json writes exactly (a float — as repr, back the same bit)."""
     if isinstance(v, np.ndarray):
         return v.tolist()
     if isinstance(v, (np.floating,)):
@@ -116,12 +123,12 @@ def _kind(rgb):
 
 
 def color_lines(color):
-    """Цвет вызова (`мазок`, `набрать`) -> поля строки журнала: "color" или "colors" и "paint" (вид краски одной или
-    списком — по краске набора). None — "color": null (мазок набранной краской)."""
+    """The colour of a call (`stroke`, `pick`) -> the fields of a row of the journal: "color" or "colors" and "paint" (the
+    look of the paint as one or as a list — per paint of the picking). None — "color": null (a pass of picked paint)."""
     if color is None:
         return {'color': None}
     from .palette import color_names
-    names = color_names(color)         # М-1: мазок замесом палитры — рядом с цветом имя ("swatch")
+    names = color_names(color)         # M-1: a pass with a mix of the palette — the name next to the colour ("swatch")
     d_ = _color_lines(color)
     if names is not None:
         d_['swatch'] = names
@@ -145,7 +152,7 @@ def _color_lines(color):
         elif len(eh) == 4:
             rgb, share = eh[:3], eh[3]
         else:
-            rgb, share = src, 1.0          # долг Нт-5: вид краски без доли — в "paint" (`_вид` у самой краски)
+            rgb, share = src, 1.0          # debt Nt-5: the look of a paint without a share — into "paint" (`kind` of the paint itself)
         paints.append([to_json(v) for v in list(rgb)[:3]] + [to_json(share)])
         views.append(_kind(rgb) or 'opaque')
     d_ = {'colors': paints}
@@ -155,9 +162,10 @@ def _color_lines(color):
 
 
 def _mark_medium(paints):
-    """Долг 3 Нт-5: метка медиума набранного (`инструмент.разобрать_цвет`) — поле "pick_medium" строки "pick_linear":
-    true — одна краска, и она медиум (`краски.медиум`, Ф-2: недомеса прядей нет); список по краскам набора
-    (`краски.без_пигмента`, Нт-5: медиум в 'mixed_in' разбавляет, а не белит). Метки нет — поля нет (строка как прежде)."""
+    """Debt 3 of Nt-5: the mark of the medium of the picking (`tool.parse_color`) — the field "pick_medium" of the row
+    "pick_linear": true — one paint, and it is the medium (`paint.medium`, F-2: there is no bad-mixing of strands); a list
+    per paint of the picking (`paint.without_pigment`, Nt-5: a medium at 'mixed_in' dilutes and does not whiten). No mark
+    — no field (the row as before)."""
     if getattr(paints, 'medium', False):
         return {'pick_medium': True}
     without = getattr(paints, 'without_pigment', None)
@@ -165,8 +173,8 @@ def _mark_medium(paints):
 
 
 def s_metkoi_mediuma(paints, label):
-    """Долг 3 Нт-5: краски набранного (список пар), прочитанные из "pick_linear" или состояния повтора, — с меткой
-    медиума `метка` ("pick_medium": true, список по краскам или None — метки нет, краски как есть)."""
+    """Debt 3 of Nt-5: the paints of a picking (a list of pairs), read out of "pick_linear" or the state of a replay — with
+    the mark of the medium `label` ("pick_medium": true, a list per paint or None — no mark, the paints as they are)."""
     if label is None:
         return paints
     from .tool import _Paints
@@ -176,20 +184,21 @@ def s_metkoi_mediuma(paints, label):
         paints.medium = True
     else:
         if len(label) != len(paints):
-            raise ValueError(f'"pick_medium" списком — по метке на каждую краску "pick_linear" ({len(paints)})')
+            raise ValueError(f'"pick_medium" as a list — one mark per paint of "pick_linear" ({len(paints)})')
         paints.without_pigment = tuple(bool(m_) for m_ in label)
     return paints
 
 
 class Journal:
-    """Файл журнала одного холста. Пишет строки, помнит кисти (имя, поля, что на кончиках по журналу), место для отката."""
+    """The journal file of one canvas. It writes rows, remembers the brushes (the name, the fields, what is on the tips by
+    the journal), and the place for a rollback."""
 
     def __init__(self, path, canvas, continue_=None):
         self.path = os.fspath(path)
         self.pause = 0
-        self.brushes = {}          # id(кисть) -> [кисть, имя, поля, остаток по журналу, краска по журналу, вытираний кисти на прошлом ходе (None — после строки о вытирании)]
-        self.number = 0           # последняя выданная кисть «кN»
-        self.line_count = 0           # К-3: строк в файле — номер последней (мазок помнит по нему свою рамку, `Холст.править`)
+        self.brushes = {}          # id(brush) -> [the brush, the name, the fields, the remainder by the journal, the paint by the journal, the wipes of the brush at the last pass (None — after a row about a wipe)]
+        self.number = 0           # the last brush name given out, 'k_N'
+        self.line_count = 0           # K-3: the rows in the file — the number of the last one (a pass remembers its frame by it, `Canvas.edit`)
         self.stage = self.subject = None
         if continue_ is None:
             self._f_ = open(self.path, 'wb')
@@ -201,18 +210,18 @@ class Journal:
             header['physics'] = PHYSICS
             if canvas.seed:
                 header['seed'] = canvas.seed
-            header['seeds'] = 'tree'      # А-9: строка без "seed" берёт сид из листа, этапа, объекта и своих точек
+            header['seeds'] = 'tree'      # A-9: a row without a "seed" takes the seed out of the sheet, the stage, the object and its own points
             if getattr(canvas, '_hand', None) is not None:
-                header['arm'] = canvas._hand.header()    # Рм-3: ручка руки (`рука.json`); повтор поле не читает
+                header['arm'] = canvas._hand.header()    # Rm-3: the handle of the hand (`hand.json`); replay does not read the field
             self.line(header)
         else:
             self._continue(*continue_)
 
     def _continue(self, npz, counter):
-        """Журнал холста, взятого из `npz`: обрезать после строки {"saved": имя файла, "counter": счётчик} (последней
-        такой) и писать дальше."""
+        """The journal of a canvas taken out of an `npz`: cut it after the row {"saved": the file name, "counter": the
+        counter} (the last such one) and write on."""
         if not os.path.exists(self.path):
-            raise ValueError(f'журнал {self.path}: файла нет — продолжать нечего')
+            raise ValueError(f'journal {self.path}: there is no file — there is nothing to continue')
         name = os.path.basename(os.fspath(npz))
         spot, first = None, None
         with open(self.path, 'rb') as f:
@@ -227,11 +236,11 @@ class Journal:
                     if z_.get('saved') == name and z_.get('counter') == counter:
                         spot = (byte, z_, line_count)
         if (first or {}).get('physics') != PHYSICS:
-            raise ValueError(f'журнал {self.path}: физика {(first or {}).get("physics")}, у движка {PHYSICS} — '
-                             'продолжать этот лист этим движком нельзя')
+            raise ValueError(f'journal {self.path}: the physics {(first or {}).get("physics")}, the engine has {PHYSICS} — '
+                             'this sheet cannot be continued by this engine')
         if spot is None:
-            raise ValueError(f'журнал {self.path}: нет строки {{"saved": "{name}"}} со счётчиком {counter} — '
-                             'холст сохранён не с этим журналом или журнал обрезан раньше')
+            raise ValueError(f'journal {self.path}: there is no row {{"saved": "{name}"}} with the counter {counter} — '
+                             'the canvas was not saved with this journal or the journal was cut earlier')
         byte, z_, self.line_count = spot
         self._save_tail(byte, name)
         self._f_ = open(self.path, 'r+b')
@@ -241,8 +250,9 @@ class Journal:
         self.stage, self.subject = z_.get('stage'), z_.get('object')
 
     def _save_tail(self, byte, name):
-        """М-12: строки журнала после точки сохранения `имя` (с байта `байт`) — до обрезки в `<журнал>.до_отката` (есть —
-        `.до_отката.2`, `.3`, …: прежняя копия не затирается) байт в байт и строка в stderr. Хвоста нет — ничего."""
+        """M-12: the rows of the journal after the point of saving `name` (from the byte `byte`) — before the cut into
+        `<journal>.until_rollback` (there is — `.until_rollback.2`, `.3`, …: the former copy is not overwritten) byte for
+        byte and a line into stderr. No tail — nothing."""
         if os.path.getsize(self.path) <= byte:
             return None
         with open(self.path, 'rb') as f:
@@ -256,12 +266,11 @@ class Journal:
             f.flush()
             os.fsync(f.fileno())
         line_count = sum(1 for s in tail.splitlines() if s.strip())
-        sl = 'line' if line_count % 10 == 1 and line_count % 100 != 11 else \
-            'journal_rows' if 2 <= line_count % 10 <= 4 and not 12 <= line_count % 100 <= 14 else 'line_count'
-        print(f'журнал обрезан до {name}: {line_count} {sl} после неё — в {copy}', file=sys.stderr, flush=True)
+        sl = 'line' if line_count % 10 == 1 and line_count % 100 != 11 else 'lines'
+        print(f'the journal is cut down to {name}: {line_count} {sl} after it — into {copy}', file=sys.stderr, flush=True)
         return copy
 
-    # ------------------------------------------------------------------ запись
+    # ------------------------------------------------------------------ writing
     def line(self, d_):
         self._f_.write(json.dumps(d_, ensure_ascii=False, separators=(', ', ': ')).encode('utf-8') + b'\n')
         self._f_.flush()
@@ -279,8 +288,9 @@ class Journal:
         return d_
 
     def brush(self, k_):
-        """Имя кисти в журнале; перед мазком — строки, без которых повтор не придёт к той же кисти: определение (первый
-        раз и после правки полей), вытирание, грязь с другого холста, набранная краска."""
+        """The name of the brush in the journal; before a pass — the rows without which replay will not come to the same
+        brush: the definition (the first time and after an edit of the fields), a wipe, dirt from another canvas, the
+        picked paint."""
         z_ = self.brushes.get(id(k_))
         fields = asdict(k_)
         if z_ is None:
@@ -291,13 +301,13 @@ class Journal:
             self.line({'brush': z_[1], 'def': to_json(fields)})
             z_[2] = fields
         kr = k_._paint
-        if kr is not z_[4] and (isinstance(kr, Loaded) or isinstance(z_[4], Loaded)):      # Д-1: живая краска — своими строками
-            if kr is None and wet_field(k_, '_left') is None:      # Нт-2: промытая — ядра не ждать (досчёт сырого None не меняет)
+        if kr is not z_[4] and (isinstance(kr, Loaded) or isinstance(z_[4], Loaded)):      # D-1: live paint — by its own rows
+            if kr is None and wet_field(k_, '_left') is None:      # Nt-2: rinsed — do not wait for the cores (the recount of the wet does not change None)
                 self.line({'rinse': z_[1]})
                 z_[3] = z_[4] = z_[5] = None
             elif isinstance(kr, Loaded):
                 pick = getattr(k_, '_pick', None)
-                s_nabora = bool(kr.deeds) and kr.deeds[0][0] in ('load', 'rinse') and pick is not None and pick[2] is kr   # дела начаты набором (или промывкой перед ним): от прежнего на кисти не зависят
+                s_nabora = bool(kr.deeds) and kr.deeds[0][0] in ('load', 'rinse') and pick is not None and pick[2] is kr   # the deeds began with a picking (or a rinse before it): they do not depend on the former thing on the brush
                 if s_nabora or (kr.deeds and kr.from2 is z_[4]):
                     for case in kr.deeds:
                         if case[0] == 'load':
@@ -310,7 +320,7 @@ class Journal:
                             self.line({case[0]: z_[1]})
                             if wet_field(k_, '_left') is None:
                                 z_[3] = z_[5] = None
-                else:                             # загрузка пришла не делами после хода этого журнала (ход на другом холсте, откат чужого снимка): как есть
+                else:                             # the load came not by deeds after a pass of this journal (a pass on another canvas, a rollback of somebody's snapshot): as it is
                     paints, layout = kr
                     self.line({'brush': z_[1], 'pick_linear': [[to_json(c), float(d_)] for c, d_ in paints],
                                  'pick_cover': getattr(paints, 'turbidity', None), **_mark_medium(paints),
@@ -319,12 +329,12 @@ class Journal:
                 z_[4] = kr
         wet_data = wet_field(k_, '_left')
         wiped = wet_data is None and z_[5] is not None and z_[5] != k_.__dict__.get('_wipes', 0)
-        if wet_data is not z_[3] or wiped:                 # 2б: мазок этого холста, что ещё считается на ядрах, — тот же объект-метка
-            ost = None if wet_data is None else k_._left  # (мазок другого холста — досчитывается); Нт-2: вытертая — ядра не ждать:
-                                                         # досчитанный мазок пишет остаток кисти, только если в ней его метка.
-                                                         # Хвост Нт-3: вытерли после хода — строка wipe и тогда, когда ход
-                                                         # ничего на кисти не оставил (мастихин): на ядрах его остатка ещё нет,
-                                                         # а журнал на любом числе ядер — один
+        if wet_data is not z_[3] or wiped:                 # 2b: a pass of this canvas that is still counted on the cores — the same object as the label
+            ost = None if wet_data is None else k_._left  # (a pass of another canvas — being recounted); Nt-2: a wiped one — do not wait for the cores:
+                                                         # a recounted pass writes the remainder of the brush only if its label is in it.
+                                                         # The tail of Nt-3: it was wiped after a pass — a row wipe even then, when the pass
+                                                         # left nothing on the brush (a palette knife): on the cores its remainder is not yet there,
+                                                         # and the journal at any number of cores is one
             if ost is None:
                 self.line({'brush': z_[1], 'wipe': True})
             else:
@@ -340,7 +350,7 @@ class Journal:
                 peak.update(polya_cveta)
                 peak['layout'] = pick[1]
                 self.line(peak)
-            else:                                 # краска на кисти пришла не через `набрать` (откат чужого снимка): как есть
+            else:                                 # the paint on the brush came not through `pick` (a rollback of somebody's snapshot): as it is
                 paints, layout = k_._paint
                 self.line({'brush': z_[1], 'pick_linear': [[to_json(c), float(d_)] for c, d_ in paints],
                              'pick_cover': getattr(paints, 'turbidity', None), **_mark_medium(paints), 'layout': layout})
@@ -350,17 +360,18 @@ class Journal:
     def after_stroke(self, k_):
         z_ = self.brushes[id(k_)]
         z_[3], z_[4] = wet_field(k_, '_left'), k_._paint
-        z_[5] = k_.__dict__.get('_wipes', 0)          # ход был: вытирание после него — строкой wipe (хвост Нт-3)
+        z_[5] = k_.__dict__.get('_wipes', 0)          # there was a pass: a wipe after it — by the row wipe (the tail of Nt-3)
 
     def computed(self, k_, label, left):
-        """2б: мазок кисти досчитан на ядрах — вместо его метки журнал помнит то, что осталось на кисти."""
+        """2b: a pass of the brush is recounted on the cores — instead of its label the journal remembers what is left on the
+        brush."""
         z_ = self.brushes.get(id(k_))
         if z_ is not None and z_[3] is label:
             z_[3] = left
 
-    # ------------------------------------------------------------------ откат
+    # ------------------------------------------------------------------ rollback
     def spot(self):
-        """Где журнал сейчас: для снимка холста."""
+        """Where the journal is now: for a snapshot of the canvas."""
         return (self._f_.tell(), self.number, self.stage, self.subject,
                 {k_: list(z_) for k_, z_ in self.brushes.items()}, self.line_count)
 
@@ -372,8 +383,8 @@ class Journal:
         self.brushes = {k_: list(z_) for k_, z_ in brushes.items()}
 
     def saved(self, path, counter):
-        """Строка {"saved": имя файла, "counter": счётчик мазков, "brushes": сколько кистей названо}: с неё
-        `Холст.загрузить(…, журнал=)` продолжит журнал. Повтор её пропускает."""
+        """The row {"saved": the file name, "counter": the count of passes, "brushes": how many brushes were named}: from it
+        `Canvas.load(…, journal=)` will continue the journal. Replay skips it."""
         self.line(self._intention({'saved': os.path.basename(os.fspath(path)), 'counter': int(counter), 'brushes': self.number}))
 
     def close(self):
