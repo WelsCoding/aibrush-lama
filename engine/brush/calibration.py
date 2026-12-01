@@ -1,38 +1,46 @@
-"""5е, 5е-2 (В-1, В-2, В-7): калибровка покрытия — таблица одиночного хода по сухому грунту и обратная функция.
+"""5e, 5e-2 (B-1, B-2, B-7): the calibration of coverage — the table of a single pass over dry ground and its inverse
+function.
 
-Таблица `калибровка.json` рядом с модулем: пресет × ширина (мм) × нагрузка × нажим × вид краски × разбавитель (0, 0,3, 0,5, 0,7, 1) →
-покрытие (1 − просвет грунта, как у `х.просвет`), толщина плёнки (единицы h, как `Слой.толщина`), доля полосы с краской
-(1 − просветы: место, где покрытие не ниже половины тела). Узел — прямой ход 45 мм на чистом холсте 400×200 при 8 px/мм,
-грунт (166, 146, 129), путь `путь_с_нажимом` со входом и сходом в полширины; меряется полоса посередине: средняя
-половина хода по длине (22,5 мм), внутренние 80 % ширины следа (`о.ширина`) поперёк. Число узла — среднее восьми сидов (кисть уже 2,5 мм — 32: её ход по сиду гуляет на 20–30 %); `разброс` — σ
-одиночного хода по сиду.
+The table `calibration.json` next to the module: preset × width (mm) × load × pressure × the look of the paint ×
+thinner (0, 0.3, 0.5, 0.7, 1) → the coverage (1 − the gap of the ground, as at `gap.gap_map`), the thickness of the film
+(units of h, as `Layer.thickness`), the share of the band with paint (1 − the gaps: the place where the coverage is not
+below half of the body). A node — a straight pass of 45 mm on a clean canvas of 400×200 at 8 px/mm, the ground
+(166, 146, 129), the path `path_with_pressure` with an entry and an exit of half a width; the band in the middle is
+measured: the middle half of the pass along its length (22.5 mm), the inner 80 % of the width of the track across. The
+number of a node — the mean of eight seeds (a brush already 2.5 mm wide — of 32: its pass by a seed wanders by 20–30 %);
+`spread` — the σ of a single pass by a seed.
 
-Цвет краски (5е-2). Кроющая густая кроет телом — её покрытие от цвета не зависит. Прозрачная, полукроющая и любая
-краска с разбавителем 1 пропускают свет сквозь плёнку (`пропуск` слоя = цвет плёнки в степени её толщины), и светлая
-пропускает больше тёмной: при той же нагрузке она кроет слабее в 2–5 раз. Укладка хода (покрытие и толщина слоя, тон
-прядей) от цвета не зависит — бит в бит; поэтому узел снимается одной краской (70, 80, 110), а в таблице, кроме её
-покрытия, лежит `сквозь`: просвет того же хода, пересчитанный по пикселям формулой `х.просвет` для серых красок с
-линейным светом exp(s), s — `СЕТКА`. Просвет краски цвета (r, g, b) — сумма по каналам с весом яркости значений этой
-кривой при s = ln канала. У жидкой краски (разбавитель 1) тон прядей сходится пигментной смесью, и светлая краска от
-этого темнеет, а тёмная нет: узел жидкой повторяется серыми красками `УРОВНИ` (сиды `СИДЫ_СДВИГА`), в таблице — `сдвиг`
-ln света светлого канала. Не кроющей краске `нагрузка_для` и `по_таблице` без `цвет=` отвечают ошибкой.
+The colour of the paint (5e-2). An opaque heavy one covers with its body — its coverage does not depend on the colour. A
+transparent one, a semi-opaque one and any paint with the thinner 1 let the light through the film (`pass` of the layer =
+the colour of the film to the power of its thickness), and a light one lets more through than a dark one: at the same
+load it covers 2–5 times weaker. The laying of a pass (the coverage and the thickness of the layer, the tone of the
+strands) does not depend on the colour — bit for bit; that is why a node is measured with one paint (70, 80, 110), and
+the table, besides its coverage, holds `through`: the gap of the same pass, recounted over the pixels by the formula of
+`gap.gap_map` for grey paints with the linear light exp(s), s — `GRID`. The gap of a paint of the colour (r, g, b) — the sum
+over the channels with the weight of the brightness of the values of that curve at s = ln of the channel. At a liquid
+paint (the thinner 1) the tone of the strands comes together by a pigment mixture, and a light paint darkens from it and
+a dark one does not: the node of the liquid one is repeated with the grey paints `LEVELS` (the seeds `SEEDS_SHIFT`), and
+the table holds `shift` of the ln light of the light channel. To a non-covering paint `load_for` and `along_table` without
+`color=` answer with an error.
 
-Между узлами — интерполяция: покрытие и доля по log нагрузки (покрытие не кроющей — по log оптической глубины
-плёнки, `_глубина`), толщина по самой нагрузке; по log ширины, по нажиму. Обратная — `нагрузка_для`: по кривой
-покрытия от нагрузки при ширине, нажиме, виде и разбавителе кисти; вне таблицы и недостижимое — `ValueError` словами
-с ближайшим достижимым.
+Between the nodes — interpolation: the coverage and the share by the log of the load (the coverage of a non-covering one —
+by the log of the optical depth of the film, `_depth`), the thickness by the load itself; by the log of the width, by the
+pressure. The inverse — `load_for`: by the curve of the coverage against the load at the width, the pressure, the look and
+the thinner of the brush; outside the table and the unreachable — a `ValueError` in words with the nearest reachable one.
 
-Пересчёт — `python3 -m кисть.калибровка --пересчитать [--процессов 16]`; в таблице — `хеш` физики, с которой она снята
-(код укладки, чисел, кисти, путей и замера узла без комментариев и строк описания, и пресеты). `--сверить` — хеш и
-живые ходы на узлах против таблицы. Тест `тесты/test_калибровка_5е.py` падает, если таблица разошлась с ядром.
+The recomputation — `python3 -m brush.calibration --recompute [--processes 16]`; the table holds the `hash_` of the physics
+it was measured with (the code of the laying, of the numbers, of the brush, of the paths and of the measurement of a node
+without comments and description strings, and the presets). `--verify` — the hash and live passes at the nodes against the
+table. The test `tests/test_calibration_5e.py` fails if the table has parted from the core.
 
-Таблица — по сухому одиночному ходу на чистом грунте. По сырому, внахлёст, сериями — не она (В-3): там пробник и
-`х.перебор`. Холст, кисти и журнал листа таблица не трогает — только читает свой файл.
+The table — by a dry single pass over clean ground. Over wet paint, overlapping, in series — not it (B-3): there it is the
+probe and `c.sweep`. The table does not touch the canvas, the brushes or the journal of a sheet — it only reads its own
+file.
 
-Разбавитель (Долг-т). Покрытие падает с разбавителем гладко (кривые по 11 точкам, 7 пресетов), кроме начала: любой
-разбавитель больше 0 включает текучесть (`ровно`), и у лайнера покрытие кроющей сразу падает на 0,1. Между узлами —
-прямой по самому покрытию (толщине, доле, σ). Узлы 0 и 1 — в `калибровка.json`, остальные — по файлу на узел
-(`калибровка_р0.3.json` …): файл больше 5 МБ в git не идёт.
+The thinner (Debt-t). The coverage falls with the thinner smoothly (curves by 11 points, 7 presets), except at the start:
+any thinner above 0 turns on the flow (`even`), and at a liner the coverage of an opaque paint drops at once by 0.1.
+Between the nodes — a straight line by the coverage itself (the thickness, the share, the σ). The nodes 0 and 1 — in
+`calibration.json`, the rest — a file per node (`calibration_r0.3.json` …): a file above 5 MB does not go into git.
 """
 import ast
 import hashlib
@@ -46,40 +54,40 @@ import warnings
 
 import numpy as np
 
-_PACKAGE = os.path.dirname(os.path.abspath(__file__))      # кисть/
+_PACKAGE = os.path.dirname(os.path.abspath(__file__))      # brush/
 FILE = os.path.join(_PACKAGE, 'calibration.json')
 _PRESETS = os.path.join(os.path.dirname(_PACKAGE), 'presets')
 
-# ----------------------------------------------------------------- стенд узла
+# ----------------------------------------------------------------- the stand of a node
 PX_ON_MM = 8.0
 GROUND = (166, 146, 129)
 CANVAS = (400, 200)
-STROKE_T = (20, 380)                  # x хода, px (45 мм); y — середина холста
-WINDOW = (110, 290)                # x полосы замера: средняя половина хода
-ACROSS = 0.8                    # доля ширины следа поперёк, внутренняя
-COLOR = (70, 80, 110)             # краска узла: тёмная против светлого грунта
+STROKE_T = (20, 380)                  # the x of the pass, px (45 mm); y — the middle of the canvas
+WINDOW = (110, 290)                # the x of the band of measurement: the middle half of the pass
+ACROSS = 0.8                    # the share of the width of the track across, the inner one
+COLOR = (70, 80, 110)             # the paint of a node: a dark one against the light ground
 SEEDS = (1, 2, 3, 4, 5, 6, 7, 8)
-SEEDS_NARROW = tuple(range(1, 33))   # кисть уже 2,5 мм (20 px): ход по сиду гуляет на 20–30 % — среднее по 32 ходам
+SEEDS_NARROW = tuple(range(1, 33))   # a brush narrower than 2.5 mm (20 px): a pass by a seed wanders by 20–30 % — the mean over 32 passes
 NARROW_MM = 2.5
-# 5е-2: ln линейного света серой краски, для которой в узле хранится просвет (`сквозь`): от белой (0) до самой тёмной
-# (ln `краска._ПОЛ`); чаще у светлых — там просвет не кроющей меняется быстрее всего
+# 5e-2: the ln of the linear light of the grey paint for which a node holds the gap (`through`): from the white one (0)
+# to the darkest (`paint._HALF`); denser at the light ones — there the gap of a non-covering paint changes fastest
 GRID = (0.0, -0.03, -0.08, -0.2, -0.4, -0.8, -1.4, -2.2, -3.2, -4.82831)
 
-# 5е-2, жидкая краска: ln света серых красок, которыми ход узла повторяется ради сдвига тона светлой краски (темнее
-# exp(−0,8) сдвига нет), и сиды, на которых он меряется
+# 5e-2, a liquid paint: the ln of the light of the grey paints with which the pass of a node is repeated for the shift of
+# the tone of a light paint (darker than exp(−0.8) there is no shift), and the seeds at which it is measured
 LEVELS = (0.0, -0.08, -0.2, -0.4)
 WITHOUT_SHIFT = -0.8
 SEEDS_SHIFT = (1, 2)
 
-# ----------------------------------------------------------------- сетка узлов
+# ----------------------------------------------------------------- the grid of nodes
 KINDS = ('opaque', 'semi_opaque', 'transparent')
-THINNERS = (0.0, 1.0, 0.3, 0.5, 0.7)     # порядок оси в таблице: первые два — в главном файле, дальше — по файлу на узел
+THINNERS = (0.0, 1.0, 0.3, 0.5, 0.7)     # the order of the axis in the table: the first two — in the main file, the rest — a file per node
 IN_MAIN = 2
 PRESSURES = (0.3, 0.45, 0.6, 0.8)
 LOADS = (0.002, 0.005, 0.01, 0.02, 0.035, 0.05, 0.075, 0.1, 0.15, 0.2, 0.28, 0.4, 0.55, 0.7, 0.9)
-WIDTHS_MM = {                     # по пресету, мм (при 8 px/мм ×8 — px). Узкая кисть с остриём (`остриё` 1: мягкая,
-    # круглая, плоская_узкая) от 12 до 16 px переходит от острого кончика к плашмя (`числа._ОСТРАЯ`): покрытие там
-    # встаёт ступенью вдвое — узлы через 1 px; в остальном покрытие от ширины почти не зависит — узлы реже
+WIDTHS_MM = {                     # per preset, mm (at 8 px/mm ×8 — px). A narrow brush with a point (`point` 1: soft,
+    # round, flat_narrow) passes from 12 to 16 px from a sharp tip to flat (`numbers._SHARP`): the coverage there
+    # steps by two — the nodes every 1 px; otherwise the coverage hardly depends on the width — the nodes sparser
     'flat': (2.0, 3.0, 4.0, 6.0, 9.0, 12.5, 18.0),
     'soft': (1.0, 1.5, 1.625, 1.75, 1.875, 2.0, 3.0, 5.0, 9.0, 15.0),
     'flat_narrow': (0.75, 1.0, 1.25, 1.5, 1.625, 1.75, 1.875, 2.0, 2.5),
@@ -90,20 +98,21 @@ WIDTHS_MM = {                     # по пресету, мм (при 8 px/мм 
 }
 FIELDS = ('coverage', 'thickness', 'share', 'spread', 'thickness_spread')
 MEASURE = ('coverage', 'thickness', 'share')
-COLOR_FIELDS = ('through', 'through_spread', 'shift')   # 5е-2: по узлу — списки: просвет и его σ по сиду на точках `СЕТКА`; сдвиг тона жидкой на `УРОВНИ`
+COLOR_FIELDS = ('through', 'through_spread', 'shift')   # 5e-2: per node — lists: the gap and its σ by a seed at the points `GRID`; the shift of the tone of a liquid one at `LEVELS`
 
-# файлы, от которых зависит одиночный ход по сухому (хеш — по их коду без комментариев и строк описания)
+# the files a single dry pass depends on (the hash — by their code without comments and description strings)
 _PRESET_OF = {'round_': 'round'}    # the key of a brush shape -> the name of its preset file (the round one is underscored in the code)
 _PHYSICS = ('laying.py', 'numbers.py', 'tool.py', 'brush.py', 'strands.py', 'soft.py', 'groove.py', 'paint.py',
            'mm.py', 'path.py', 'merging.py', 'grain.py', 'gap.py', 'knife.py')
 
 
-# ----------------------------------------------------------------- замер узла
+# ----------------------------------------------------------------- the measurement of a node
 def _film(pk, col, pr, paint):
-    """5е-2: что в полосе хода от цвета краски не зависит — (голое место 1 − покрытие, показатель плёнки e, ln тона).
-    пк, цв (линейный), пр — покрытие, цвет и пропуск слоя, краска — линейный цвет, которым ход положен. Плёнка
-    пропускает `цвет ** e` (`краска.пропуск_плёнки`), e — по толщине, один на все каналы; цвет плёнки в пикселе —
-    краска × тон пряди. Кроющая густая (пр None) света сквозь плёнку не пускает: e = 0."""
+    """5e-2: what in the band of a pass does not depend on the colour of the paint — (the bare place 1 − the coverage, the
+    exponent of the film e, the ln of the tone). pk, col (linear), pr — the coverage, the colour and the pass of the
+    layer, `paint_` — the linear colour the pass was laid with. The film lets `colour ** e` through
+    (`paint.skip_film`), e — by the thickness, one for all the channels; the colour of the film in a pixel — the paint ×
+    the tone of the strand. An opaque heavy one (pr None) lets no light through the film: e = 0."""
     from .paint import _HALF
     bare = 1.0 - pk
     if pr is None:
@@ -114,8 +123,9 @@ def _film(pk, col, pr, paint):
 
 
 def _through(film, s):
-    """5е-2: просвет полосы хода (`_плёнка`) для краски с ln линейного света s (число — серая, тройка — по каналам) —
-    той же формулой, что `х.просвет`: голое место × яркость пропуска плёнки."""
+    """5e-2: the gap of the band of a pass (`_film`) for a paint with the ln of the linear light s (a number — a grey one,
+    a triple — by the channels) — by the same formula as `gap.gap_map`: the bare place × the brightness of the pass of the
+    film."""
     from .paint import _HALF
     from .gap import BRIGHTNESS
     bare, e, lton = film
@@ -124,8 +134,8 @@ def _through(film, s):
 
 
 def _stroke_t_node(preset, width_mm, load, pressure, kind, thinner, seed, color):
-    """Один ход стенда краской `цвет` (sRGB) на своём чистом холсте: None (не лёг) или словарь — 'coverage' (1 − просвет
-    `х.просвет`), 'thickness', 'share' и 'плёнка' (`_плёнка` полосы замера)."""
+    """One pass of the stand with a paint of the colour `color` (sRGB) on its own clean canvas: None (it did not land) or a
+    dict — 'coverage' (1 − the gap of `gap.gap_map`), 'thickness', 'share' and 'film' (`_film` of the band of measurement)."""
     from .canvas import Canvas
     from .brush import Brush, path_with_pressure
     from .paint import Paint, to_linear
@@ -156,18 +166,19 @@ def _stroke_t_node(preset, width_mm, load, pressure, kind, thinner, seed, color)
 
 
 def _grey(s):
-    """sRGB 0–255 серой краски с ln линейного света s."""
+    """sRGB 0–255 of a grey paint with the ln of the linear light s."""
     from .paint import from_linear
     return tuple(float(v) for v in from_linear(np.full(3, math.exp(s))) * 255.0)
 
 
 def measure_node(preset, width_mm, load, pressure, kind, thinner, seed=1, color=COLOR, shift=False):
-    """Один ход узла: покрытие, толщина, доля полосы с краской, `сквозь` (просвет по `СЕТКА`) — словарь. Холст свой,
-    чистый. цвет — краска хода (таблица снята с `ЦВЕТ`; другой — живой ход для сверки). сдвиг — у жидкой краски
-    (разбавитель 1) ещё и `сдвиг`: тон прядей жидкой краски сходится к общему в пигментном состоянии
-    (`укладка._текучая`), и светлая краска от этого темнеет (белая — на ~10 %), а тёмная нет — этого по ходу тёмной
-    краской не узнать. Поэтому ход повторяется серыми красками `УРОВНИ`, и для каждой ищется сдвиг ln света, с которым
-    счёт по плёнке хода даёт живой просвет."""
+    """One pass of a node: the coverage, the thickness, the share of the band with paint, `through` (the gap by `GRID`) — a
+    dict. The canvas is its own, clean. color — the paint of the pass (the table was measured with `COLOR`; another one —
+    a live pass for verification). shift — at a liquid paint (the thinner 1) also `shift`: the tone of the strands of a
+    liquid paint comes together to a common one in the pigment state (`laying._runny`), and a light paint darkens from
+    it (a white one — by ~10 %) and a dark one does not — that cannot be learned from a pass with a dark paint. That is
+    why the pass is repeated with the grey paints `LEVELS`, and for each the shift of the ln light is looked for with
+    which the count by the film of the pass gives the live gap."""
     r_ = _stroke_t_node(preset, width_mm, load, pressure, kind, thinner, seed, color)
     if r_ is None:
         d_ = {'coverage': 0.0, 'thickness': 0.0, 'share': 0.0, 'through': [1.0] * len(GRID)}
@@ -181,7 +192,7 @@ def measure_node(preset, width_mm, load, pressure, kind, thinner, seed=1, color=
             if zh_ is None:
                 continue
             target, lo, hi = 1.0 - zh_['coverage'], -1.0, 0.3
-            for _ in range(24):                      # просвет растёт со светом краски — делением пополам
+            for _ in range(24):                      # the gap grows with the light of the paint — by halving
                 d = 0.5 * (lo + hi)
                 lo, hi = (lo, d) if _through(film, s + d) > target else (d, hi)
             d_['shift'][k] = 0.5 * (lo + hi)
@@ -196,7 +207,7 @@ def _node(task):
     preset, sh_, n_, nj, kind, r_ = task
     rr = [measure_node(preset, sh_, n_, nj, kind, r_, seed, shift=seed in SEEDS_SHIFT) for seed in seeds_node(sh_)]
     d_ = {p_: float(np.mean([r[p_] for r in rr])) for p_ in MEASURE}
-    d_['spread'] = float(np.std([r['coverage'] for r in rr]))            # одиночный ход по сиду: σ покрытия
+    d_['spread'] = float(np.std([r['coverage'] for r in rr]))            # a single pass by a seed: the σ of the coverage
     d_['thickness_spread'] = float(np.std([r['thickness'] for r in rr]))
     skv = np.array([r['through'] for r in rr])
     d_['through'], d_['through_spread'] = [float(v) for v in skv.mean(axis=0)], [float(v) for v in skv.std(axis=0)]
@@ -204,10 +215,11 @@ def _node(task):
     return d_
 
 
-# ----------------------------------------------------------------- хеш физики
+# ----------------------------------------------------------------- the hash of the physics
 def _code_without_words(text, without_import=False):
-    """Код без комментариев и строк описания: правка слов хеш не меняет, правка числа или строки кода — меняет.
-    без_импорта — и без строк import (у замера узла: что он зовёт, хешируется своими файлами)."""
+    """The code without comments and description strings: an edit of words does not change the hash, an edit of a number or
+    of a line of code does. `without_import` — also without the import lines (at the measurement of a node: what it
+    calls is hashed by its own files)."""
     tree = ast.parse(text)
     if without_import:
         for node in ast.walk(tree):
@@ -223,8 +235,8 @@ def _code_without_words(text, without_import=False):
 
 
 def hash_physics(folder=None):
-    """sha256 (первые 16 знаков) кода физики хода, замера узла, сетки и пресетов; папка — пакет `кисть/` (своя копия —
-    для сторожа), пресеты — рядом с ней."""
+    """sha256 (the first 16 signs) of the code of the physics of a pass, of the measurement of a node, of the grid and of the
+    presets; `folder` — the package `brush/` (its own copy — for the watch), the presets — next to it."""
     folder = folder or _PACKAGE
     h = hashlib.sha256()
     for name in _PHYSICS:
@@ -240,7 +252,7 @@ def hash_physics(folder=None):
     return h.hexdigest()[:16]
 
 
-# ----------------------------------------------------------------- пересчёт
+# ----------------------------------------------------------------- the recomputation
 def _tasks():
     for preset, shh in WIDTHS_MM.items():
         for kind in KINDS:
@@ -252,13 +264,14 @@ def _tasks():
 
 
 def part(file_name, r_):
-    """Имя файла узла разбавителя `р` при главном файле таблицы."""
+    """The file name of the node of the thinner `r_` at the main file of the table."""
     root, tail = os.path.splitext(file_name)
     return f'{root}_r_{r_:g}{tail}'
 
 
 def write_parts(t_, file_name, fields):
-    """Таблица т (поля пресетов — [вид][разбавитель]…) — в главный файл (узлы `В_ГЛАВНОМ`) и по файлу на прочие узлы."""
+    """The table `t_` (the fields of the presets — [the look][the thinner]…) — into the main file (the nodes `IN_MAIN`) and a
+    file per the other nodes."""
     for k in [None] + list(range(IN_MAIN, len(THINNERS))):
         avg = slice(0, IN_MAIN) if k is None else slice(k, k + 1)
         presets = {p_: {'widths_mm': d_['widths_mm'], **{field: [kind[avg] for kind in d_[field]] for field in fields}}
@@ -269,8 +282,8 @@ def write_parts(t_, file_name, fields):
 
 
 def read_parts(file_name, fields):
-    """Таблица главного файла с узлами разбавителя из файлов-частей; нет части или она снята с другой физики — узла нет
-    (`т['разбавители']` — узлы, что есть). Поля пресетов — массивы."""
+    """The table of the main file with the nodes of the thinner out of the part files; no part or it was measured with
+    another physics — no node (`t_['thinners']` — the nodes that there are). The fields of the presets — arrays."""
     with open(file_name, encoding='utf-8') as f:
         t_ = json.load(f)
     pieces = [t_]
@@ -291,11 +304,12 @@ def read_parts(file_name, fields):
 
 
 def recompute(processes=16, file_name=FILE, print_=print):
-    """Снять всю таблицу заново (в процессах, не больше 16) и записать `файл`. Отвечает секундами счёта."""
+    """Measure the whole table anew (in processes, not more than 16) and write `file_name`. It answers with the seconds of
+    the count."""
     import multiprocessing as mp
     import time
     processes = max(1, min(16, int(processes)))
-    h_ = hash_physics()                       # до счёта: исходник модуля, правленный во время счёта, хеша не собьёт
+    h_ = hash_physics()                       # before the count: the source of the module edited during the count will not knock the hash off
     tasks = list(_tasks())
     t = time.time()
     with mp.get_context('fork').Pool(processes) as pool:
@@ -305,10 +319,10 @@ def recompute(processes=16, file_name=FILE, print_=print):
     presets = {}
     for preset, shh in WIDTHS_MM.items():
         d_ = {'widths_mm': list(shh)}
-        for p_ in FIELDS:     # [вид][разбавитель][ширина][нажим][нагрузка]
+        for p_ in FIELDS:     # [the look][the thinner][the width][the pressure][the load]
             d_[p_] = [[[[[round(by[(preset, sh_, n_, nj, kind, r_)][p_], 5) for n_ in LOADS] for nj in PRESSURES]
                       for sh_ in shh] for r_ in THINNERS] for kind in KINDS]
-        for p_ in COLOR_FIELDS:     # то же — списками
+        for p_ in COLOR_FIELDS:     # the same — by lists
             d_[p_] = [[[[[[round(v, 4) for v in by[(preset, sh_, n_, nj, kind, r_)][p_]] for n_ in LOADS] for nj in PRESSURES]
                       for sh_ in shh] for r_ in THINNERS] for kind in KINDS]
         presets[preset] = d_
@@ -320,32 +334,35 @@ def recompute(processes=16, file_name=FILE, print_=print):
          'axes': {'kind': KINDS, 'thinner': THINNERS, 'pressure': PRESSURES, 'load': LOADS, 'through': GRID, 'shift': LEVELS},
          'fields': FIELDS, 'polya_cveta': COLOR_FIELDS, 'presets': presets}
     write_parts(t_, file_name, FIELDS + COLOR_FIELDS)
-    print_(f'калибровка: {len(tasks)} узлов, {t_["stroke_count"]} ходов, {processes} процессов — {sec:.0f} с → {file_name}')
+    print_(f'calibration: {len(tasks)} nodes, {t_["stroke_count"]} passes, {processes} processes — {sec:.0f} s → {file_name}')
     return sec
 
 
-# ----------------------------------------------------------------- чтение
+# ----------------------------------------------------------------- reading
 _TABLE = {}
 
 
 def table(file_name=FILE):
-    """Таблица из файла (раз на процесс); снятая с другой физики — предупреждение, числа те, что в файле."""
+    """The table out of a file (once per process); one measured with another physics — a warning, the numbers the ones in
+    the file."""
     if file_name not in _TABLE:
         if not os.path.exists(file_name):
-            raise FileNotFoundError(f'калибровка: нет таблицы {file_name} — python3 -m кисть.калибровка --пересчитать')
+            raise FileNotFoundError(f'calibration: there is no table {file_name} — python3 -m brush.calibration --recompute')
         t_ = read_parts(file_name, lambda t_: list(t_['fields']) + list(t_.get('polya_cveta', ())))
         for pr in t_['presets'].values():
             if 'shift' in pr:
-                # сдвиг тона жидкой — только потемнение светлой краски (замер: 0…−0,115). Где ход почти не кроет (просвет
-                # белой и серой exp(−0,4) разнится меньше 0,002), поиск сдвига упирается в свои границы: просвет от него
-                # не зависит — там сдвига нет; вверх (светлее белой) сдвига не бывает
+                # the shift of the tone of a liquid one — only the darkening of a light paint (measured: 0…−0.115). Where the
+                # pass hardly covers (the gaps of the white and the grey exp(−0.4) differ by less than 0.002), the search
+                # of the shift runs into its own bounds: the gap does not depend on it — there is no shift there; upwards
+                # (lighter than the white) there is never a shift
                 skv = pr['through']
                 empty = (skv[..., 0] - skv[..., GRID.index(-0.4)]) < 0.002
-                pr['сдвиг как снят'] = pr['shift']               # для сверки с живым узлом
+                pr['shift_as_measured'] = pr['shift']               # for the verification against a live node
                 pr['shift'] = np.where(empty[..., None], 0.0, np.clip(pr['shift'], -0.2, 0.0))
         if t_.get('hash_') != hash_physics():
-            warnings.warn(f'калибровка: таблица снята с другой физики (хеш {t_.get("hash_")}, ядро {hash_physics()}) — '
-                          'числа могут разойтись с мазком; python3 -m кисть.калибровка --пересчитать', stacklevel=3)
+            warnings.warn(f'calibration: the table was measured with another physics (the hash {t_.get("hash_")}, the core '
+                          f'{hash_physics()}) — the numbers may part from a pass; '
+                          'python3 -m brush.calibration --recompute', stacklevel=3)
         _TABLE[file_name] = t_
     return _TABLE[file_name]
 
@@ -359,17 +376,18 @@ def _names_presets():
 
 
 def _preset_brushes(brush, px_on_mm):
-    """(пресет, ширина в мм) кисти; кисть с полями не как у пресета — предупреждение с их именами."""
+    """(the preset, the width in mm) of a brush; a brush whose fields are not as at the preset — a warning with their
+    names."""
     from dataclasses import asdict
     from .brush import Brush
     if isinstance(brush, str):
         if brush not in WIDTHS_MM:
-            raise ValueError(f'калибровка: пресет {brush!r} — в таблице {", ".join(WIDTHS_MM)}')
-        raise ValueError('калибровка: нужна кисть (`Кисть.из_файла(…, ширина=…)`), а не имя пресета — ширина берётся из неё')
+            raise ValueError(f'calibration: the preset {brush!r} — the table has {", ".join(WIDTHS_MM)}')
+        raise ValueError('calibration: a brush is needed (`Brush.from_file(…, width=…)`) and not the name of a preset — the width is taken out of it')
     preset = _names_presets().get(brush.name)
     if preset is None:
-        raise ValueError(f'калибровка: кисть «{brush.name}» не из пресетов ({", ".join(WIDTHS_MM)}) — таблицы для неё нет; '
-                         'нагрузку — пробником или `х.перебор`')
+        raise ValueError(f'calibration: the brush «{brush.name}» is not of the presets ({", ".join(WIDTHS_MM)}) — there '
+                         'is no table for it; the load — by a probe or `c.sweep`')
     if brush.width_mm is not None:
         sh_ = float(brush.width_mm)
     else:
@@ -378,13 +396,13 @@ def _preset_brushes(brush, px_on_mm):
     own_part = asdict(brush)
     other = sorted(p_ for p_ in ref if p_ not in ('width', 'width_mm', 'load') and own_part[p_] != ref[p_])
     if other:
-        warnings.warn(f'калибровка: у кисти «{preset}» не как у пресета: {", ".join(other)} — таблица снята с пресета, '
-                      'ход может лечь иначе; проверь пробником', stacklevel=3)
+        warnings.warn(f'calibration: the brush «{preset}» is not as at its preset: {", ".join(other)} — the table was '
+                      'measured with the preset, a pass may land otherwise; check it with a probe', stacklevel=3)
     return preset, sh_
 
 
 def _index(axes, v, log):
-    """(i, доля) — между узлами i и i+1; v внутри [оси[0], оси[-1]]."""
+    """(i, the share) — between the nodes i and i+1; v inside [axes[0], axes[-1]]."""
     oo = np.log(axes) if log else np.asarray(axes, np.float64)
     vv = math.log(v) if log else float(v)
     if len(oo) == 1:
@@ -396,22 +414,26 @@ def _index(axes, v, log):
 def _in_limits(name, v, axes, where):
     if not (axes[0] - 1e-9 <= v <= axes[-1] + 1e-9):
         near = min(max(v, axes[0]), axes[-1])
-        raise ValueError(f'калибровка: {name} {v:g} вне таблицы{where} — в ней {axes[0]:g}…{axes[-1]:g}; ближайшее — {near:g}')
+        raise ValueError(f'calibration: {name} {v:g} is outside the table{where} — it has {axes[0]:g}…{axes[-1]:g}; the nearest — {near:g}')
 
 
 def _thinner(r_):
-    """Разбавитель числом 0–1 (None — густая, 0)."""
+    """The thinner as a number 0–1 (None — the heavy one, 0)."""
     r_ = 0.0 if r_ is None else float(r_)
     if not 0.0 <= r_ <= 1.0:
-        raise ValueError(f'калибровка: разбавитель {r_:g} вне таблицы — в ней 0 (густая) … 1 (жидкая); ближайшее — {min(max(r_, 0.0), 1.0):g}')
+        raise ValueError(f'calibration: the thinner {r_:g} is outside the table — it has 0 (the heavy one) … 1 (the liquid '
+                         f'one); the nearest — {min(max(r_, 0.0), 1.0):g}')
     return r_
 
 
 def weights_thinner(t_, r_):
-    """[(номер узла оси разбавителя таблицы т, вес)] — прямая между соседними узлами."""
+    """[(the number of a node of the axis of the thinner of the table `t_`, the weight)] — a straight line between
+    neighbouring nodes."""
     if len(t_['thinners']) < len(THINNERS) and r_ not in t_['thinners']:
-        raise ValueError(f'калибровка: разбавитель {r_:g} — в этой таблице только {", ".join(f"{v:g}" for v in t_["thinners"])} (нет файлов-частей или они сняты с '
-                         'другой физики) — пересчитать: python3 -m кисть.калибровка --пересчитать, python3 -m кисть.ряды --пересчитать')
+        raise ValueError(f'calibration: the thinner {r_:g} — this table has only '
+                         f'{", ".join(f"{v:g}" for v in t_["thinners"])} (there are no part files or they were measured '
+                         'with another physics) — recompute: python3 -m brush.calibration --recompute, '
+                         'python3 -m brush.rows --recompute')
     nodes = sorted(t_['thinners'])
     i, a = _index(nodes, r_, False)
     return [(t_['thinners'].index(nodes[k]), w) for k, w in ((i, 1.0 - a), (min(i + 1, len(nodes) - 1), a)) if w > 0.0]
@@ -420,24 +442,25 @@ def weights_thinner(t_, r_):
 def _kind(kind):
     kind = 'glazing' if kind == 'glaze' else kind
     if kind == 'glazing':
-        raise ValueError("калибровка: вид 'glazing_' — мутность 0: не кроет, покрытие 0 при любой нагрузке; "
-                         'под покрытие её в таблице нет; толщину плёнки — `нагрузка_для(кисть, толщина=…, вид=\'лессировочная\')` (как у прозрачной)')
+        raise ValueError("calibration: the look 'glazing_' — the turbidity 0: it does not cover, the coverage 0 at any "
+                         'load; the table has nothing for it under the coverage; the thickness of the film — '
+                         '`load_for(brush, thickness=…, kind=\'glazing_\')` (as at a transparent one)')
     if kind not in KINDS:
-        raise ValueError(f'калибровка: вид {kind!r} — в таблице {", ".join(KINDS)}; мутность числом — пробником')
+        raise ValueError(f'calibration: the look {kind!r} — the table has {", ".join(KINDS)}; the turbidity as a number — by a probe')
     return KINDS.index(kind)
 
 
 def _curve(t_, preset, sh_, pressure, iv, r_, field):
-    """Значения поля по узлам нагрузки при ширине ш, нажиме и разбавителе р — интерполяцией по ширине (log), нажиму и
-    разбавителю."""
+    """The values of a field by the nodes of the load at the width `sh_`, the pressure and the thinner `r_` — by
+    interpolation over the width (log), the pressure and the thinner."""
     return sum(w * _curve_node(t_, preset, sh_, pressure, iv, ir, field) for ir, w in weights_thinner(t_, r_))
 
 
 def _curve_node(t_, preset, sh_, pressure, iv, ir, field):
-    """То же в узле разбавителя номер iр."""
+    """The same in the node of the thinner number `ir`."""
     pr = t_['presets'][preset]
     shh = pr['widths_mm']
-    _in_limits('width', sh_, shh, f' «{preset}» (мм)')
+    _in_limits('width', sh_, shh, f' «{preset}» (mm)')
     _in_limits('pressure', pressure, PRESSURES, '')
     i, a = _index(shh, sh_, True)
     j, b = _index(PRESSURES, pressure, False)
@@ -447,13 +470,14 @@ def _curve_node(t_, preset, sh_, pressure, iv, ir, field):
     return ((1 - a) * ((1 - b) * m_[i, j] + b * m_[i, j1]) + a * ((1 - b) * m_[i1, j] + b * m_[i1, j1]))
 
 
-LINEARLY = ('thickness', 'thickness_spread')    # плёнка идёт за нагрузкой прямо — между узлами по самой нагрузке, прочее — по log
+LINEARLY = ('thickness', 'thickness_spread')    # the film follows the load directly — between the nodes by the load itself, the rest — by the log
 
 
 def _depth(coverage):
-    """ln оптической глубины плёнки: покрытие = 1 − exp(−глубина). У не кроющей краски глубина идёт за нагрузкой
-    степенью (тонкая плёнка — покрытие ∝ нагрузка^p, толстая — насыщается), и между узлами нагрузки она точнее прямой
-    по log нагрузки вдвое (5е-2, замер по узлам через один)."""
+    """The ln of the optical depth of the film: the coverage = 1 − exp(−the depth). At a non-covering paint the depth
+    follows the load by a power (a thin film — the coverage ∝ the load^p, a thick one — saturates), and between the
+    nodes of the load it is twice as exact as a straight line by the log of the load (5e-2, measured over the nodes every
+    other one)."""
     return np.log(-np.log(1.0 - np.clip(coverage, 1e-6, 1.0 - 1e-6)))
 
 
@@ -472,32 +496,35 @@ def _turbidity_zero(kind):
 
 
 def _glaze(kind, color):
-    """О-1, хвост Ф-1: краска мутности 0 (`'glazing_'`, мутность 0 числом — доводом `вид` или видом `цвет`) под
-    `толщина=`: толщина плёнки от мутности не зависит — берётся строка `'transparent'` (плоская 24 px, нагрузка 0,0189 —
-    толщина 0,00567 у обеих). Под `покрытие=` — прежняя ошибка `_вид`: мутность 0 не кроет."""
+    """O-1, the tail of F-1: a paint of the turbidity 0 (`'glazing_'`, the turbidity 0 as a number — by the argument
+    `kind` or by the look of `color`) under `thickness=`: the thickness of the film does not depend on the turbidity — the
+    row `'transparent'` is taken (a flat one of 24 px, the load 0.0189 — the thickness 0.00567 at both). Under
+    `coverage=` — the former error of `_kind`: the turbidity 0 does not cover."""
     vk = getattr(color, 'kind', None)
     if kind is not None:
         if not _turbidity_zero(kind):
             return False
         if vk is not None and not _turbidity_zero(vk):
-            raise ValueError(f'калибровка: вид={kind!r}, а краска цвет= — {vk!r}; оставь одно')
+            raise ValueError(f'calibration: kind={kind!r} and the paint color= — {vk!r}; leave one')
         return True
     return _turbidity_zero(vk)
 
 
 def _kind_paints(kind, color):
-    """Вид словом: довод `вид` или вид краски `цвет` (`Краска(rgb, 'transparent')`); оба и разные — ошибка."""
+    """The look as a word: the argument `kind` or the look of the paint `color` (`Paint(rgb, 'transparent')`); both and
+    different — an error."""
     vk = getattr(color, 'kind', None)
     vk = 'opaque' if vk == 1.0 else vk
     if kind is None:
         return 'opaque' if vk is None else vk
     if vk is not None and (not isinstance(vk, str) or _kind(vk) != _kind(kind)):
-        raise ValueError(f'калибровка: вид={kind!r}, а краска цвет= — {vk!r}; оставь одно')
+        raise ValueError(f'calibration: kind={kind!r} and the paint color= — {vk!r}; leave one')
     return kind
 
 
 def _color(color):
-    """Цвет краски (sRGB 0–255: кортеж, `Краска`, ответ `цвет(L, C, h)`) -> ln линейного света по каналам; None — None."""
+    """The colour of the paint (sRGB 0–255: a tuple, a `Paint`, the answer of `eye.color(L, C, h)`) -> the ln of the linear
+    light by the channels; None — None."""
     if color is None:
         return None
     from .paint import to_linear, _HALF
@@ -506,14 +533,15 @@ def _color(color):
     except (TypeError, ValueError):
         c_ = np.zeros(0)
     if c_.shape != (3,) or not np.all(np.isfinite(c_)) or c_.min() < 0.0 or c_.max() > 255.0:
-        raise ValueError(f'калибровка: цвет={color!r} — нужен sRGB (r, g, b) 0–255, как у `Краска`, или `цвет(L, C, h)`')
+        raise ValueError(f'calibration: color={color!r} — sRGB (r, g, b) 0–255 is needed, as at a `Paint`, or `eye.color(L, C, h)`')
     return np.log(np.clip(to_linear(c_), _HALF, 1.0))
 
 
 def _color_gap(kr, s, log=True, shift=None):
-    """Просвет краски с ln каналов s по кривым `сквозь` кр (узлы нагрузки, точки `СЕТКА`): по каналу — между точками
-    сетки (просвет — по логарифму: у ровной плёнки он exp(e·s); σ — прямо), каналы — с весом яркости, как у
-    `х.просвет`. сдвиг (узлы нагрузки, `УРОВНИ`) — жидкая краска: светлый канал темнее на сдвиг своего уровня."""
+    """The gap of a paint with the ln of the channels s by the curves `through` of `kr` (the nodes of the load, the points
+    `GRID`): by a channel — between the points of the grid (the gap — by the logarithm: at an even film it is exp(e·s);
+    the σ — directly), the channels — with the weight of the brightness, as at `gap.gap_map`. `shift` (the nodes of the
+    load, `LEVELS`) — a liquid paint: the light channel is darker by the shift of its level."""
     from .gap import BRIGHTNESS
     x = -np.asarray(GRID)
     kr = np.asarray(kr, np.float64)
@@ -537,36 +565,40 @@ def _color_gap(kr, s, log=True, shift=None):
     return result
 
 
-NEEDED_COLOR = ('{кто}: нужен цвет=…: покрытие не кроющей зависит от цвета — {где} пропускает свет сквозь плёнку, светлая '
-              'кроет слабее тёмной в 2–5 раз; дай краску хода: цвет=(r, g, b), `Краска` или `цвет(L, C, h)`')
+NEEDED_COLOR = ('{who}: color=… is needed: the coverage of a non-covering paint depends on the colour — {where} lets '
+              'the light through the film, a light one covers 2–5 times weaker than a dark one; give the paint of the '
+              'pass: color=(r, g, b), a `Paint` or `eye.color(L, C, h)`')
 
 
 def _coverage(t_, preset, sh_, pressure, iv, r_, s):
-    """Кривая покрытия по узлам нагрузки и её σ при разбавителе р — прямой между узлами разбавителя."""
+    """The curve of the coverage by the nodes of the load and its σ at the thinner `r_` — a straight line between the
+    nodes of the thinner."""
     parts = [(w, _coverage_node(t_, preset, sh_, pressure, iv, ir, s)) for ir, w in weights_thinner(t_, r_)]
     return sum(w * ch_[0] for w, ch_ in parts), sum(w * ch_[1] for w, ch_ in parts)
 
 
 def _coverage_node(t_, preset, sh_, pressure, iv, ir, s):
-    """То же в узле разбавителя номер iр: кроющая густая — поля таблицы, не кроющая — по `сквозь` и цвету."""
+    """The same in the node of the thinner number `ir`: an opaque heavy one — the fields of the table, a non-covering
+    one — by `through` and the colour."""
     if iv == 0 and ir == 0:
         return _curve_node(t_, preset, sh_, pressure, iv, ir, 'coverage'), _curve_node(t_, preset, sh_, pressure, iv, ir, 'spread')
     if 'through' not in t_['presets'][preset]:
-        raise ValueError('калибровка: таблица снята до 5е-2, цвета в ней нет — python3 -m кисть.калибровка --пересчитать')
+        raise ValueError('calibration: the table was measured before 5e-2, there is no colour in it — python3 -m brush.calibration --recompute')
     shift = _curve_node(t_, preset, sh_, pressure, iv, ir, 'shift') if ir else None
     return (1.0 - _color_gap(_curve_node(t_, preset, sh_, pressure, iv, ir, 'through'), s, shift=shift),
             _color_gap(_curve_node(t_, preset, sh_, pressure, iv, ir, 'through_spread'), s, log=False, shift=shift))
 
 
 def _what_behind_paint(iv, r_):
-    return f'{KINDS[iv]}{f" с разбавителем {r_:g}" if r_ else ""} краска'
+    return f'{KINDS[iv]}{f" with the thinner {r_:g}" if r_ else ""} paint'
 
 
 def along_table(brush, load, pressure=0.6, kind=None, thinner=None, px_on_mm=None, color=None):
-    """Что даст одиночный ход по сухому грунту: {'coverage', 'thickness', 'share', 'spread', 'разброс_толщины'} по
-    таблице. цвет — краска хода (sRGB 0–255, `Краска` — с неё и вид, `цвет(L, C, h)`): не кроющей (прозрачная,
-    полукроющая, любая с разбавителем) он обязателен — её покрытие зависит от цвета; кроющей густой не нужен.
-    Вне таблицы и не кроющая без цвета — ValueError."""
+    """What a single pass over dry ground will give: {'coverage', 'thickness', 'share', 'spread', 'thickness_spread'} by
+    the table. `color` — the paint of the pass (sRGB 0–255, a `Paint` — the look comes from it too, `eye.color(L, C, h)`): at
+    a non-covering one (transparent, semi-opaque, any with a thinner) it is obligatory — its coverage depends on the
+    colour; at an opaque heavy one it is not needed. Outside the table and a non-covering one without a colour —
+    ValueError."""
     t_ = table()
     preset, sh_ = _preset_brushes(brush, px_on_mm)
     from .tool import LOADS as NAMES
@@ -584,18 +616,21 @@ def along_table(brush, load, pressure=0.6, kind=None, thinner=None, px_on_mm=Non
 
 
 def load_for(brush, coverage=None, pressure=0.6, kind=None, thinner=None, thickness=None, px_on_mm=None, color=None):
-    """В-2: нагрузка числом, при которой одиночный ход этой кистью по сухому грунту кроет на `покрытие` (1 − просвет
-    грунта, как у `х.просвет`) или кладёт плёнку `толщина` (h, как `Слой.толщина`) — по таблице `калибровка.json`.
+    """B-2: the load as a number at which a single pass of this brush over dry ground covers to `coverage` (1 − the gap of
+    the ground, as at `gap.gap_map`) or lays a film of `thickness` (h, as `Layer.thickness`) — by the table
+    `calibration.json`.
 
-    Кисть — из пресета (`Кисть.из_файла`), ширина в мм или px (px — при `px_на_мм`, по умолчанию 8). Вид — `'opaque'`
-    (умолчание), `'semi_opaque'`, `'transparent'`; `'glazing_'` (мутность 0, и числом) — только под `толщина=`, строкой
-    `'transparent'` (толщина плёнки от мутности не зависит), под `покрытие=` — `ValueError` (не кроет); разбавитель — 0–1 (узлы 0, 0,3, 0,5, 0,7, 1). цвет — краска хода (sRGB
-    0–255, `Краска` — с неё берётся и вид, `цвет(L, C, h)`): под `покрытие` не кроющей (прозрачная, полукроющая, любая
-    с разбавителем) обязателен — светлая кроет слабее тёмной при той же нагрузке; кроющей густой и под `толщина`
-    не нужен. Недостижимое (покрытие выше, чем у нагрузки 0,9, ниже, чем у 0,002), вне таблицы и не кроющая без
-    цвета — `ValueError` словами."""
+    The brush — out of a preset (`Brush.from_file`), the width in mm or px (px — with `px_on_mm`, 8 by default). The look
+    — `'opaque'` (the default), `'semi_opaque'`, `'transparent'`; `'glazing_'` (the turbidity 0, also as a number) —
+    only under `thickness=`, by the string `'transparent'` (the thickness of the film does not depend on the turbidity),
+    under `coverage=` — a `ValueError` (it does not cover); the thinner — 0–1 (the nodes 0, 0.3, 0.5, 0.7, 1). `color` —
+    the paint of the pass (sRGB 0–255, a `Paint` — the look is taken from it too, `eye.color(L, C, h)`): under `coverage` at
+    a non-covering one (transparent, semi-opaque, any with a thinner) it is obligatory — a light one covers weaker than a
+    dark one at the same load; at an opaque heavy one and under `thickness` it is not needed. The unreachable (a coverage
+    above the one at the load 0.9, below the one at 0.002), outside the table and a non-covering one without a colour — a
+    `ValueError` in words."""
     if (coverage is None) == (thickness is None):
-        raise ValueError('нагрузка_для: одно из двух — покрытие= или толщина=')
+        raise ValueError('load_for: one of the two — coverage= or thickness=')
     field, target = ('coverage', float(coverage)) if coverage is not None else ('thickness', float(thickness))
     t_ = table()
     preset, sh_ = _preset_brushes(brush, px_on_mm)
@@ -608,22 +643,23 @@ def load_for(brush, coverage=None, pressure=0.6, kind=None, thinner=None, thickn
         kr = _coverage(t_, preset, sh_, pressure, iv, r_, s)[0]
     else:
         kr = _curve(t_, preset, sh_, pressure, iv, r_, field)
-    kr = np.maximum.accumulate(kr)      # не убывает: первая нагрузка, что даёт цель
-    where = f'«{preset}» {sh_:g} мм, нажим {pressure:g}, {"лессировочная (толщина — как у прозрачной)" if less else KINDS[iv]}, разбавитель {r_:g}'
+    kr = np.maximum.accumulate(kr)      # it does not fall: the first load that gives the target
+    where = (f'«{preset}» {sh_:g} mm, the pressure {pressure:g}, '
+             f'{"glazing (the thickness — as at a transparent one)" if less else KINDS[iv]}, the thinner {r_:g}')
     if field == 'coverage' and (iv or r_):
-        where += ', цвет ({:g}, {:g}, {:g})'.format(*tuple(color)[:3])
+        where += ', the colour ({:g}, {:g}, {:g})'.format(*tuple(color)[:3])
     if target > kr[-1] + 1e-9:
-        raise ValueError(f'нагрузка_для: {field} {target:g} недостижимо — {where}: наибольшее {kr[-1]:.3f} при нагрузке '
-                         f'{LOADS[int(np.argmax(kr >= kr[-1] - 1e-9))]:g}; больше — шире кисть, плотнее (кроющая, без '
-                         'разбавителя) или темнее краска, или второй ход по высохшему')
+        raise ValueError(f'load_for: {field} {target:g} is unreachable — {where}: the largest {kr[-1]:.3f} at the load '
+                         f'{LOADS[int(np.argmax(kr >= kr[-1] - 1e-9))]:g}; more — a wider brush, a denser one (opaque, '
+                         'without a thinner) or a darker paint, or a second pass over what has dried')
     if target < kr[0] - 1e-9:
-        raise ValueError(f'нагрузка_для: {field} {target:g} недостижимо — {where}: наименьшее {kr[0]:.4f} при нагрузке '
-                         f'{LOADS[0]:g}; тоньше — вытертая кисть (нагрузка 0) по сырому или прозрачнее краска')
+        raise ValueError(f'load_for: {field} {target:g} is unreachable — {where}: the smallest {kr[0]:.4f} at the load '
+                         f'{LOADS[0]:g}; thinner — a wiped brush (the load 0) over the wet or a more transparent paint')
     k = int(np.argmax(kr >= target - 1e-12))
     if k == 0:
         return float(LOADS[0])
     a = (target - kr[k - 1]) / (kr[k] - kr[k - 1]) if kr[k] > kr[k - 1] else 1.0
-    if field == 'coverage' and (iv or r_) and kr[k] > kr[k - 1] > 1e-6:      # не кроющая: между узлами — по глубине плёнки
+    if field == 'coverage' and (iv or r_) and kr[k] > kr[k - 1] > 1e-6:      # a non-covering one: between the nodes — by the depth of the film
         a = float(np.clip((_depth(target) - _depth(kr[k - 1])) / (_depth(kr[k]) - _depth(kr[k - 1])), 0.0, 1.0))
     if field in LINEARLY:
         return round(float(LOADS[k - 1] + a * (LOADS[k] - LOADS[k - 1])), 5)
@@ -631,14 +667,15 @@ def load_for(brush, coverage=None, pressure=0.6, kind=None, thinner=None, thickn
     return round(float(math.exp(lo + a * (lv - lo))), 5)
 
 
-# ----------------------------------------------------------------- сверка
+# ----------------------------------------------------------------- the verification
 def verify(node_count=8, nodes=None, file_name=FILE, print_=print):
-    """Хеш и живые ходы на узлах против таблицы: `узлы` — список (пресет, ширина_мм, нагрузка, нажим, вид, разбавитель)
-    или `узлов` через равный шаг по сетке. Отвечает списком расхождений словами (пустой — сходится)."""
+    """The hash and live passes at the nodes against the table: `nodes` — a list (the preset, the width in mm, the load,
+    the pressure, the look, the thinner) or `node_count` of them at an equal step over the grid. It answers with a list
+    of the divergences in words (empty — it agrees)."""
     t_ = table(file_name)
     troubles = []
     if t_['hash_'] != hash_physics():
-        troubles.append(f'хеш таблицы {t_["hash_"]} ≠ хеш ядра {hash_physics()}')
+        troubles.append(f'the hash of the table {t_["hash_"]} ≠ the hash of the core {hash_physics()}')
     if nodes is None:
         tasks = list(_tasks())
         step = max(1, len(tasks) // node_count)
@@ -650,22 +687,23 @@ def verify(node_count=8, nodes=None, file_name=FILE, print_=print):
         live = _node(z_)
         for p_ in FIELDS + COLOR_FIELDS:
             if p_ not in pr:
-                troubles.append(f'в таблице нет поля «{p_}» — снята до 5е-2')
+                troubles.append(f'the table has no field «{p_}» — it was measured before 5e-2')
                 break
-            for k, (v, zh_) in enumerate(zip(np.atleast_1d(pr['сдвиг как снят' if p_ == 'shift' else p_][and_]), np.atleast_1d(live[p_]))):
+            for k, (v, zh_) in enumerate(zip(np.atleast_1d(pr['shift_as_measured' if p_ == 'shift' else p_][and_]), np.atleast_1d(live[p_]))):
                 if abs(zh_ - v) > 1e-4 + 1e-4 * abs(v):
-                    troubles.append(f'узел {z_}: {p_}{f" [{k}]" if p_ in COLOR_FIELDS else ""} в таблице {v:.5f}, '
-                                f'живой ход {zh_:.5f}')
-    print_('калибровка: сходится с ядром' if not troubles else 'калибровка: разошлась с ядром —\n  ' + '\n  '.join(troubles))
+                    troubles.append(f'the node {z_}: {p_}{f" [{k}]" if p_ in COLOR_FIELDS else ""} in the table '
+                                    f'{v:.5f}, the live pass {zh_:.5f}')
+    print_('calibration: it agrees with the core' if not troubles
+           else 'calibration: it has parted from the core —\n  ' + '\n  '.join(troubles))
     return troubles
 
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(prog='python3 -m кисть.калибровка', description=__doc__.split('\n')[0])
-    ap.add_argument('--recompute', action='store_true', help='снять таблицу заново')
-    ap.add_argument('--processes', type=int, default=16, help='процессов счёта, не больше 16')
-    ap.add_argument('--verify', action='store_true', help='хеш и живые узлы против таблицы')
+    ap = argparse.ArgumentParser(prog='python3 -m brush.calibration', description=__doc__.split('\n')[0])
+    ap.add_argument('--recompute', action='store_true', help='measure the table anew')
+    ap.add_argument('--processes', type=int, default=16, help='the processes of the count, not more than 16')
+    ap.add_argument('--verify', action='store_true', help='the hash and the live nodes against the table')
     but_ = ap.parse_args(argv)
     if but_.recompute:
         recompute(but_.processes)
