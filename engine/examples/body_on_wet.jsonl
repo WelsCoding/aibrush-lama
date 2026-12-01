@@ -1,0 +1,18 @@
+# П. 15: плоское тело по сырому подмалёвку — "level": 1. Слева тёмное по светлому, справа светлое по тёмному; нижняя пара — два хода внахлёст на треть.
+{"canvas": [260, 110], "ground": [150, 141, 126]}
+{"layer": "underpainting", "size": 34, "preset": "flat", "color": [150, 135, 88], "load": 0.3, "pressure": 0.7, "brush_tone": 0, "ctrl": [[-5, 2], [65, 8], [135, 14]], "end": "lift", "seed": 101, "wipe": true}
+{"layer": "underpainting", "size": 34, "preset": "flat", "color": [150, 135, 88], "load": 0.3, "pressure": 0.7, "brush_tone": 0, "ctrl": [[-5, 24], [65, 30], [135, 36]], "end": "lift", "seed": 102, "wipe": true}
+{"layer": "underpainting", "size": 34, "preset": "flat", "color": [150, 135, 88], "load": 0.3, "pressure": 0.7, "brush_tone": 0, "ctrl": [[-5, 46], [65, 52], [135, 58]], "end": "lift", "seed": 103, "wipe": true}
+{"layer": "underpainting", "size": 34, "preset": "flat", "color": [150, 135, 88], "load": 0.3, "pressure": 0.7, "brush_tone": 0, "ctrl": [[-5, 68], [65, 74], [135, 80]], "end": "lift", "seed": 104, "wipe": true}
+{"layer": "underpainting", "size": 34, "preset": "flat", "color": [150, 135, 88], "load": 0.3, "pressure": 0.7, "brush_tone": 0, "ctrl": [[-5, 90], [65, 96], [135, 102]], "end": "lift", "seed": 105, "wipe": true}
+{"layer": "underpainting", "size": 34, "preset": "flat", "color": [100, 84, 53], "load": 0.3, "pressure": 0.7, "brush_tone": 0, "ctrl": [[125, 2], [195, 8], [265, 14]], "end": "lift", "seed": 106, "wipe": true}
+{"layer": "underpainting", "size": 34, "preset": "flat", "color": [100, 84, 53], "load": 0.3, "pressure": 0.7, "brush_tone": 0, "ctrl": [[125, 24], [195, 30], [265, 36]], "end": "lift", "seed": 107, "wipe": true}
+{"layer": "underpainting", "size": 34, "preset": "flat", "color": [100, 84, 53], "load": 0.3, "pressure": 0.7, "brush_tone": 0, "ctrl": [[125, 46], [195, 52], [265, 58]], "end": "lift", "seed": 108, "wipe": true}
+{"layer": "underpainting", "size": 34, "preset": "flat", "color": [100, 84, 53], "load": 0.3, "pressure": 0.7, "brush_tone": 0, "ctrl": [[125, 68], [195, 74], [265, 80]], "end": "lift", "seed": 109, "wipe": true}
+{"layer": "underpainting", "size": 34, "preset": "flat", "color": [100, 84, 53], "load": 0.3, "pressure": 0.7, "brush_tone": 0, "ctrl": [[125, 90], [195, 96], [265, 102]], "end": "lift", "seed": 110, "wipe": true}
+{"layer": "strokes", "size": 20, "preset": "flat", "color": [100, 84, 53], "load": 0.8, "pressure": 0.4, "brush_tone": 0, "level": 1, "ctrl": [[30, 24], [60, 26], [90, 27]], "end": "stop", "seed": 111, "wipe": true}
+{"layer": "strokes", "size": 20, "preset": "flat", "color": [100, 84, 53], "load": 0.8, "pressure": 0.4, "brush_tone": 0, "level": 1, "ctrl": [[30, 62], [60, 64], [90, 65]], "end": "stop", "seed": 112, "wipe": true}
+{"layer": "strokes", "size": 20, "preset": "flat", "color": [100, 84, 53], "load": 0.8, "pressure": 0.4, "brush_tone": 0, "level": 1, "ctrl": [[30, 75.33333333333333], [60, 77.33333333333333], [90, 78.33333333333333]], "end": "stop", "seed": 113, "wipe": true}
+{"layer": "strokes", "size": 20, "preset": "flat", "color": [150, 135, 88], "load": 0.8, "pressure": 0.4, "brush_tone": 0, "level": 1, "ctrl": [[160, 24], [190, 26], [220, 27]], "end": "stop", "seed": 114, "wipe": true}
+{"layer": "strokes", "size": 20, "preset": "flat", "color": [150, 135, 88], "load": 0.8, "pressure": 0.4, "brush_tone": 0, "level": 1, "ctrl": [[160, 62], [190, 64], [220, 65]], "end": "stop", "seed": 115, "wipe": true}
+{"layer": "strokes", "size": 20, "preset": "flat", "color": [150, 135, 88], "load": 0.8, "pressure": 0.4, "brush_tone": 0, "level": 1, "ctrl": [[160, 75.33333333333333], [190, 77.33333333333333], [220, 78.33333333333333]], "end": "stop", "seed": 116, "wipe": true}

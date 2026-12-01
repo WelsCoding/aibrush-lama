@@ -1,0 +1,1 @@
+{"name":"liner","shape":"round_","width":3,"rows":1,"step":1.0,"irregularity_step":0.2,"spread_lengths":0.1,"spread_stiffness":0.15,"supply":20,"viscosity":0.5,"pick_share":0.5,"thickness":1.0,"hiding":1.0,"lag":0.3,"flattening":0.4,"clumps":0.2,"dryness":0.0,"roller":0.5,"carry":1.0,"load":"normal","spread_tone":1.0,"point":0.0,"irregularity_supply":0.25}
