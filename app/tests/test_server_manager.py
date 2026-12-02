@@ -24,6 +24,16 @@ FAKE_SERVER = r'''#!/usr/bin/env python3
 """A stand-in for llama-server: /health 503 twice, then 200; /v1/models answers an alias."""
 import json, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+if '--help' in sys.argv:                       # a real llama-server answers this in milliseconds
+    print('usage: llama-server [options]\n'
+          '  -m, --model FNAME\n  -mm, --mmproj FNAME\n  --host HOST\n  --port PORT\n'
+          '  --jinja\n  -c, --ctx-size N\n  --fit-ctx N\n  -ngl, --n-gpu-layers N\n'
+          '  --n-cpu-moe N\n  --cpu-moe\n  --moe-cache-mib N\n  -ub, --ubatch-size N\n'
+          '  -fa, --flash-attn [on|off|auto]\n  -ctk, --cache-type-k TYPE\n'
+          '  -ctv, --cache-type-v TYPE\n  --image-max-tokens N\n  -np, --parallel N\n'
+          '  --cont-batching\n  --no-webui\n  --cors-origins ORIGINS\n  --api-key KEY\n'
+          '  --spec-draft-model FNAME\n  --spec-draft-ngl N')
+    sys.exit(0)
 PORT = int(sys.argv[sys.argv.index('--port') + 1]) if '--port' in sys.argv else 8912
 STATE = {'n': 0}
 
@@ -286,3 +296,26 @@ class TestWaitingOutAPort(unittest.TestCase):
             self.assertLess(time.time() - t0, 2.0)
         finally:
             srv.close()
+
+
+class TestAnAbandonedStartTakesItsChildWithIt(unittest.TestCase):
+    """Closing the window while the model loads used to leave a llama-server behind, holding the port."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.bin = os.path.join(self.tmp, 'bin')
+        os.makedirs(self.bin)
+        write_bin(self.bin, 'llama-server', FAKE_SERVER)
+        from tests.fixture_gguf import write_tiny_gguf
+        self.model = write_tiny_gguf(os.path.join(self.tmp, 'm.gguf'))
+        self.port = free_port()
+
+    def test_a_start_cancelled_before_it_is_ready_leaves_no_process(self):
+        from bench.llm.server_manager import port_is_free, wait_for_port_free
+        mgr = ServerManager()
+        threading.Timer(0.3, mgr.cancel).start()
+        report = mgr.start(Settings(llama_dir=self.bin, model=self.model, port=self.port), wait=30)
+        self.assertFalse(report['ok'])
+        self.assertIsNone(mgr.proc)                       # the child it spawned is gone
+        self.assertTrue(wait_for_port_free('127.0.0.1', self.port, 5.0))
+        self.assertFalse(mgr.running)

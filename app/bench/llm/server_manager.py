@@ -9,6 +9,7 @@ way a local-LLM tool makes itself unstartable.
 """
 from __future__ import annotations
 
+import atexit
 import os
 import re
 import shlex
@@ -24,6 +25,25 @@ from .. import config
 from . import gguf as gguf_mod
 from .server import LlamaServer
 from ..settings import Settings
+
+
+# Every child this process ever started, so a crash or a hard quit still takes llama-server with it.
+# An orphan holding a port is the classic way a local-LLM tool makes itself unstartable.
+_children: set = set()
+
+
+@atexit.register
+def _kill_children() -> None:
+    for proc in list(_children):
+        try:
+            if proc.poll() is None:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        except (ProcessLookupError, PermissionError, OSError):
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+    _children.clear()
 
 
 def port_is_free(host: str, port: int) -> bool:
@@ -143,6 +163,7 @@ class ServerManager:
                                          ctx=settings.ctx or None, extra=settings.extra_args)
         with self._lock:
             self._epoch += 1
+            epoch = self._epoch
             was_running = self.running
             if was_running:
                 self.stop()                      # …this start is the one that owns the port now
@@ -172,6 +193,7 @@ class ServerManager:
                                              text=True, bufsize=1, start_new_session=True)
             except OSError as e:
                 return {'ok': False, 'why': f'cannot run llama-server: {e}', 'plan': self.plan}
+            _children.add(self.proc)
         pump = threading.Thread(target=self._pump, name='llama-log', daemon=True)
         pump.start()
         self._threads = [pump]
@@ -182,6 +204,10 @@ class ServerManager:
         ok = server.wait_ready(wait, on_tick=lambda s: self.on_log(f'  … loading, {s:.0f} s'),
                                should_stop=lambda: self._cancel.is_set() or self._died())
         if not ok:
+            if self._cancel.is_set() or self._epoch != epoch:
+                # Nobody wants this server any more (the window closed, the settings changed). It is
+                # ours, it is running, and it would outlive the app holding the port: take it down.
+                self.stop(epoch=epoch)
             tail = [line for line in self._log_lines if line.strip()][-6:]
             why = ('llama-server exited while loading' if not self.running else
                    'the server did not answer /health in time')
@@ -254,6 +280,7 @@ class ServerManager:
             self._kill(proc, timeout)
 
     def _kill(self, proc: subprocess.Popen, timeout: float = 8.0) -> None:
+        _children.discard(proc)
         try:
             os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
         except (ProcessLookupError, PermissionError):

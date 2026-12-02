@@ -64,6 +64,8 @@ class MainWindow(QMainWindow):
         self._log_lines: list[str] = []
         self._drawn_revision = -1          # the sheet revision last handed to the view
         self._backend_ok = None            # False once a start failed: do not paint against a stranger
+        self._backend_state = 'idle'       # idle | starting | up | failed
+        self._pending_turn = ''            # a turn waiting for the model to finish loading
 
         self.setWindowTitle('PaintBench — aibrush')
         self.resize(1600, 1000)
@@ -73,10 +75,22 @@ class MainWindow(QMainWindow):
         self.setStatusBar(QStatusBar())
         self._new_session()
 
+        # File → Quit, the window manager and a SIGTERM all end the app: whichever way it goes, the
+        # server we started goes with it
+        app = getattr(QApplication, 'instance', lambda: None)()
+        if app is not None and hasattr(app, 'aboutToQuit'):
+            app.aboutToQuit.connect(self.server.shutdown)
+
         self._tick = QTimer(self)
         self._tick.timeout.connect(self._refresh_canvas)
         self._tick.start(400)
-        self._start_backend()
+        # The model is *not* loaded here. A 70 GB GGUF is a minute of GPU memory and a fan at full
+        # speed, and opening the window to look at a painting is not a request for that: llama-server
+        # starts on the first Send (Settings → Restart the backend starts it by hand).
+        if self.settings.backend == 'mock':
+            self.model_status.setText('backend: mock (scripted painter — no llama.cpp)')
+        else:
+            self.model_status.setText('backend: not loaded — Send starts llama-server')
 
     # ------------------------------------------------------------------ ui
 
@@ -113,7 +127,9 @@ class MainWindow(QMainWindow):
         a.triggered.connect(self._open_settings)
         set_menu.addAction(a)
         a = QAction('Restart the backend', self)
-        a.triggered.connect(self._restart_backend)
+        # `triggered` hands us a `checked` bool: bind it explicitly or the menu click reads as "do not
+        # start", which is the one thing this action must do
+        a.triggered.connect(lambda: self._restart_backend(start=True))
         set_menu.addAction(a)
         set_menu.addSeparator()
         a = QAction('Show the server log', self)
@@ -250,8 +266,10 @@ class MainWindow(QMainWindow):
     def _start_backend(self) -> None:
         """Never blocks: the load happens on a thread and reports back through `started`."""
         if self.settings.backend == 'mock':
+            self._backend_state = 'up'
             self.model_status.setText('backend: mock (scripted painter — no llama.cpp)')
             return
+        self._backend_state = 'starting'
         self._http_error_explained = False          # each start earns its own diagnosis
         self.model_status.setText('backend: starting llama-server… (loading the model takes a while)')
         self.log.add('system', 'starting llama-server — the model load is the slow part; the window stays usable')
@@ -259,6 +277,7 @@ class MainWindow(QMainWindow):
 
     def _on_backend_started(self, report: dict) -> None:
         self._backend_ok = bool(report.get('ok'))
+        self._backend_state = 'up' if report.get('ok') else 'failed'
         self.send.setEnabled(self._backend_ok)
         if report.get('ok'):
             alias = report.get('alias') or 'model'
@@ -267,6 +286,9 @@ class MainWindow(QMainWindow):
             self.log.add('system', f'llama.cpp is up in {report.get("seconds", 0)} s — the painter may start')
             for note in (report.get('plan') or {}).get('notes', []):
                 self.log.add('note', '  · ' + note)
+            if self._pending_turn:
+                text, self._pending_turn = self._pending_turn, ''
+                self._submit(text)             # the turn that asked for the model
             return
         self.model_status.setText('backend: not running')
         why = report.get('why') or 'the backend did not start'
@@ -294,13 +316,24 @@ class MainWindow(QMainWindow):
             except OSError:
                 pass
             self.log.add('system', f'port changed to {free}')
-            self._restart_backend()
+            self._restart_backend(start=True)
 
-    def _restart_backend(self) -> None:
-        """After Settings: point the painter at a new backend, then (re)start it — never on the GUI thread."""
+    def _restart_backend(self, start: bool | None = None) -> None:
+        """After Settings: point the painter at a new backend, then (re)start it — off the GUI thread.
+
+        `start=None` keeps the lazy rule — a backend that was never loaded stays unloaded until the
+        next Send; Settings → Restart the backend asks for it explicitly.
+        """
+        was_up = self._backend_state in ('up', 'starting')
         self.server.stop()
+        self._backend_state = 'idle'
         self._wire_agent()                    # a new backend means a new client — and a new server URL
-        self._start_backend()
+        if start is None:
+            start = was_up
+        if start:
+            self._start_backend()
+        elif self.settings.backend != 'mock':
+            self.model_status.setText('backend: not loaded — Send starts llama-server')
 
     SERVER_KEYWORDS = ('error', 'failed', 'cannot', 'loading model', 'listening', 'model loaded',
                        'server is listening', 'exiting', 'tool', 'jinja', 'template', 'slot')
@@ -352,13 +385,19 @@ class MainWindow(QMainWindow):
 
     def _on_event(self, kind: str, data: dict) -> None:
         if kind == 'delta':
-            self.log.stream(data.get('text', ''))       # token by token, in place
+            self.log.stream(data.get('text', ''))                  # token by token, in place
             return
         if kind == 'delta_reasoning':
-            return                                      # the finished text arrives as 'reasoning'
+            # a thinking model narrates its way to the answer; watching that is the difference
+            # between "it is working" and "it is stuck"
+            self.log.stream(data.get('text', ''), kind='reasoning')
+            return
         if kind in ('text', 'reasoning', 'steer', 'system'):
             if kind == 'text':
-                self.log.end_stream(data.get('text', ''), speak=not _is_a_bare_call(data.get('text', '')))
+                self.log.end_stream(data.get('text', ''),
+                                    speak=not _is_a_bare_call(data.get('text', '')))
+            elif kind == 'reasoning':
+                self.log.end_stream(reasoning=data.get('text', ''))
             else:
                 self.log.add(kind, data.get('text', ''))
         elif kind == 'nudge':
@@ -438,6 +477,17 @@ class MainWindow(QMainWindow):
         text = (text or '').strip()
         if self.worker is None:
             return
+        if self.settings.backend != 'mock' and self._backend_state in ('idle', 'starting'):
+            # lazy start: the first Send is the request to load the model, and the turn waits for it
+            if self._backend_state == 'idle':
+                self._pending_turn = text or 'Paint the sheet.'
+                self.log.add('system', 'loading the model now — the turn starts as soon as llama.cpp is up')
+                self._start_backend()
+            else:
+                self.log.add('note', 'the model is still loading — this prompt starts the turn when it is up')
+                self._pending_turn = text or self._pending_turn or 'Paint the sheet.'
+            self.prompt.clear()
+            return
         if (self.settings.backend != 'mock' and not getattr(self, '_backend_ok', False)
                 and not self.worker.busy()):
             self.log.add('error', 'there is no llama-server of our own to paint with — see the error above. '
@@ -493,8 +543,10 @@ class MainWindow(QMainWindow):
         self.settings.reference = path
         self.log.add('system', 'the reference is attached. The painter may look at it; it may not trace it.')
         if self.agent is not None:
-            self.agent.system_note('A reference image is attached now: you may `look_reference` and ask '
-                                   '`describe_reference` / `sample_reference`. Do not copy it — paint what it shows.')
+            self.agent.new_reference()      # the picture itself goes with the next turn, not only a note
+            self.agent.system_note('A reference image is attached now: its picture comes with the next '
+                                   'message, and you may `look_reference` / `describe_reference` / '
+                                   '`sample_reference` at any time. Do not copy it — paint what it shows.')
 
     def _save_png(self) -> None:
         path, _ = QFileDialog.getSaveFileName(self, 'Save the canvas', str(Path.home() / 'canvas.png'),

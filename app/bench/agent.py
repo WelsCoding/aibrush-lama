@@ -80,9 +80,9 @@ PROMPT_RULES = """How to call a tool in this session — read this twice, it is 
 * Every answer is **one tool call**, written as one line of JSON:
   {{"name": "stroke", "arguments": {{"points": [[100, 200], [400, 260]], "color": [90, 60, 40],
   "brush": "flat", "width": 60, "layer": "sky"}}}}
-* Write nothing else in the same answer. No plan in prose, no "I will now…", no commentary after the
-  JSON. The client reads the line, runs it, answers with the result, and asks you again.
-* Do not wrap the JSON in a code fence and do not put words before it.
+* One short sentence about what you are doing may come *before* the JSON — the person watching reads
+  it. Nothing after the JSON: the client runs the call, answers with the result, and asks again.
+* Do not wrap the JSON in a code fence.
 * If you want to say something, use the sentence in the call itself: a `plan` or a `critique` call.
 
 The tools:
@@ -135,6 +135,9 @@ class Agent:
         self._chosen_mode = ''           # the mode that actually worked, once one has
         self._mode_used = ''             # how the last answer was asked for
         self._wrapping_up = False        # `save_project` was called: a plain answer now means finished
+        # Has the reference been put in front of the model? A vision model that is merely *told* a
+        # reference exists never sees it, and paints a picture of the prompt instead of the photo.
+        self._reference_sent = False
         self._init_messages()
 
     # ------------------------------------------------------------------ conversation
@@ -148,6 +151,10 @@ class Agent:
                      'where it does not contradict the rules above:\n\n' + doc + '\n')
         self.messages = [{'role': 'system', 'content': SYSTEM.format(
             w=self.painting.width, h=self.painting.height, where=where, extra=extra)}]
+
+    def new_reference(self) -> None:
+        """A different reference (or the first one): send its picture with the next turn."""
+        self._reference_sent = False
 
     def system_note(self, text: str) -> None:
         """Append a note to the system message (a new reference, a change of budget)."""
@@ -204,7 +211,15 @@ class Agent:
         self._silent = 0
         self._wrapping_up = False
         if prompt:
-            self._send_user(prompt, images or [])
+            images = list(images or [])
+            if self.painting.reference is not None and not self._reference_sent:
+                images.append(png_bytes(self.painting.reference))
+                self._reference_sent = True
+                prompt += ('\n\nThe reference image is attached to this message — look at it before '
+                           'you plan. It is not a picture to copy: paint what it shows.')
+            self._send_user(prompt, images)
+            if images:
+                self._reference_msg = self.messages[-1]     # the picture the whole turn is about
         for step in range(self.max_steps):
             if self._stop.is_set():
                 report.stopped = True
@@ -294,6 +309,50 @@ class Agent:
 
     # ------------------------------------------------------------------ internals
 
+    def _trim_pictures(self, keep: int = 2) -> None:
+        """Keep only the newest few pictures in the conversation.
+
+        Every `look` (and every turn with a reference) adds an image to the history, and an image is
+        up to a thousand tokens that are re-sent with every later step. Left alone, the prompt of a
+        long turn fills the context with pictures of the canvas as it was an hour ago — until
+        llama-server refuses the request as too long.
+        """
+        picture_msgs = [m for m in self.messages
+                        if isinstance(m.get('content'), list)
+                        and any(part.get('type') == 'image_url' for part in m['content'])
+                        and m is not getattr(self, '_reference_msg', None)]   # the reference stays
+        for m in (picture_msgs[:-keep] if keep > 0 else picture_msgs):
+            m['content'] = [part if part.get('type') != 'image_url' else
+                            {'type': 'text', 'text': '[a look at the canvas from an earlier step]'}
+                            for part in m['content']]
+
+    def _compact(self, keep: int = 16) -> int:
+        """Drop the oldest steps of this turn, so a long session does not outgrow the context.
+
+        The system message and the opening user turn (the prompt and the reference) stay: they are
+        what the painting is *about*. Tool answers are the bulkiest part of a history, so they are
+        shortened first. Returns how many messages went.
+        """
+        system = self.messages[:1]
+        rest = self.messages[1:]
+        opening, body = [], rest
+        if rest and rest[0].get('role') == 'user':
+            opening, body = [rest[0]], rest[1:]
+        dropped = 0
+        while len(body) > keep:
+            # never start the kept history with a tool answer or a bare answer: the model would see
+            # a result whose call it never made
+            body.pop(0)
+            dropped += 1
+            while body and body[0].get('role') in ('tool',):
+                body.pop(0)
+                dropped += 1
+        for m in body:
+            if m.get('role') == 'tool' and isinstance(m.get('content'), str) and len(m['content']) > 600:
+                m['content'] = m['content'][:600] + ' … (shortened)'
+        self.messages = system + opening + body
+        return dropped
+
     def _send_user(self, text: str, images: list[bytes]) -> None:
         if not images:
             self.messages.append({'role': 'user', 'content': text})
@@ -305,6 +364,7 @@ class Agent:
             content.append({'type': 'image_url',
                             'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(png).decode()}})
         self.messages.append({'role': 'user', 'content': content})
+        self._trim_pictures()
         self.on_event('image', {'png': png})
 
     def _drain_steers(self) -> None:
@@ -396,6 +456,13 @@ class Agent:
                 self.on_event('note', {'text': 'this llama-server does not accept tool_choice="required" '
                                                '— asking in words instead'})
                 retry(tool_choice='auto')
+            elif _context_overflow(str(e)):
+                # the conversation outgrew the context llama.cpp fitted to this GPU: keep the opening
+                # of the turn and the last few steps, and ask again rather than ending on an HTTP error
+                dropped = self._compact()
+                self.on_event('note', {'text': f'the conversation did not fit the context — dropped '
+                                               f'{dropped} of the oldest steps and asked again'})
+                retry()
             else:
                 raise
         if not calls:
@@ -570,6 +637,13 @@ def extract_tool_calls(text: str) -> list[dict]:
             continue
         found.append({'name': name, 'arguments': args})
     return found
+
+
+def _context_overflow(message: str) -> bool:
+    """Did llama-server refuse the request because the conversation is longer than its context?"""
+    m = message.lower()
+    return ('context' in m and ('exceed' in m or 'too long' in m or 'too large' in m)) or \
+        'n_past' in m
 
 
 def _tools_rejected(message: str) -> bool:

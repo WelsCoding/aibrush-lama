@@ -59,18 +59,33 @@ from the GGUF's own metadata, not from a table of model names:
 
 | what the file says | what the app does |
 |---|---|
-| architecture, layer count, KV heads, context | context capped by the trained one; KV cache estimated; `-ctk/-ctv q8_0` when the cache would not fit |
-| dense model | `-ngl all` |
-| MoE model (expert count in the GGUF) and a VRAM budget | `--n-cpu-moe N` — experts of the first layers stay in RAM, the rest on the GPU |
-| draft model chosen | `--spec-draft-model … --spec-draft-ngl all` (speculative decoding) |
-| always | `--jinja` (tools need the model's own template), `-fa on`, `--host 127.0.0.1`, `--cors-origins localhost`, `--no-webui` |
+| architecture, layer count, KV heads, context | KV cache estimated; `-ctk/-ctv q8_0` when the cache would not fit |
+| dense model, no VRAM budget | **no `-ngl` at all** — llama.cpp puts on the GPU what fits and keeps the rest in RAM |
+| dense model that fits the VRAM budget | `-ngl all` |
+| dense model larger than the budget | again no `-ngl`: pinning the layer count is what turns "slow but working" into an out-of-memory abort |
+| MoE model and a VRAM budget it does not fit | `--n-cpu-moe N` + `--moe-cache-mib` — experts stay in RAM, attention on the GPU |
+| vision model | `--image-max-tokens 1024` and `-ub 2048` — one picture cannot eat the turn |
+| context size | `--fit-ctx 8192` unless a context is set in Settings: llama.cpp fits the cache to the GPU and keeps a floor |
+| always | `--jinja` (tools need the model's own template), `-fa on`, `--host 127.0.0.1`, `--no-webui` |
+
+`llama-server --help` is read once (and cached) so a flag this build does not know is never passed: an
+unknown option is an immediate exit, which reads as "the server will not start". A build that cannot be
+asked is only given the long-standing flags.
 
 The server is started and stopped by the app; its log is in **Settings → Show the server log**. It
 listens on `127.0.0.1` only and accepts CORS from `localhost` only.
 
-Loading is done on a background thread — the window stays usable while llama.cpp reads the weights,
-and the backend line at the bottom right of the painter pane counts up (`loading, 23 s`). If the
-server dies while loading, its last lines of log are quoted in the message instead of a bare timeout.
+**Nothing is loaded when the window opens.** A 70 GB GGUF is a minute of GPU memory and a fan at full
+speed; opening the app to look at a painting is not a request for that. The first **Send** starts
+llama-server and the turn runs as soon as it is up; *Settings → Restart the backend* starts it by hand.
+Loading happens on a background thread — the window stays usable while llama.cpp reads the weights, and
+the backend line counts up (`loading, 23 s`). If the server dies while loading, its last lines of log
+are quoted in the message instead of a bare timeout.
+
+Closing the window — or File → Quit, or a killed process — takes the server down with it: the child is
+in its own process group, `start()` stops a child it spawned but was then asked to abandon, and an
+`atexit` hook kills anything left. An orphan holding the port was how the app used to make itself
+unstartable.
 
 ### When the window is not the way in
 
@@ -134,6 +149,11 @@ system message, as a written catalogue**, and the model is asked for **one JSON 
 native calls are still understood if a template emits them. This is the default
 (Settings → The painter → *Tools are offered as*).
 
+The window shows what the model is doing while it does it: its reasoning streams into the painter
+pane as a grey *thinking* line, one short sentence before each call is asked for (and shown), and a
+long answer is one block that grows — it used to append the whole answer on every token, so a turn
+ended with the same paragraph printed a hundred times.
+
 **2. The loop used to end the turn.** An answer with no tool call read as "the model is finished". It
 no longer is: before anything has been painted it is a stall, the model gets a short reminder naming
 the tools, and the turn goes on. After the first stall the request also asks for
@@ -158,6 +178,11 @@ request is retried without it and every later answer goes the same way.
 way truncates the same way. That answer is not counted as a stall: thinking is turned off for the rest
 of the turn and the same request is made again.
 
+**5. The conversation outgrows the context.** Pictures of the canvas and whole tool answers are re-sent
+with every step; after enough steps llama-server refuses the request as too long, mid-painting. The
+oldest steps are dropped and the request is made again, and only the newest two pictures stay in the
+history (the reference always does).
+
 `./start.sh --doctor` asks a running llama-server to call one trivial tool and tells you which of the
 first two causes you have — before you start a painting. `app/PAINTBENCH.md` (or `$PAINTBENCH_DOC`) is
 appended to the model's instructions: the place to say what *you* mean by "recreate this as an oil
@@ -168,6 +193,10 @@ painting".
 This is the rule the whole tool layer is built around (*“it is not allowed to take any pixels
 directly from the reference”*):
 
+* **the reference is attached to the turn as a picture**, with the prompt — the model does not have
+  to remember to ask for it, which is what used to happen: it painted a painting of the prompt. The
+  attachment goes with the first turn and again whenever the reference changes; only the newest few
+  pictures of the canvas stay in the history, so a long session does not fill the context with them;
 * `look_reference` returns a **picture to the eye** — the model sees it as an image, and nothing in
   the tool language accepts an image as paint. There is no `paint_from(image)` to misuse.
 * `describe_reference` and `sample_reference` return **words and numbers** — a 4×4 tone grid, the

@@ -2,6 +2,7 @@
 import json
 import os
 import socket
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -361,3 +362,58 @@ class TestTheFailingCaseEndToEnd(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestTheLaunchFlagsLetABiggerModelLoad(unittest.TestCase):
+    """`-ngl all` on a model larger than the VRAM is an out-of-memory abort.
+
+    Recent llama.cpp fits a model that does not fit by itself (`--fit`, on by default) — but only
+    when the user did not pin the layer count, and only when the context is not pinned either.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def moe(self, **kw):
+        path = a_gguf(self.tmp, name='moe.gguf', arch='qwen3moe', layers=48, experts=128, used=8,
+                      file_type=17, embed=2048, heads=32, kv_heads=4, **kw)
+        f = G.read_gguf(path)
+        f.size_gb = 72.0
+        return f
+
+    def test_without_a_budget_the_layer_count_is_left_to_llama_cpp(self):
+        f = G.read_gguf(a_gguf(self.tmp))
+        argv = G.plan_launch(f, '/bin')['argv']
+        self.assertNotIn('-ngl', argv)
+        self.assertNotIn('--n-cpu-moe', argv)
+
+    def test_a_model_larger_than_the_budget_is_not_pinned_to_the_gpu(self):
+        f = G.read_gguf(a_gguf(self.tmp))
+        f.size_gb = 40.0
+        argv = G.plan_launch(f, '/bin', budget_vram_gb=8)['argv']
+        self.assertNotIn('-ngl', argv)                     # the old code said `-ngl all` and died
+
+    def test_the_context_is_not_pinned_unless_it_was_asked_for(self):
+        f = G.read_gguf(a_gguf(self.tmp))
+        self.assertNotIn('-c', G.plan_launch(f, '/bin')['argv'])
+        self.assertIn('-c', G.plan_launch(f, '/bin', ctx=8192)['argv'])
+
+    def test_a_build_is_asked_which_options_it_has(self):
+        caps = {'--model', '--jinja', '-c', '--ctx-size', '-fa', '--flash-attn', '--fit-ctx',
+                '--image-max-tokens', '-ub', '--ubatch-size', '--no-webui', '--cors-origins'}
+        f = G.read_gguf(a_gguf(self.tmp))
+        argv = G.plan_launch(f, '/bin', '/mm.gguf', caps=caps)['argv']
+        self.assertIn('--fit-ctx', argv)                   # the fitting keeps a floor
+        self.assertIn('--image-max-tokens', argv)          # one picture cannot eat the turn
+        # …and an option the build does not list is never passed
+        self.assertNotIn('--moe-cache-mib', argv)
+
+    def test_an_old_build_is_not_handed_a_flag_it_cannot_know(self):
+        caps = {'--model', '--jinja', '-c', '--ctx-size', '-fa'}
+        argv = G.plan_launch(G.read_gguf(a_gguf(self.tmp)), '/bin', '/mm.gguf', caps=caps)['argv']
+        for flag in ('--fit-ctx', '--image-max-tokens', '--no-webui', '--cors-origins', '-ub'):
+            self.assertNotIn(flag, argv)
+
+    def test_a_moe_model_with_a_budget_keeps_experts_in_ram(self):
+        argv = G.plan_launch(self.moe(), '/bin', budget_vram_gb=24)['argv']
+        self.assertIn('--n-cpu-moe', argv)

@@ -389,3 +389,126 @@ class TestTheAppDoesNotEmptyItsOwnLogIntoAFailure(unittest.TestCase):
         w._http_error_explained = False          # what the next `_start_backend` does
         w._on_server_log('0.00.052.152 E srv  server_run_i: exiting due to HTTP server error')
         self.assertEqual(w.log.toPlainText().count('could not start its HTTP server'), 2)
+
+
+class TestTheLogShowsTheAnswerAsItIsWritten(unittest.TestCase):
+    """The report's screenshot: the same finished paragraph, printed a hundred times.
+
+    `stream()` appended the *whole* answer on every token, so a turn ended with a wall of near-copies
+    of itself — and the model's reasoning was dropped on the floor.
+    """
+
+    def test_a_long_streamed_answer_is_one_block_not_one_per_token(self):
+        from bench.ui.widgets import LogPane
+        log = LogPane()
+        appends = []
+        log.append = lambda html='': appends.append(html)
+        for word in 'I will block in the sky then the land then the tree'.split():
+            log.stream(word + ' ')
+        log.end_stream('I will block in the sky then the land then the tree')
+        # one block for the streaming answer, at most one more for the finished line — never a
+        # block per token
+        self.assertLessEqual(len(appends), 2)
+        self.assertLess(len(appends), 5)
+        self.assertEqual(log.toPlainText().count('I will block in the sky'), 1)
+
+    def test_reasoning_is_visible_and_kept_once(self):
+        from bench.ui.widgets import LogPane
+        log = LogPane()
+        for bit in ['First the sky. ', 'Then the water.']:
+            log.stream(bit, kind='reasoning')
+        log.end_stream(reasoning='First the sky. Then the water.')
+        text = log.toPlainText()
+        self.assertIn('thinking: First the sky. Then the water.', text)
+        self.assertEqual(text.count('Then the water.'), 1)
+
+    def test_the_window_shows_thinking_while_it_arrives(self):
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w.log.clear()
+        w._on_event('delta_reasoning', {'text': 'The horizon sits a third down. '})
+        w._on_event('reasoning', {'text': 'The horizon sits a third down.'})
+        self.assertIn('thinking: The horizon sits a third down.', w.log.toPlainText())
+
+    def test_a_new_session_clears_the_transcript_too(self):
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w._on_event('note', {'text': 'something from the last session'}) if False else None
+        w.log.add('note', 'something from the last session')
+        w._new_session()
+        self.assertNotIn('something from the last session', w.log.toPlainText())
+
+
+class CountingManager:
+    """A ServerManager that answers at once and remembers what it was asked to do."""
+
+    def __init__(self):
+        self.calls = []
+        self.on_log = lambda line: None
+        self.running = False
+        self.epoch = 0
+
+    def start(self, settings):
+        self.calls.append(settings)
+        self.running = True
+        return {'ok': True, 'alias': 'counting-model', 'seconds': 0.1, 'plan': {'notes': []}}
+
+    def stop(self, timeout=8.0, epoch=None):
+        self.running = False
+
+    def cancel(self):
+        pass
+
+    def client(self, settings):
+        class C:
+            def model_alias(self):
+                return 'counting-model'
+        return C()
+
+
+class TestTheModelIsLoadedWhenTheUserAsks(unittest.TestCase):
+    """Opening the window is not a request for a minute of GPU memory."""
+
+    def a_window(self):
+        w = MainWindow(Settings(backend='server', canvas_width=240, canvas_height=180))
+        manager = CountingManager()
+        w.server.manager = manager
+        w.server.manager.on_log = w.server.log.emit
+        return w, manager
+
+    def test_opening_the_window_loads_nothing(self):
+        w, manager = self.a_window()
+        time.sleep(0.2)
+        self.assertEqual(manager.calls, [])
+        self.assertIn('not loaded', w.model_status.text())
+
+    def test_the_first_send_starts_the_model_and_then_the_turn(self):
+        w, manager = self.a_window()
+        w._submit('paint a harbour')
+        for _ in range(200):
+            if manager.calls and w.worker.busy():
+                break
+            time.sleep(0.02)
+        self.assertEqual(len(manager.calls), 1)
+        for _ in range(200):                              # the turn that asked for the model runs
+            if '→ paint a harbour' in w.log.toPlainText():
+                break
+            time.sleep(0.02)
+        self.assertIn('→ paint a harbour', w.log.toPlainText())
+        self.assertIn('counting-model', w.model_status.text())
+        w.worker.stop()
+
+
+class TestOneAnswerIsWrittenOnce(unittest.TestCase):
+    """The answer arrives in two halves — its thinking and its words — and each must be written once."""
+
+    def test_thinking_and_the_sentence_do_not_flush_each_other(self):
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w.log.clear()
+        for bit in ['the sky is ', 'a pale ochre']:
+            w._on_event('delta_reasoning', {'text': bit})
+        for bit in ['I will ', 'block in the sky.']:
+            w._on_event('delta', {'text': bit})
+        w._on_event('reasoning', {'text': 'the sky is a pale ochre'})   # the finished halves
+        w._on_event('text', {'text': 'I will block in the sky.'})
+        text = w.log.toPlainText()
+        self.assertEqual(text.count('I will block in the sky.'), 1)
+        self.assertEqual(text.count('the sky is a pale ochre'), 1)

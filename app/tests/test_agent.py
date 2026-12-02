@@ -358,3 +358,109 @@ class TestAnAnswerCutOffAtTheTokenBudget(unittest.TestCase):
         self.assertEqual(a._silent, 0)                                # a cut-off answer is not a stall
         self.assertFalse([d for k, d in seen if k == 'nudge'])
         self.assertNotEqual(r.stop_reason, 'no tools')
+
+
+class TestTheReferenceActuallyReachesTheModel(unittest.TestCase):
+    """A vision model that is merely *told* a reference exists paints the prompt, not the photo.
+
+    The picture goes with the first turn (and again whenever the reference changes); `look_reference`
+    stays available for regions.
+    """
+
+    def a_painting_with_a_reference(self):
+        import numpy as np
+        from PIL import Image
+        p = a_painting()
+        path = os.path.join(tempfile.mkdtemp(), 'ref.png')
+        Image.fromarray((np.random.default_rng(3).random((40, 60, 3)) * 255).astype('uint8')).save(path)
+        p.set_reference(path)
+        return p
+
+    def first_user_message(self, agent):
+        return [m for m in agent.messages if m['role'] == 'user'][0]
+
+    def test_the_first_turn_carries_the_reference_as_an_image(self):
+        p = self.a_painting_with_a_reference()
+        server = ScriptedServer([Chunk(text='a harbour', done=True)])
+        a = Agent(p, server, max_steps=2)
+        a.run('paint this')
+        content = self.first_user_message(a)['content']
+        self.assertIsInstance(content, list)
+        kinds = [part['type'] for part in content]
+        self.assertIn('image_url', kinds)
+        self.assertIn('reference', json.dumps(content[0]))
+
+    def test_it_is_not_sent_again_every_turn(self):
+        p = self.a_painting_with_a_reference()
+        server = ScriptedServer([call('stroke', points=[[10, 10], [200, 120]], color=[90, 120, 160]),
+                                 Chunk(text='done', done=True), Chunk(text='more', done=True)])
+        a = Agent(p, server, max_steps=1)
+        a.run('paint this')
+        a._stop.clear()
+        a.run('go on')
+        second = [m for m in a.messages if m['role'] == 'user'][1]
+        self.assertIsInstance(second['content'], str)
+
+    def test_a_new_reference_is_sent_again(self):
+        p = self.a_painting_with_a_reference()
+        server = ScriptedServer([Chunk(text='one', done=True), Chunk(text='two', done=True)])
+        a = Agent(p, server, max_steps=1)
+        a.run('paint this')
+        a.new_reference()
+        a.run('and now this one')
+        self.assertTrue(any(isinstance(m.get('content'), list)
+                            for m in a.messages if m['role'] == 'user'))
+
+
+class TestTheConversationDoesNotOutgrowTheContext(unittest.TestCase):
+    """A long turn used to fill the context with old pictures and old tool answers, and the server
+    then refused every request with an HTTP error — mid-painting, with nothing on screen to say why."""
+
+    class OverflowingServer:
+        def __init__(self, fail_times=1):
+            self.fail_times = fail_times
+            self.sizes = []
+
+        def chat(self, messages, **kw):
+            self.sizes.append(len(messages))
+            if self.fail_times:
+                self.fail_times -= 1
+                raise LLMError('POST /v1/chat/completions: HTTP 400 {"error": {"message": '
+                               '"the request exceeds the available context size"}}', status=400)
+            yield Chunk(tool_calls=[{'name': 'stroke', 'arguments': json.dumps(
+                {'points': [[10, 10], [200, 120]], 'color': [90, 120, 160]})}], done=True)
+
+    def test_an_overflow_is_compacted_and_the_turn_goes_on(self):
+        p = a_painting()
+        server = self.OverflowingServer()
+        a = Agent(p, server, max_steps=2)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('paint')
+        self.assertGreater(len(p.strokes), 0)
+        self.assertTrue(any('did not fit the context' in d.get('text', '') for k, d in seen if k == 'note'))
+
+    def test_old_pictures_are_replaced_but_the_newest_are_kept(self):
+        import numpy as np
+        p = a_painting()
+        a = Agent(p, ScriptedServer([Chunk(text='ok', done=True)]), max_steps=1)
+        for i in range(4):
+            a._send_user(f'look {i}', [b'\x89PNG\r\n\x1a\n' + bytes([i])])
+        pictures = [m for m in a.messages if isinstance(m.get('content'), list)
+                    and any(part.get('type') == 'image_url' for part in m['content'])]
+        self.assertEqual(len(pictures), 2)                       # the newest two
+        self.assertIn('earlier step', json.dumps(a.messages))    # the older ones are text now
+
+    def test_the_prompt_and_the_reference_survive_a_compaction(self):
+        p = a_painting()
+        a = Agent(p, ScriptedServer([Chunk(text='ok', done=True)]), max_steps=1)
+        a._send_user('the opening prompt', [])
+        for i in range(40):
+            a.say('assistant', f'step {i}')
+            a.messages.append({'role': 'tool', 'tool_call_id': f'c{i}', 'content': 'result ' * 50})
+        a._compact(keep=8)
+        self.assertEqual(a.messages[0]['role'], 'system')
+        self.assertEqual(a.messages[1]['role'], 'user')
+        self.assertIn('the opening prompt', a.messages[1]['content'])
+        self.assertNotEqual(a.messages[2].get('role'), 'tool')
+        self.assertLessEqual(len(a.messages), 12)

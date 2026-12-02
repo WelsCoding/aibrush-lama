@@ -143,7 +143,7 @@ class TestTheWindowWithASlowBackend(unittest.TestCase):
     def test_the_window_keeps_running_while_the_model_loads(self):
         w = self.a_window()
         t0 = time.time()
-        w._restart_backend()                            # what Settings→OK does
+        w._restart_backend(start=True)                  # what Settings→ Restart the backend does
         self.assertLess(time.time() - t0, 0.3)
         w._refresh_canvas(force=True)                   # the timer keeps firing; nothing blocks
         self.assertIn('starting', w.model_status.text())
@@ -158,7 +158,7 @@ class TestTheWindowWithASlowBackend(unittest.TestCase):
         w.server.manager = FakeManager(delay=0.05, ok=False, why='llama-server exited while loading: '
                                                                  'error loading model: bad magic')
         w.server.manager.on_log = w.server.log.emit
-        w._restart_backend()
+        w._restart_backend(start=True)
         for _ in range(80):
             if 'not running' in w.model_status.text():
                 break

@@ -107,3 +107,6 @@ class BackendService(QObject):
         thread = self._thread
         if thread is not None and thread.is_alive():
             thread.join(timeout=timeout)
+        # a start that was still inside `Popen` when we asked it to stop has spawned a child after
+        # that stop returned: `ServerManager` takes it down itself, and this is the second look
+        self.manager.stop()

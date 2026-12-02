@@ -159,72 +159,147 @@ class CanvasView(QGraphicsView):
 
 
 class LogPane(QTextBrowser):
-    """The model's words: its plan, its reasoning, what it says between strokes, and tool traffic."""
+    """The model's words: what it is thinking as it thinks it, what it says, tool traffic."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setOpenExternalLinks(False)
         self.setFont(QFont('monospace', 9))
         self.setStyleSheet('QTextBrowser { background:#17181b; color:#d6d8dc; border:1px solid #3a3d42; }')
-        self._reasoning_open = False
+        self._plain: list[str] = []
+        self._reset_live()
+        # what was already written to the transcript, so the two halves of one answer (its thinking
+        # and its words) cannot each flush the other
+        self._flushed_text = ''
+        self._flushed_reasoning = ''
+
+    # ------------------------------------------------------------------ the transcript
 
     def toPlainText(self) -> str:
         """Everything said so far, as text — for logs, reports and tests."""
-        return '\n'.join(getattr(self, '_plain', []))
+        return '\n'.join(self._plain)
 
-    def stream(self, text: str) -> None:
-        """Accumulate one streamed answer; show it as it arrives, one block per answer.
-
-        A local model starts answering within a second and keeps going: showing that as it comes is
-        the difference between a window that is working and one that looks hung for half a minute.
-        The block replaces itself on every token instead of being appended to, so the log does not
-        grow a line per token.
-        """
-        clean = (text or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
-        if not getattr(self, '_streaming', False):
-            self.append('')
-            self._streaming = True
-            self._stream_text = ''
-            self._stream_mark = len(self._plain)
-        self._stream_text = getattr(self, '_stream_text', '') + clean
-        self.append(f'<span style="color:#e8eaee"><b>painter</b> · {self._stream_text}</span>')
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
-
-    def end_stream(self, text: str = '', speak: bool = True) -> None:
-        """Close the streamed answer and keep it as one plain line in the log.
-
-        `speak=False` for an answer that was nothing but a tool call written as JSON: the call itself
-        is already shown by its result, and echoing it in the painter's pane buries what it said.
-        """
-        streamed = getattr(self, '_stream_text', '')
-        self._streaming = False
-        self._stream_text = ''
-        if streamed.strip() and speak:
-            self._plain.append('painter: ' + streamed)
-            if len(self._plain) > 4000:
-                del self._plain[:1000]
-        if (text or '').strip() and (text or '').strip() != streamed.strip():
-            self.add('text', text)
+    def clear(self) -> None:
+        """A new session: forget the transcript too, not only the document."""
+        self._plain = []
+        self._reset_live()
+        self._flushed_text = self._flushed_reasoning = ''
+        super().clear()
 
     def add(self, kind: str, text: str) -> None:
         text = (text or '').rstrip()
         if not text:
             return
-        plain = getattr(self, '_plain', None)
-        if plain is None:
-            plain = self._plain = []
-        head0 = {'reasoning': 'thinking', 'tool': 'tool', 'error': 'error', 'note': 'note',
-                 'steer': 'you', 'system': 'system'}.get(kind, 'painter')
-        plain.append(f'{head0}: {text}')
-        if len(plain) > 4000:
-            del plain[:1000]
-        colours = {'text': '#e8eaee', 'reasoning': '#8f95a3', 'tool': '#7fa8d4', 'error': '#e08585',
-                   'note': '#9c9f6a', 'steer': '#c9a1e0', 'system': '#7f8a7f'}
         head = {'reasoning': 'thinking', 'tool': 'tool', 'error': 'error', 'note': 'note',
                 'steer': 'you', 'system': 'system', 'text': 'painter'}.get(kind, kind)
-        body = text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('\n', '<br>')
+        self._plain.append(f'{head}: {text}')
+        if len(self._plain) > 4000:
+            del self._plain[:1000]
+        colours = {'text': '#e8eaee', 'reasoning': '#8f95a3', 'tool': '#7fa8d4', 'error': '#e08585',
+                   'note': '#9c9f6a', 'steer': '#c9a1e0', 'system': '#7f8a7f'}
+        body = _html(text)
         if kind == 'reasoning':
             self.append(f'<span style="color:{colours[kind]}"><i>{body}</i></span>')
         else:
             self.append(f'<span style="color:{colours.get(kind, "#d6d8dc")}"><b>{head}</b> · {body}</span>')
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+        self._to_bottom()
+
+    # ------------------------------------------------------------------ the answer as it arrives
+
+    def _reset_live(self) -> None:
+        self._live_open = False
+        self._live_cursor = None
+        self._live_text = ''
+        self._live_reasoning = ''
+        self._live_rendered = False
+
+    def stream(self, text: str, kind: str = 'text') -> None:
+        """Grow the block that is being written, instead of appending the answer again and again.
+
+        A local model answers over half a minute. Showing it as it comes is the difference between a
+        window that works and one that looks hung — but appending the *whole* answer on every token
+        (which is what this used to do) ends a turn with the same paragraph printed a hundred times.
+        One block is created per answer and rewritten in place.
+        """
+        if not (text or ''):
+            return
+        if not self._live_open:
+            self._live_open = True
+            self.append('')
+            self._live_cursor = self._cursor_at_end()
+        if kind == 'reasoning':
+            self._live_reasoning += text
+        else:
+            self._live_text += text
+        self._render_live()
+
+    def _cursor_at_end(self):
+        try:
+            from PySide6.QtGui import QTextCursor
+            cursor = self.textCursor()
+            cursor.movePosition(QTextCursor.End)
+            return cursor
+        except Exception:                 # the stub Qt used by the tests has no text cursor
+            return None
+
+    def _render_live(self) -> None:
+        """Rewrite the streaming block: reasoning in grey italics, the answer below it."""
+        parts = []
+        if self._live_reasoning.strip():
+            parts.append(f'<span style="color:#8f95a3"><i>thinking · {_html(self._live_reasoning)}</i></span>')
+        if self._live_text.strip():
+            parts.append(f'<span style="color:#e8eaee"><b>painter</b> · {_html(self._live_text)}</span>')
+        html = '<br>'.join(parts)
+        cursor = self._live_cursor
+        try:
+            from PySide6.QtGui import QTextCursor
+            if cursor is None:
+                raise RuntimeError('no cursor')
+            cursor.movePosition(QTextCursor.StartOfBlock)
+            cursor.movePosition(QTextCursor.EndOfBlock, QTextCursor.KeepAnchor)
+            cursor.insertHtml(html)
+            self._live_cursor = cursor
+            self._live_rendered = True
+        except Exception:
+            self._live_rendered = False  # the answer is still kept whole below, in `end_stream`
+        self._to_bottom()
+
+    def end_stream(self, text: str = '', speak: bool = True, reasoning: str = '') -> None:
+        """Close the answer: one line for the thinking, one for the words — never a wall of repeats."""
+        # the streamed tokens usually add up to exactly the finished answer — do not write it twice
+        if reasoning and reasoning.strip() not in self._live_reasoning:
+            self._live_reasoning += reasoning
+        if text and text.strip() not in self._live_text:
+            self._live_text += text
+        streamed_text = self._live_text.strip()
+        streamed_reasoning = self._live_reasoning.strip()
+        rendered = self._live_rendered
+        self._reset_live()
+        if streamed_reasoning and streamed_reasoning != self._flushed_reasoning:
+            self._flushed_reasoning = streamed_reasoning
+            self.add('reasoning', streamed_reasoning)
+        if streamed_text and speak and streamed_text != self._flushed_text:
+            self._flushed_text = streamed_text
+            if not rendered:              # no live block (a stub, an old Qt): show it now
+                self.add('text', streamed_text)
+            else:
+                self._plain.append('painter: ' + streamed_text)
+                if len(self._plain) > 4000:
+                    del self._plain[:1000]
+        self._to_bottom()
+
+    def has_live_answer(self) -> bool:
+        """Is an answer being streamed right now?"""
+        return bool(self._live_text.strip() or self._live_reasoning.strip())
+
+    def _to_bottom(self) -> None:
+        try:
+            bar = self.verticalScrollBar()
+            bar.setValue(bar.maximum())
+        except Exception:
+            pass
+
+
+def _html(text: str) -> str:
+    return (text or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('\n', '<br>')
+
