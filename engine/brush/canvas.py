@@ -129,9 +129,9 @@ class _In_region(dict):
             x0, y0, x1, y1 = self.region
             r = (max(v[0], 0), max(v[1], 0), min(v[2], self.sh_), min(v[3], self.in_))
             if r[2] > r[0] and r[3] > r[1] and not (x0 <= r[0] and y0 <= r[1] and r[2] <= x1 and r[3] <= y1):
-                raise ValueError(f'варианты: мазок куска читает и пишет {r} (след с полями: смешение, вал, сырое под ним) — '
-                                 f'это шире области {self.region}; область — шире на поле мазка (`х.прямоугольник_мазка` '
-                                 'с доводами мазка), или мазки — внутрь')
+                raise ValueError(f'variants: a pass of the piece reads and writes {r} (the trace with the margins: the mixing, the roll, the wet under it) — '
+                                 f'this is wider than the region {self.region}; the region — wider by the margin of a pass (`h.rectangle_stroke` '
+                                 'with the arguments of the pass), or the passes — inside')
         super().__setitem__(key, v)
 
 
@@ -468,7 +468,7 @@ class Canvas:
         measure (3g, K-1) — a pass answers with a measure of the trace (`Answer`: the colour, the covered, the gaps, the width, the wet, the breaks,
         the edge); False (or `h.measure = False` for the time of a batch) — only the rectangle, as before: the counting is 5–10 % faster.
         It does not affect the pixels, the brush or the journal.
-        hints (5b) — the hints along the way: the line `подсказка: <fact> — под рукой: <инструменты>` in stderr (`Hint`)
+        hints (5b) — the hints along the way: the line `hint: <fact> — at hand: <tool>, <tool>` in stderr (`Hint`)
         at a border (mark, save, close, the end of the process); None — by the environment `KIST_HINTS` (0 — none), otherwise
         on; False — no. The memory — `<journal>.hints.json`. It does not affect the pixels, the brush or the journal (`h.hints`)."""
         self.measure = bool(measure)
@@ -1167,16 +1167,16 @@ class Canvas:
             return f'pressure up to {float(t_[:, 2].max()):.3f} — below the threshold of touch of the strands of a brush {W:.1f} px wide'
         return 'the brush has not touched the canvas (the path is shorter than the step)'
 
-    # ------------------------------------------------- проба мазка (п. 9)
+   # the probe of a pass (item 9)
     def remove(self, points, tool='rag', width=40.0, seed=0, layer=None, stage=None, subject=None, intention=None):
-        """К8.4: снять сырую краску по ходу. точки — (x, y, нажим[, …]), как у мазка (`путь_с_нажимом`, `жест`, сырые
-        точки); инструмент — 'rag' (комок ткани: снимает сырое, оставляет тонкий тон и полосы нитей и складок вдоль
-        хода, напитавшись — слабее) или 'scraper' (жёсткая кромка поперёк хода: до грунта, снятое — валиком за концы
-        кромки и комком на подъёме), или 'stylus' (К-14а: круглый твёрдый конец ручки кисти процарапывает борозду —
-        сырое не снято, а раздвинуто в валики у боков, объём тот же; нажим от 0,8 сажает конец на твёрдое — сухой слой
-        или грунт, слабее — под ним плёнка, борозда в краске; сида не берёт; ответ — `снятие.Процарапано`);
-        ширина — поперечник комка, длина кромки или поперечник конца черенка, px; слой — имя или None (все слои).
-        Сухое и схватившееся не трогается. В журнале — строка с "tool"."""
+        """K8.4: to take wet paint off along the stroke. points — (x, y, pressure[, …]), as at a pass (`path_with_pressure`, `gesture`, raw
+        points); tool — 'rag' (a lump of cloth: it takes the wet, leaves a thin tone and bands of threads and folds along the
+        stroke, once soaked — weaker) or 'scraper' (a hard edge across the stroke: down to the ground, what is taken — in a roll past the ends
+        of the edge and in a lump at the lift), or 'stylus' (K-14a: the round hard end of the handle of the brush scratches a groove —
+        the wet is not taken off but pushed aside into rolls at the sides, the volume the same; a pressure from 0.8 sits the end on the hard — a dry layer
+        or the ground, weaker — the film under it, a groove in the paint; it takes no seed; the answer — `removal.Scratched`);
+        width — the diameter of the lump, the length of the edge or the diameter of the end of the handle, px; layer — a name or None (all the layers).
+        What is dry and set is not touched. In the journal — a row with "tool"."""
         from .removal import remove
         r_ = self.__dict__.get('_hand')
         if r_ is not None and r_.waits:   # Rm-4: the finishing of the hand — before the row of the removal in the journal
@@ -1778,19 +1778,19 @@ class Canvas:
             summary = p_.saved(self, path)   # 5b: the count of the hints for this saving; the border
         if over is not None:
             meta['over'] = over[0]
-        if self.__dict__.get('_bands'):       # Н-3: ленты скотча — с холстом: маска, что под ней, затёк
+        if self.__dict__.get('_bands'):   # N-3: the tapes — with the canvas: the mask, what is under it, the sag
             meta['tapes'], lenty_m = [], {}
             names = list(self.layers)
             for j, l_ in enumerate(self._bands):
                 meta['tapes'].append({'name': l_.name, 'layer': l_.layer, 'height_mm': l_.height_mm,
-                                      'under': {and_: sorted(fields) for and_, fields in l_.under.items() if and_ in names}})   # слой убран — его нет
+                                      'under': {and_: sorted(fields) for and_, fields in l_.under.items() if and_ in names}})   # the layer is taken away — it is not there
                 lenty_m[f'L{j}m'] = l_.mask
                 lenty_m[f'L{j}z'] = l_.sag
                 for and_, fields in l_.under.items():
                     for field, a in (sorted(fields.items()) if and_ in names else ()):
                         lenty_m[f'L{j}_{names.index(and_)}_{field}'] = a
         arrays = {'meta': np.array(json.dumps(meta, ensure_ascii=False))}
-        if self._replays:                    # А-9: мазки, уже легшие с теми же точками в объекте
+        if self._replays:   # A-9: the passes that have already landed with the same points in the subject
             k_ = np.array(sorted(self._replays), dtype=np.uint64)
             arrays['replays'] = np.column_stack([k_, np.array([self._replays[int(v)] for v in k_], dtype=np.uint64)])
         for i, with_ in enumerate(self.layers.values()):
@@ -1808,14 +1808,14 @@ class Canvas:
         if over is not None:
             arrays.update((f'x_{name}', a) for name, a in over[1].items())
         response = Saved(path, self._counter, [] if p_ is None else p_.new_cells(), summary)
-        # как np.savez_compressed, но время записи в архив не идёт: один холст — один файл. Пишется рядом и встаёт на
-        # место целиком (1г): обрыв не оставляет битого файла, а файл, на который смотрит жёсткая ссылка (точка повтора
-        # под тем же `--save`), не переписывается на месте — ссылка рвётся, точка остаётся как была
+   # like np.savez_compressed, but the time of the writing does not go into the archive: one canvas — one file. It is written next to it and takes its
+   # place whole (1g): a break does not leave a broken file, and a file that a hard link looks at (the point of the replay
+   # under the same `--save`) is not rewritten in place — the link breaks, the point stays as it was
         target = os.fspath(path) if isinstance(path, (str, os.PathLike)) else None
         dest = path if target is None else f'{target}.part{os.getpid()}'
         try:
             with zipfile.ZipFile(dest, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as z:
-                # М-9: поля сжимаются в потоках, по порядку и тем же zlib, что у zipfile, — файл тот же байт в байт
+   # M-9: the fields are compressed in threads, in order and with the same zlib as at zipfile, — the file is the same byte for byte
                 compressed = _along_order(_compress_npy, ((a,) for a in arrays.values()), self._threads())
                 for (name, a), ready in zip(arrays.items(), compressed):
                     record = zipfile.ZipInfo(name + '.npy', date_time=(1980, 1, 1, 0, 0, 0))
@@ -1830,7 +1830,7 @@ class Canvas:
                 os.remove(dest)
             raise
         self._write_path_journal(path)
-        if p_ is not None and target is not None:      # Св-1: сводка — файлом рядом; пустая — прежний файл рядом убирается
+        if p_ is not None and target is not None:   # Sv-1: the summary — as a file next to it; an empty one — the former file next to it is removed
             nearby = target + '.summary.txt'
             try:
                 if summary:
@@ -1875,7 +1875,7 @@ class Canvas:
             if 'grain' in meta:
                 fields['grain'] = meta['grain']
             h_ = cls(meta['width'], meta['height'], meta['ground'], cores=cores, hints=False if journal is not None else hints, **fields)
-            shared = lambda a, empty=0.0: Tiles.from_(a, empty, shared=h_._core_count != 1)   # 2в: плитками; 2б: на ядрах — в общей памяти
+            shared = lambda a, empty=0.0: Tiles.from_(a, empty, shared=h_._core_count != 1)   # 2v: in tiles; 2b: on the cores — in shared memory
             h_._counter = meta.get('counter', 0)
             h_.seed, h_._stage, h_._subject = int(meta.get('seed', 0)), meta.get('stage'), meta.get('subject')
             if 'replays' in d_:
@@ -1894,7 +1894,7 @@ class Canvas:
                 with_.skip = shared(d_[f't{i}'], 1.0) if f't{i}' in d_ else None
                 with_.runny = shared(d_[f'l{i}']) if f'l{i}' in d_ else None
                 h_._layers[name] = with_
-            if meta.get('tapes'):                # Н-3: ленты скотча
+            if meta.get('tapes'):   # N-3: the tapes
                 from .tape import Band
                 h_._bands = []
                 for j, resp_ in enumerate(meta['tapes']):
@@ -1907,14 +1907,14 @@ class Canvas:
                 from .journal import Journal
                 h_.journal = Journal(journal, h_, continue_=(path, h_._counter))
                 h_._stage, h_._subject = h_.journal.stage, h_.journal.subject
-                h_._hand = _hand_along_handle(journal)       # Рм-3: рука.json; человек и зерно — из журнала, если там есть
+                h_._hand = _hand_along_handle(journal)   # Rm-3: hand.json; the human and the grain — from the journal, if there are some
                 if h_._hand is not None:
                     h_.journal.line({'note': 'hand', 'arm': h_._hand.header()})
                 h_._hints = Hints(h_, _hints_enabled(hints), journal, fresh=False)
                 if h_._hints.on:
-                    h_._hints.loaded(h_, path, h_._counter)    # 5б: С3 — пуск с этого сохранения
+                    h_._hints.loaded(h_, path, h_._counter)   # 5b: S3 — the start from this saving
             elif isinstance(path, (str, os.PathLike)) and os.path.isfile(os.fspath(path) + '.path_journal'):
-                with open(os.fspath(path) + '.path_journal', encoding='utf-8') as f:     # М-10 (а): только для чтения
+                with open(os.fspath(path) + '.path_journal', encoding='utf-8') as f:   # M-10 (a): only for reading
                     record = json.load(f)
                 zh_ = _find_journal(record, path)
                 h_._journal_read = (zh_, h_._counter, record.get('path'),
@@ -1936,7 +1936,7 @@ class Canvas:
             return None
         return ch_[0]
 
-    # ----------------------------------------------------------------- сборка
+   # ----------------------------------------------------------------- assembly
     def relief(self, y0=0, y1=None, x0=0, x1=None, full_level=False, grain=True):
         """The total thickness of the paint over the layers: the thickness accumulates from layer to layer.
 
@@ -1951,7 +1951,7 @@ class Canvas:
                 h *= 1.0 - FILL * with_.coverage[y0:y1, x0:x1]
             h += with_.thickness[y0:y1, x0:x1]
         if grain and getattr(self, '_grain', None) is not None:
-            # п. 5б: зерно грунта под краской — тонкая плёнка идёт по нитям, толстая заливает ямки
+   # item 5b: the grain of the ground under the paint — a thin film goes by the threads, a thick one fills the pits
             all_total = sum(with_.thickness[y0:y1, x0:x1] for with_ in self.layers.values()) if self.layers else 0.0
             h += self._grain.filled_area(self._height_grain(y0, y1, x0, x1), all_total)
         return h
@@ -1985,11 +1985,11 @@ class Canvas:
         exactly zero, there the light is the former bit for bit. The field of the count — the same 1 px as at the light. The step from the edge of a non-covering layer
         (the layer has `skip`) is not subtracted."""
         layers = list(self.layers.values())
-        open_, veil, kx, ky = None, None, None, None    # доля рельефа, не залитая кроющими слоями выше и некроющими
+        open_, veil, kx, ky = None, None, None, None   # the share of the relief not filled by the covering layers above and by the non-covering ones
         for i in range(len(layers) - 1, 0, -1):
             a = layers[i].coverage[y0:y1, x0:x1]
-            if layers[i].skip is not None:      # некроющий слой (лессировка, вуаль): его ступень остаётся как была —
-                if a.any():                      # с ней мерены пороги п. 10, инструмент 3 (`test_лессировка`); долг
+            if layers[i].skip is not None:   # a non-covering layer (a glazing, a veil): its step stays as it was —
+                if a.any():   # with it the thresholds of item 10, instrument 3 are measured (`test_glazing`); the debt
                     veil = 1.0 - FILL * a if veil is None else veil * (1.0 - FILL * a)
             elif open_ is not None or a.any():
                 open_ = 1.0 - FILL * a if open_ is None else open_ * (1.0 - FILL * a)
@@ -1998,7 +1998,7 @@ class Canvas:
                 continue
             if kx is None:
                 kx, ky = np.zeros(t.shape, np.float32), np.zeros(t.shape, np.float32)
-            # те же разности, что в `свет.множители`: середина — полуразность соседей, край массива — односторонняя
+   # the same differences as in `light.factors`: the middle — the half-difference of the neighbours, the edge of the array — one-sided
             in_ = t if veil is None else t * veil
             kx[:, 1:-1] += (in_[:, 2:] + in_[:, :-2]) * (open_[:, 2:] - open_[:, :-2]) * 0.25
             kx[:, 0] += (in_[:, 1] + in_[:, 0]) * (open_[:, 1] - open_[:, 0]) * 0.5
@@ -2022,7 +2022,7 @@ class Canvas:
         if region is None and not self.__dict__.get('_in_eye'):
             p_ = self._p_()
             if p_ is not None:
-                p_.output(self)                   # 5б: С4 — холст выведен целиком
+                p_.output(self)   # 5b: S4 — the canvas is output whole
         return self._picture(light, force, region, shadow, surface)
 
     def _picture(self, light, force, region, shadow, surface, in_bands=True):
@@ -2033,7 +2033,7 @@ class Canvas:
             return self._color(y0, y1, x0, x1)
         shadow = _force_shadows(shadow)
         bands = self._bands_pictures(y0, y1, x1 - x0) if in_bands else None
-        if bands is not None:          # М-9: большая область — полосами в потоках: память полосы, а не холста
+        if bands is not None:   # M-9: a large region — in bands in threads: the memory of a band, not of the canvas
             self._border()
             k_ = np.empty((y1 - y0, x1 - x0, 3), np.float32)
 
@@ -2047,7 +2047,7 @@ class Canvas:
 
     def _picture_light(self, x0, y0, x1, y1, force, shadow, surface):
         """The picture with the light of the rows y0:y1, the columns x0:x1 of the array of the canvas in one piece (`picture`)."""
-        with in_mm(self.px_on_mm):          # Д-8: высота рельефа и перелив в px этого холста
+        with in_mm(self.px_on_mm):   # D-8: the height of the relief and the bleed in px of this canvas
             pp = _light.field_flow()
             field = (_light.FIELD_SHADOWS if shadow else 1) + 2 * pp
             ya, yb = max(0, y0 - field), min(self.height, y1 + field)
@@ -2056,7 +2056,7 @@ class Canvas:
             m_, b_ = _light.factors(h, _light.FORCE_ALONG_DEFAULT if force is None else force, shadow,
                                     self._without_ditches(ya, yb, xa, xb), surface)
             D = _light.shortfall(m_)
-            # перелив берёт соседей не дальше `пп` px: считается на области с этим полем, затем вырезается
+   # the bleed takes neighbours not farther than `pp` px: it is counted on the region with this margin, then cut out
             ca, cb = max(ya, y0 - pp), min(yb, y1 + pp)
             da, db = max(xa, x0 - pp), min(xb, x1 + pp)
             in_ = (slice(ca - ya, cb - ya), slice(da - xa, db - xa))
@@ -2069,12 +2069,12 @@ class Canvas:
         k_[:] = self.ground
         for with_ in self.layers.values():
             a = with_.coverage[y0:y1, x0:x1, None]
-            if with_.skip is not None:        # п. 10, инструмент 3: не кроющая краска слоя темнит то, что под ним, на просвет
+            if with_.skip is not None:   # item 10, instrument 3: the non-covering paint of a layer darkens what is under it, at the showing through
                 k_ *= with_.skip[y0:y1, x0:x1]
             k_ += (with_.color[y0:y1, x0:x1] - k_) * a
         return k_
 
-    # -------------------------------------------------------------------- глаза (кисть/глаз.py): только читают
+   # -------------------------------------------------------------------- the eyes (brush/eye.py): they only read
     def view(self, region=None, scale=1.0, light=True, force=None, nearby=None, path=None, without=None, until=None,
                surface=None):
         """The canvas through the eyes: sRGB 8 bits (uint8) of the region, enlarged `scale` times; next to it — the sample with the same place and
@@ -2087,7 +2087,7 @@ class Canvas:
             row = eye.view(self, region, scale, light, force, nearby, path, without, until, surface)
         if not top:
             return row
-        row = row.view(Row)                     # М-2+М-4-2: те же байты, и поле `подсказки` — новые с прошлой выдачи
+        row = row.view(Row)   # M-2+M-4-2: the same bytes, and the field `hints` — the new ones since the last output
         p_ = self._p_()
         row.hints = [] if p_ is None else p_.new_cells()
         return row
@@ -2156,11 +2156,11 @@ class Canvas:
             ch_ = self.__dict__.get('_journal_read')
             why = ''
             if ch_ is not None and ch_[0] is None:
-                why = f' (файл <имя>.npz.путь_журнала рядом с .npz называет журнал {ch_[2]}, а его файла нет — ни по этому пути, ни рядом с .npz)' if len(ch_) > 2 else ''
+                why = f' (the file <name>.npz.path_journal next to the .npz names the journal {ch_[2]}, and there is no such file — neither by this path nor next to the .npz)' if len(ch_) > 2 else ''
             elif ch_ is not None and ch_[1] != self._counter:
-                why = (f' (журнал {ch_[0]} взят из .npz для чтения и описывает {ch_[1]} мазков, а после загрузки легло ещё '
-                          f'{self._counter - ch_[1]} без журнала — Холст.загрузить(…, журнал=) пишет их)')
-            raise ValueError(f'{what}: у холста нет журнала{why} — Холст(…, журнал=\'лист.jsonl\') или {what}(журнал=путь .jsonl)')
+                why = (f' (the journal {ch_[0]} is taken from the .npz for reading and describes {ch_[1]} passes, and after the loading {self._counter - ch_[1]} more have landed '
+                          f'without a journal — Canvas.load(…, journal=) writes them)')
+            raise ValueError(f'{what}: the canvas has no journal{why} — Canvas(…, journal=\'sheet.jsonl\') or {what}(journal=the path of a .jsonl)')
         return zh_
 
     def gap_map(self, region=None, layer=None, threshold=0.5, area=4, hole_count=50, path=None, scale=1, without=None, until=None):
@@ -2190,7 +2190,7 @@ class Canvas:
                        window, path, without, until)
         p_ = self.__dict__.get('_hints')
         if sample is not None and p_ is not None:
-            p_.manner(m_)                            # 5г: С9 называет «цвет в пятне» холста и образца
+            p_.manner(m_)   # 5g: S9 names "the colour in a spot" of the canvas and of the sample
         return m_
 
     def mean(self, region=None, light=False):
@@ -2246,12 +2246,12 @@ class Canvas:
         """A ready picture, a PNG RGB of 16 bits (sRGB). shadow — the strength of the cast shadow (item 20), 0 — none."""
         p_ = self._p_()
         if p_ is not None and not self.__dict__.get('_in_eye'):
-            p_.output(self)                       # 5б: С4 — холст выведен целиком
+            p_.output(self)   # 5b: S4 — the canvas is output whole
         self._border()
         def band(y0, y1):
             return v_16(from_linear(self._picture(light, force, (self.x0, self.y0 + y0, self.x0 + self.width, self.y0 + y1), shadow,
                                                    None, in_bands=False)))
-        with in_mm(self.px_on_mm):      # М-9: числа масштаба — один раз здесь, полосы в потоках их не подменяют
+        with in_mm(self.px_on_mm):   # M-9: the numbers of the scale — once here, the bands in threads do not substitute them
             _write_png(path, self.height, self.width, 3, _along_order(band, self._in_bands(), self._threads()))
 
     def _bands_pictures(self, y0, y1, width):
@@ -2283,7 +2283,7 @@ class Canvas:
         return max(1, min(int(n), _THREADS_OUTPUT))
 
     def png_layer(self, path, layer):
-        """Слой цвета с альфой (покрытие), PNG RGBA 16 бит, альфа прямая."""
+        """A layer of colour with alpha (the coverage), a PNG RGBA of 16 bits, the alpha straight."""
         with_ = self.layers[layer]
 
         def bands():
@@ -2295,11 +2295,11 @@ class Canvas:
         _write_png(path, self.height, self.width, 4, bands())
 
     def png_thickness(self, path, layer=None, legend=True):
-        """Карта толщины, PNG серый 16 бит, шкала абсолютная — одна на все холсты: 0 — нет краски, 65535 =
-        `ШКАЛА_ТОЛЩИНЫ` единиц h = `ШКАЛА_ТОЛЩИНЫ_ММ` (1,6 мм); толще — белый. Мм на уровень — в куске tEXt
-        `kist:mm_per_level`. слой=None — рельеф всех слоёв (тот, по которому считается свет), иначе толщина одного слоя.
-        легенда (М-10 (в)) — рядом файл `<имя>.легенда.png` (8 бит, глазам): та же карта той же шкалой и полоса шкалы с
-        подписями в мм, сколько места толще шкалы и наибольшая толщина. Ответ — путь легенды или None (легенда=False)."""
+        """The map of thickness, a PNG grey of 16 bits, the scale absolute — one for all canvases: 0 — no paint, 65535 =
+        `SCALE_THICKNESS` units of h = `SCALE_THICKNESS_MM` (1.6 mm); thicker — white. Mm per level — in a piece of tEXt
+        `kist:mm_per_level`. layer=None — the relief of all the layers (the one by which the light is counted), otherwise the thickness of one layer.
+        legend (M-10 (v)) — a file next to it `<name>.legend.png` (8 bits, for the eyes): the same map by the same scale and a band of the scale with
+        labels in mm, how much of the place is thicker than the scale and the greatest thickness. The answer — the path of the legend or None (legend=False)."""
         sheets = [] if legend else None
 
         def bands():
@@ -2317,36 +2317,36 @@ class Canvas:
         from .eye import legend_thickness
         return legend_thickness(path, np.concatenate([p_ for p_, _, _ in sheets]) if sheets else np.zeros((0, self.width), np.uint16),
                                max([m_ for _, m_, _ in sheets] + [0.0]) * MM_ON_H, sum(n for _, _, n in sheets),
-                               'рельеф всех слоёв' if layer is None else f'слой «{layer}»')
+                               'the relief of all the layers' if layer is None else f'the layer "{layer}"')
 
     def png_heights(self, path, without=None, until=None, full_level=False, ceiling=None, transparent_thin=False):
-        """М-10 (г), карта высот для печати (РЕШЕНИЕ DEN 19.11 00:23 +04 «ок»): PNG серый 16 бит, пиксель в пиксель с
-        `х.png(путь)` — высота краски над грунтом в мм, `ММ_НА_УРОВЕНЬ_ВЫСОТ` (0,001 мм) на уровень серого, 0 — грунт
-        (до 65,5 мм). Высота — та, что видит свет (`х.рельеф`: слой выше заливает борозды нижних), без зерна грунта;
-        полный=True — простая сумма толщин слоёв. без=[слои] / до='layer' — как без этих слоёв (Б-5). Мм на уровень и
-        `px_на_мм` — в кусках tEXt PNG и в соседнем `<имя>.json` (там же размер в px и мм, наибольшая высота, слои).
-        Принтер не задан — общий формат. Холст, журнал и сиды не трогает. Ответ — словарь того же `.json`.
-        Нт-4: потолок — мм (больше 0, не выше шкалы 65,535): выше него карта ровно на потолке; в ответе и `.json` —
-        сколько пикселей выше потолка и выше шкалы, их доля, прямоугольник [x0, y0, x1, y1] px (x1, y1 — за краем) всех
-        и до `_МЕСТ_ВЫШЕ` крупнейших мест (связные, 8 соседей: где, px, до_мм) и число мест.
-        прозрачные_тонко=True — там, где в слое лежит не кроющая краска (`пропуск` слоя меньше 1), его толщина идёт на
-        карту с весом покрытия слоя: лессировка (мутность 0 — покрытия не кладёт) рельефа не даёт, полукроющая — долю,
-        кроющая под ней в том же слое — свою толщину; где не кроющей нет — как без ключа. Пиксели выше потолка — одно
-        предупреждение с числом и местом; без потолка — так же о пикселях выше шкалы. Без новых ключей файл и `.json` —
-        прежние байт в байт."""
+        """M-10 (g), the map of heights for printing (THE DECISION OF DEN 19.11 00:23 +04 "ok"): a PNG grey of 16 bits, pixel for pixel with
+        `h.png(path)` — the height of the paint above the ground in mm, `MM_ON_LEVEL_HEIGHTS` (0.001 mm) per level of grey, 0 — the ground
+        (up to 65.5 mm). The height — the one the light sees (`h.relief`: a layer above fills the grooves of the lower ones), without the grain of the ground;
+        full_level=True — a simple sum of the thicknesses of the layers. without=[layers] / until='layer' — as without these layers (B-5). Mm per level and
+        `px_on_mm` — in the pieces of tEXt of the PNG and in the neighbouring `<name>.json` (there too the size in px and mm, the greatest height, the layers).
+        No printer is given — a common format. It does not touch the canvas, the journal or the seeds. The answer — a dict of the same `.json`.
+        Nt-4: the ceiling — mm (above 0, not above the scale 65.535): above it the map is exactly at the ceiling; in the answer and in the `.json` —
+        how many pixels are above the ceiling and above the scale, their share, the rectangle [x0, y0, x1, y1] px (x1, y1 — beyond the edge) of all of them
+        and up to `_SPOTS_ABOVE` of the largest places (connected, 8 neighbours: where, px, until_mm) and the number of places.
+        transparent_thin=True — where non-covering paint lies in the layer (`skip` of the layer is less than 1), its thickness goes onto
+        the map with the weight of the coverage of the layer: a glazing (a turbidity of 0 — it lays no coverage) gives no relief, a half-covering one — a share,
+        a covering one under it in the same layer — its own thickness; where there is no non-covering one — as without the key. The pixels above the ceiling — one
+        warning with the number and the place; without a ceiling — the same about the pixels above the scale. Without the new keys the file and the `.json` —
+        the former ones byte for byte."""
         self._taken('png_heights')
         from .eye import without_layers
         palette_scale = 65535 * MM_ON_LEVEL_HEIGHTS
         if ceiling is not None:
             if isinstance(ceiling, bool) or not isinstance(ceiling, (int, float, np.integer, np.floating)) or not 0.0 < float(ceiling) <= palette_scale:
-                raise ValueError(f'png_высот: потолок — мм высоты, больше 0 и не выше шкалы {palette_scale:g} мм, а не {ceiling!r}')
+                raise ValueError(f'png_heights: the ceiling — mm of height, above 0 and not above the scale {palette_scale:g} mm, and not {ceiling!r}')
             ceiling = float(ceiling)
         h_ = without_layers(self, without, until)
         px_mm = NATIVE if self.px_on_mm is None else float(self.px_on_mm)
         naib = [0.0]
         top = palette_scale if ceiling is None else ceiling
-        above = [0, 0, None]                                 # выше потолка (или шкалы), выше шкалы, [x0, y0, x1, y1]
-        all_ = None if ceiling is None else np.zeros((self.height, self.width), np.float32)   # высоты в мм — для мест выше потолка
+        above = [0, 0, None]   # above the ceiling (or the scale), above the scale, [x0, y0, x1, y1]
+        all_ = None if ceiling is None else np.zeros((self.height, self.width), np.float32)   # the heights in mm — for the places above the ceiling
 
         def bands():
             for y0, y1 in self._in_bands():
@@ -2375,8 +2375,8 @@ class Canvas:
         d_ = {'mm_on_level': MM_ON_LEVEL_HEIGHTS, 'px_on_mm': px_mm, 'width_px': self.width, 'height_px': self.height,
              'width_mm': round(self.width / px_mm, 3), 'height_mm': round(self.height / px_mm, 3),
              'tallest_height_mm': round(naib[0], 4), 'above_scale': naib[0] > palette_scale,
-             'layers': layers, 'height': 'простая сумма толщин' if full_level else 'как для света (слой выше заливает борозды нижних)',
-             'grain_ground': 'не входит', 'file_name': os.path.basename(os.fspath(path))}
+             'layers': layers, 'height': 'a simple sum of the thicknesses' if full_level else 'as for the light (a layer above fills the grooves of the lower ones)',
+             'grain_ground': 'it does not enter', 'file_name': os.path.basename(os.fspath(path))}
         spots = []
         if ceiling is not None:
             if above[0]:
@@ -2396,21 +2396,21 @@ class Canvas:
                      above_ceiling_where=above[2], above_ceiling_count=spots[0] if spots else 0, above_ceiling_spots=spots[1:],
                      above_scales_px=above[1])
         if transparent_thin:
-            d_['transparent'] = 'тонко: толщина слоя, где в нём не кроющая краска, — с весом покрытия слоя'
+            d_['transparent'] = 'thin: the thickness of a layer where non-covering paint lies in it — with the weight of the coverage of the layer'
         with open(os.path.splitext(os.fspath(path))[0] + '.json', 'w', encoding='utf-8') as f:
             json.dump(d_, f, ensure_ascii=False, indent=1)
         if above[0]:
             share = above[0] / max(self.width * self.height, 1)
-            kr = (f'; мест {spots[0]}, крупнейшее — {spots[1]["where"]} ({spots[1]["px"]} px, до {spots[1]["до_мм"]:g} мм)'
+            kr = (f'; places {spots[0]}, the largest — {spots[1]["where"]} ({spots[1]["px"]} px, up to {spots[1]["until_mm"]:g} mm)'
                   if spots else '')
-            warnings.warn(f'png_высот: {above[0]} px ({share:.3%} холста) выше ' + (f'потолка {ceiling:g} мм' if ceiling is not None else f'шкалы {palette_scale:g} мм')
-                          + f', до {naib[0]:.3f} мм{kr}; все — в [x0, y0, x1, y1] = {above[2]} px; на карте они ровно на '
-                          + ('ceiling' if ceiling is not None else 'шкале (65,535 мм; потолок= — свой)'), stacklevel=2)
+            warnings.warn(f'png_heights: {above[0]} px ({share:.3%} of the canvas) above ' + (f'the ceiling {ceiling:g} mm' if ceiling is not None else f'the scale {palette_scale:g} mm')
+                          + f', up to {naib[0]:.3f} mm{kr}; all — in [x0, y0, x1, y1] = {above[2]} px; on the map they are exactly at '
+                          + ('the ceiling' if ceiling is not None else 'the scale (65.535 mm; ceiling= — its own)'), stacklevel=2)
         return d_
 
     def png_light(self, path, force=None, shadow=0.0):
-        """Слой света отдельно: серый 16 бит, нейтраль 50 %, для режима «Жёсткий свет». тень — сила падающей
-        тени (п. 20), 0 — нет: тень идёт в тот же слой."""
+        """The light layer separately: grey of 16 bits, a neutral of 50 %, for the mode "Hard light". shadow — the strength of the cast
+        shadow (item 20), 0 — none: the shadow goes into the same layer."""
         force = _light.FORCE_ALONG_DEFAULT if force is None else force
         shadow = _force_shadows(shadow)
         field = _light.FIELD_SHADOWS if shadow else 1
