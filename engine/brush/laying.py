@@ -1462,64 +1462,64 @@ def _rank(a):
 
 
 def _strands_blots(with_, thick, flat, merged, even_const=0.0):
-    """П. 18а: чем пряди в пятне касания разнятся. Случайных чисел здесь нет — всё из того, чем кисть уже набрана:
-    прядь с меньшим порогом касания длиннее и ложится дальше, гребень внутри пряди — по своему порогу; у полупустой
-    кисти гребень ещё и лежит по своему отставанию в пряди (на посадке и на остановке — в разные стороны). Гружёную
-    кисть плашмя краска заливает, и кромка ровная; на ребре кончики прядей краску держат врозь, и в кромке посадки
-    пряди читаются (`_ПЯТНО[15]`); текучая краска (`слита`) пряди слепляет. Ответ: множители избытка нажима гребня — посадка (nr,), остановка (nr,); у остановки гружёной кисти — сила, с которой пряди лежат врозь (`_ПЯТНО[16]`), и ранг пряди (nr,)."""
+    """Item 18a: how the strands differ in the spot of touch. There are no random numbers here — all from what the brush is loaded with:
+    a strand with a lower threshold of touch is longer and lies farther, a crest inside a strand — by its own threshold; at a half-empty
+    brush a crest lies also by its own lag in the strand (at the landing and at the stop — in different directions). A loaded
+    brush flat the paint floods, and the edge is even; on the edge the tips of the strands hold the paint apart, and in the edge of the landing
+    the strands read (`_BLOT[15]`); fluid paint (`merged`) sticks the strands together. The answer: the multipliers of the excess of the pressure of a crest — the landing (nr,), the stop (nr,); at the stop of a loaded brush — the force with which the strands lie apart (`_BLOT[16]`), and the rank of the strand (nr,)."""
     avg = np.bincount(with_.strand, weights=with_.threshold, minlength=with_.ns) / np.maximum(np.bincount(with_.strand, minlength=with_.ns), 1)
     strand, ridge_center = _rank(avg)[with_.strand], 0.5 * _rank(with_.threshold - avg[with_.strand])
     own = _rank(with_.lag_gr)
     dry_flag = 1.0 - CH_._BLOT[6] * thick
     settled = 1.0 - CH_._BLOT[6] * thick * (1.0 - CH_._BLOT[15] * (1.0 - flat * flat) * (1.0 - merged) ** 2)
-    # Д1, строка 5: и остановленная гружёная кисть держит пряди врозь — кромка остановки идёт по прядям, а не ровным
-    # овалом, который растр режет равными ступенями: прядь длиннее ложится дальше овала, короче — ближе (на сколько —
-    # `врозь` на ранг пряди; середину отсчёта ставит `_пятно`: площадь пятна та же); текучая краска (`ровно`) пряди слепляет и плашмя
+   # D1, row 5: and a stopped loaded brush holds the strands apart — the edge of the stop goes by the strands, and not as an even
+   # oval, which the raster cuts in equal steps: a longer strand lies farther than the oval, a shorter one — nearer (by how much —
+   # `apart` by the rank of the strand; the middle of the sample is set by `_blot`: the area of the spot is the same); fluid paint (`even_const`) sticks the strands together, and flat too
     apart = CH_._BLOT[4] * CH_._BLOT[6] * thick * CH_._BLOT[16] * (1.0 - even_const) ** 2
     return (1.0 + CH_._BLOT[4] * (settled * strand + dry_flag * ridge_center)) * (1.0 + CH_._BLOT[5] * dry_flag * own), (1.0 + CH_._BLOT[4] * dry_flag * (strand + ridge_center)) * (1.0 - CH_._BLOT[5] * dry_flag * own), (apart, strand)
 
 
 def _landing_spot(s, ia, window, reserve, where, lags):
-    """П. 18а: откуда меряется пятно посадки, когда рука набирает нажим по ходу. Гребни касаются холста по одному,
-    каждый по своему порогу, и позже, чем легла бы кромка пятна от первого коснувшегося волоска: начало следа выходило
-    веером прядей, а текучая краска затягивала веер в прямой срез. Кисть села там, где её ворс уже лежит пятном:
-    кромка пятна проходит по касанию того гребня, что коснулся позже всех. При быстром входе все касаются сразу, и
-    место прежнее. Ответ — место на пути, px."""
+    """Item 18a: from where the spot of the landing is measured when the hand gathers pressure along the stroke. The crests touch the canvas one by one,
+    each by its own threshold, and later than the edge of the spot would lie from the first hair that has touched: the beginning of the trace came out
+    as a fan of strands, and fluid paint drew the fan into a straight cut. The brush has sat where its pile already lies as a spot:
+    the edge of the spot goes by the touch of the crest that has touched last of all. At a fast entry all touch at once, and
+    the place is the former one. The answer — a place on the path, px."""
     oblique = reserve[window][:, where] > 0
     later = (s[window][np.argmax(oblique, axis=0)] - s[ia] - lags[where])[oblique.any(axis=0)]
     return float(s[ia]) + (max(float(later.max()), 0.0) if len(later) else 0.0)
 
 
 def _fan(with_, s, p, reserve, ia, window, pm, force, strand):
-    """Д1б, строка 3: посадка гружёной кисти ребром — веером по нажиму руки. Кисть, которую ставят, касается
-    холста сперва серединой: ком краски на кончиках держит её горкой, и в ширину ворс расходится по мере того, как рука
-    дожимает: от первого касания до 85 % набранного нажима — на долю полуширины `(доля пути нажима)^_ПЯТНО[17]`;
-    легший ворс лежит.
-    Гребень ложится, когда раскрытие дошло до его места на кисти; длинная прядь (меньший порог) — раньше, короткая —
-    позже (`_ПЯТНО[18]` на ранг пряди): кромка посадки — веер прядей. Длина посадки — путь, на котором рука набирает
-    нажим: удар кладёт кисть разом, медленный набор — длинным языком. Ответ: на сколько px отстаёт гребень (nr,)
-    от первой точки касания."""
+    """D1b, row 3: the landing of a loaded brush on the edge — a fan by the pressure of the hand. A brush that is being set touches the
+    canvas first with the middle: the clot of paint on the tips holds it as a hill, and the pile parts to the width as the hand
+    presses on: from the first touch to 85 % of the loaded pressure — by the share of a half-width `(the share of the path of the pressure)^_BLOT[17]`;
+    the pile that has lain lies.
+    A crest lies when the opening has reached its place on the brush; a long strand (a lower threshold) — earlier, a short one —
+    later (`_BLOT[18]` by the rank of the strand): the edge of the landing — a fan of strands. The length of the landing — the path over which the hand gathers
+    pressure: a blow sets the brush at once, a slow gathering — with a long tongue. The answer: by how many px a crest lags (nr,)
+    behind the first point of touch."""
     r = p[window] / max(pm, 1e-6)
     sh_ = np.maximum.accumulate(clamp((r - r[ia]) / max(0.85 - r[ia], 1e-6), 0.0, 1.0) ** CH_._BLOT[17])
     needed = clamp(np.abs(with_.center / with_.half_width) * force * (1.0 - CH_._BLOT[18] * strand), 0.0, 1.0)
     i = np.minimum(np.searchsorted(sh_, needed, side='left'), len(sh_) - 1)
-    oblique = reserve[window] > 0                                       # и не раньше, чем гребень коснулся по своему порогу
+    oblique = reserve[window] > 0   # and not earlier than the crest has touched by its own threshold
     self = np.where(oblique.any(axis=0), s[window][np.argmax(oblique, axis=0)], s[window][-1])
     return np.maximum(np.maximum(s[window][i], self) - s[ia], 0.0)
 
 
 def _blot(with_, s, p, reserve, W, thick, flat, speed_smooth, merged, even_const=0.0):
-    """П. 18: концы следа — пятно касания согнутого ворса, а не обрез пути. Прижатый волосок лежит на холсте не точкой:
-    чем больше у гребня нажима сверх порога касания, тем длиннее он лёг вдоль хода (длина — по избытку нажима).
-    У середины касания избыток наибольший, к краям сходит на нет (на ребре — купол порогов, плашмя — купол длин ворса
-    у углов обоймы): пятно кисти, которую поставили и которую остановили под нажимом, — овал, и концы следа круглые.
-    Середина пятна доходит до первой и последней точки пути, края отстают. Гружёную кисть краска заливает, и пятно
-    сплошное; у полупустой жёсткой каждая прядь лежит по-своему — край посадки рваный, пальцами прядей
-    (`_пряди_пятна`). Поднятая кисть (нажим у конца снят) пятна не оставляет: её конец — сход прядей. Ответ: концы —
-    у каждого (0 — посадка, 1 — остановка; место на пути; на сколько px отстаёт кромка у гребня (nr,) и у места на
-    кисти (nm,)) — на холст их кладёт `_лёг`; насколько кисть остановлена под нажимом (0…1)."""
+    """Item 18: the ends of the trace — a spot of touch of the bent pile, and not a cut-off of the path. A pressed hair lies on the canvas not as a point:
+    the more pressure a crest has above the threshold of touch, the longer it has lain along the stroke (the length — by the excess of the pressure).
+    At the middle of the touch the excess is greatest, to the edges it dies away (on the edge — a dome of thresholds, flat — a dome of the lengths of the pile
+    at the corners of the ferrule): the spot of a brush that has been set and that has been stopped under the pressure — an oval, and the ends of the trace are round.
+    The middle of the spot reaches the first and the last point of the path, the edges lag. A loaded brush the paint floods, and the spot
+    is solid; at a half-empty hard one every strand lies in its own way — the edge of the landing is ragged, by the fingers of the strands
+    (`_strands_blots`). A lifted brush (the pressure taken off at the end) leaves no spot: its end — the coming off of the strands. The answer: the ends —
+    at each (0 — the landing, 1 — the stop; a place on the path; by how many px the edge lags at a crest (nr,) and at a place on
+    the brush (nm,)) — `_lay` lays them on the canvas; how far the brush is stopped under the pressure (0…1)."""
     N, nr = reserve.shape
-    exists = np.nonzero((p > 0.02) & (reserve > 0).any(axis=1))[0]   # концы следа — где ворс коснулся и где отошёл: рука набирает нажим не с первой точки пути
+    exists = np.nonzero((p > 0.02) & (reserve > 0).any(axis=1))[0]   # the ends of the trace — where the pile has touched and where it has left: the hand gathers pressure not from the first point of the path
     if not len(exists):
         return [], 0.0
     ia, ib = int(exists[0]), int(exists[-1])
@@ -1529,26 +1529,26 @@ def _blot(with_, s, p, reserve, W, thick, flat, speed_smooth, merged, even_const
         return end_points, stood
     t = with_.center / with_.half_width
     strands = _strands_blots(with_, thick, flat, merged, even_const)
-    picked_len = max(float(s[int(np.argmax(p >= 0.85 * float(p.max())))] - s[ia]), 0.0)   # п. 18а: рука набирает нажим по ходу — кисть садится на всей этой длине
+    picked_len = max(float(s[int(np.argmax(p >= 0.85 * float(p.max())))] - s[ia]), 0.0)   # item 18a: the hand gathers pressure along the stroke — the brush sits down over this whole length
     for end, window in ((0, s <= s[ia] + min(max(0.5 * W, picked_len), stroke_t / 3.0)), (1, s >= s[ib] - min(CH_._BLOT[3] * W, stroke_t / 4.0))):
         pm = float(p[window].max())
-        e = reserve[window].max(axis=0) - (CH_._BLOT[2] * flat + CH_._BLOT[12] * thick * (1.0 - flat)) * pm * t * t   # на ребре: ком краски на кончиках гружёной кисти — горкой к середине, углы касаются позже
+        e = reserve[window].max(axis=0) - (CH_._BLOT[2] * flat + CH_._BLOT[12] * thick * (1.0 - flat)) * pm * t * t   # on the edge: the clot of paint on the tips of a loaded brush — a hill towards the middle, the corners touch later
         where = np.nonzero(e > 0)[0]
         if not len(where):
             continue
         halfwidth = 0.5 * float((with_.center + with_.halfwidth)[where].max() - (with_.center - with_.halfwidth)[where].min())
-        # под нажимом ли кисть у этого конца: поднятая рукой пятна не оставляет, сорванная — оставляет
+   # whether the brush is under the pressure at this end: a lifted one leaves no spot by the hand, a torn-off one leaves it
         if end == 0:
-            # удар: рука набрала нажим на первых трёх пикселях — кисть легла разом, торец плоский (плашка, п. 2д);
-            # кисть, которую ставят (вход от `_ПЯТНО[9]` px), садится пятном
+   # a blow: the hand has gathered the pressure over the first three pixels — the brush has lain at once, the end face flat (a plate, item 2d);
+   # a brush that is being set (an entry from `_BLOT[9]` px) sits down as a spot
             entry = float(s[int(np.argmax(p >= 0.85 * pm))] - s[ia])
             force = float(clamp((entry - CH_._BLOT[8]) / (CH_._BLOT[9] - CH_._BLOT[8]), 0.0, 1.0))
         else:
-            # пятно оставляет кисть, которую остановили под нажимом («остановка»: скорость руки в конце ниже `_ТОРЕЦ[0]`);
-            # сорванная кончает обрывом, поднятая и остановленная на излёте нажима (клин, п. 16) — сходом прядей и торцом
+   # a spot is left by a brush that has been stopped under the pressure ("the stop": the speed of the hand at the end below `_END[0]`);
+   # a torn-off one ends with a break-off, a lifted and stopped one at the dying of the pressure (a wedge, item 16) — with the coming off of the strands and an end face
             z = float(clamp((pm / max(float(p.max()), 1e-6) - CH_._BLOT[10]) / CH_._BLOT[11], 0.0, 1.0))
             force = z * z * (3.0 - 2.0 * z) * (speed_smooth[-1] < CH_._END[0])
-        z = float(clamp((pm - CH_._BLOT[13]) / CH_._BLOT[14], 0.0, 1.0))   # лёгкая рука ворса не гнёт: кисть касается кончиками, торец как был (п. 2а)
+        z = float(clamp((pm - CH_._BLOT[13]) / CH_._BLOT[14], 0.0, 1.0))   # a light hand does not bend the pile: the brush touches with the tips, the end face as it was (item 2a)
         if end == 1: stood = force * z * z * (3.0 - 2.0 * z)
         len_ = min((CH_._BLOT[0] - (CH_._BLOT[0] - CH_._BLOT[1]) * flat) * halfwidth, 0.3 * stroke_t) * force * z * z * (3.0 - 2.0 * z)
         if len_ < 0.5:
@@ -1559,25 +1559,25 @@ def _blot(with_, s, p, reserve, W, thick, flat, speed_smooth, merged, even_const
         if end == 0 and thick * (1.0 - flat) > 0.0:
             lags = even_map = np.maximum(lags, _fan(with_, s, p, reserve, ia, window, pm, thick * (1.0 - flat), strands[2][1]))
         if end == 1 and strands[2][0] > 0.0:
-            # Д1, строка 5: пряди врозь вокруг такой середины ранга, при которой площадь пятна та же, что у ровного овала
-            # (кромка в среднем там же: краски в конце хода столько же) — делением пополам, без случайных чисел
+   # D1, row 5: the strands apart around such a middle of the rank at which the area of the spot is the same as at an even oval
+   # (the edge on the mean in the same place: the paint at the end of the stroke is the same) — by dividing in half, without random numbers
             lo, hi = 0.0, 1.0
             for _ in range(24):
                 c = 0.5 * (lo + hi)
                 lo, hi = (c, hi) if float(((oval(c) - even_map) * with_.halfwidth).sum()) < 0.0 else (lo, c)
             lags = oval(0.5 * (lo + hi))
-        # гружёную кисть краска заливает между гребнями: кромка пятна идёт по месту на кисти, а не ступенями гребней
+   # a loaded brush the paint floods between the crests: the edge of the spot goes by the place on the brush, and not in the steps of the crests
         along_spot = lambda resp_: resp_[with_.ridge_center] + thick * (np.interp(with_.u, with_.center, resp_) - resp_[with_.ridge_center])
         end_points.append((end, _landing_spot(s, ia, window, reserve, where, lags) if end == 0 else float(s[ib]), lags, along_spot(lags)))
-        if lags is not even_map:                                                        # Д1, строка 5: ровный овал той же остановки — по нему меряется краска наплыва (`_вал_конца`): пряди врозь двигают кромку, а краски у пряди столько же
+        if lags is not even_map:   # D1, row 5: an even oval of the same stop — by it the paint of the overflow is measured (`_ridge_end`): the strands apart move the edge, and the paint of a strand is the same
             end_points[-1] += (even_map, along_spot(even_map))
     return end_points, stood
 
 
 def _as_blot(mask, out, spot_mask, spot_mask0, s, W):
-    """П. 18: пятно касания у концов (`_лёг`) — множителем укладки (N, nm). Д1, строка 5: если кромка остановки идёт
-    по прядям (`пятно_м0` — то же пятно ровным овалом), краски у пряди столько же, сколько при овале: прядь, вставшая
-    раньше, кладёт своё на более коротком конце гуще, ушедшая дальше — тоньше (в окне конца хода)."""
+    """Item 18: the spot of touch at the ends (`_lay`) — by a multiplier of the laying (N, nm). D1, row 5: if the edge of the stop goes
+    by the strands (`spot_mask0` — the same spot as an even oval), a strand has as much paint as at the oval: a strand that has stood
+    earlier lays its own on a shorter end more thickly, the one that has gone farther — thinner (in the window of the end of the stroke)."""
     if spot_mask is None:
         return mask
     various = np.nonzero((spot_mask != spot_mask0).any(axis=1))[0] if spot_mask0 is not None else []
@@ -1589,14 +1589,14 @@ def _as_blot(mask, out, spot_mask, spot_mask0, s, W):
 
 
 def _along_oval(bulge, as_oval):
-    """Д1, строка 5: краска наплыва по местам на кисти (N, nm) — столько, сколько её при ровном овале остановки
-    (`овалом`, (N, nm) или None): пряди врозь двигают кромку, а не убавляют наплыв."""
+    """D1, row 5: the paint of the overflow by the places on the brush (N, nm) — as much as there is at an even oval of the stop
+    (`as_oval`, (N, nm) or None): the strands apart move the edge, and do not take away the overflow."""
     return bulge if as_oval is None else bulge * (as_oval.sum(axis=0) / np.maximum(bulge.sum(axis=0), 1e-300))[None, :] * (bulge.sum(axis=0) > 0)
 
 
 def _along(offset, drags, ferrule, limit):
-    """Насколько кончик гребня лежит впереди кисти вдоль хода (N, nr), px (у отставшей пряди — меньше нуля); густая
-    краска у кисти плашмя держит пряди обоймой — не дальше `предел`."""
+    """How far the tip of a crest lies ahead of the brush along the stroke (N, nr), px (at a lagging strand — less than zero); thick
+    paint at a brush flat holds the strands by the ferrule — not farther than `limit`."""
     vd = offset[None, :] * drags[:, None]
     return vd + (limit * np.tanh(vd / limit) - vd) * ferrule if ferrule > 0 else vd
 
