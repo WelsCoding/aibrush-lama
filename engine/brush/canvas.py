@@ -658,10 +658,10 @@ class Canvas:
         if ya is not None and ya.h_ is self and ya.pid == os.getpid():
             try:
                 ya._stop()
-            except Exception:       # noqa: BLE001 — интерпретатор закрывается
+            except Exception:   # noqa: BLE001 — the interpreter is closing
                 pass
 
-    # ------------------------------------------------------------------ слои
+   # ------------------------------------------------------------------ layers
     def _layer(self, name):
         if name not in self._layers:
             self._layers[name] = Layer(self.height, self.width, shared=self.__dict__.get('_core_count', 1) != 1)
@@ -672,8 +672,8 @@ class Canvas:
         return self._layer(name)
 
     def memory(self):
-        """Сколько памяти занимают поля каждого слоя на деле, байт (имя -> байт): у слоя плитками — только
-        тронутые плитки (ровная плитка — одно число); так же и у слоя холста на ядрах (плитки в общей памяти)."""
+        """How much memory the fields of every layer take in reality, in bytes (name -> bytes): at a layer in tiles — only the
+        touched tiles (an even tile — one number); the same at a layer of the canvas on the cores (the tiles in shared memory)."""
         self._border()
         return {name: sum(getattr(a, 'byte', a.nbytes if isinstance(a, np.ndarray) else 0)
                          for a in (getattr(with_, p_) for p_ in Layer._ALL) if a is not None)
@@ -681,10 +681,10 @@ class Canvas:
 
     @property
     def layers(self):
-        """Слои снизу вверх (имя -> Слой), только чтение: убрать слой — `убрать_слой`, порядок — `порядок_слоёв` (оба
-        пишут строку в журнал; правка мимо них журнал не видел бы, и повтор молча разошёлся бы)."""
+        """The layers from the bottom up (name -> Layer), read only: to take a layer away — `remove_layer`, the order — `layer_order` (both
+        write a row into the journal; an edit past them the journal would not see, and the replay would silently part)."""
         r_ = self.__dict__.get('_hand')
-        if r_ is not None and r_.waits:                   # Рм-4: дорисовка руки — до любого чтения холста
+        if r_ is not None and r_.waits:   # Rm-4: the finishing of the hand — before any reading of the canvas
             r_.examine(self)
         return _Layers(self._layers)
 
@@ -693,32 +693,32 @@ class Canvas:
         raise AttributeError(_Layers.ERROR)
 
     def remove_layer(self, name):
-        """Убрать слой со всей его краской; в журнале — строка {"layer_drop": имя}. Откат снимка, взятого до этого,
-        вернёт слой на место с его пикселями (журнал тоже вернётся). Посмотреть без слоя, ничего не меняя, —
-        `х.взгляд(…, без=['forest'])`, `х.виды(…, без=['forest'])`."""
+        """To take a layer away with all its paint; in the journal — the row {"layer_drop": name}. The rollback of a snapshot taken before this
+        will put the layer back in its place with its pixels (the journal will come back too). To look without a layer, changing nothing —
+        `h.view(…, without=['forest'])`, `h.views(…, without=['forest'])`."""
         if name not in self._layers:
-            raise KeyError(f'убрать_слой: слоя {name!r} нет (есть: {list(self._layers)})')
+            raise KeyError(f'remove_layer: there is no layer {name!r} (there are: {list(self._layers)})')
         if (self.x0, self.y0, self.width, self.height) != (0, 0, self.full_width, self.full_height):
-            raise ValueError('убрать_слой: на участке слой не убрать — `вписать` его не уберёт; убирать на холсте')
-        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2г: правка холста — варианты, считанные до неё, не годны
+            raise ValueError('remove_layer: a layer cannot be taken away on a cut — `write_in` will not take it away; take it away on the canvas')
+        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2g: an edit of the canvas — the variants read before it are no good
         self._border(writing=True)
         zh_ = self._writes()
         if zh_ is not None:
             zh_.line(zh_._intention({'layer_drop': str(name)}))
-        for r in getattr(self, '_snapshots', []):     # снимку, при котором слой был, — сам слой: после этого в него не пишут
+        for r in getattr(self, '_snapshots', []):   # the snapshot in which the layer was — the layer itself: after this nothing is written into it
             with_ = r()
             if with_ is not None and with_.canvas is self and name in with_.names and name not in with_.removed:
                 with_.removed[name] = self._layers[name]
         del self._layers[name]
 
     def poryadok_sloev(self, names):
-        """Новый порядок слоёв снизу вверх — все имена, каждое раз; в журнале — строка {"layer_order": имена}."""
+        """A new order of the layers from the bottom up — all the names, each once; in the journal — the row {"layer_order": the names}."""
         self._taken('poryadok_sloev')
         names = [str(and_) for and_ in names]
         if sorted(names) != sorted(self._layers) or len(set(names)) != len(names):
-            raise ValueError(f'порядок_слоёв: нужны все слои по разу — есть {list(self._layers)}, дано {names}')
+            raise ValueError(f'layer_order: all the layers are needed once each — there are {list(self._layers)}, given {names}')
         self._border(writing=True)
-        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2г: правка холста — варианты, считанные до неё, не годны
+        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2g: an edit of the canvas — the variants read before it are no good
         zh_ = self._writes()
         if zh_ is not None:
             zh_.line(zh_._intention({'layer_order': names}))
@@ -727,57 +727,57 @@ class Canvas:
     def stroke(self, points, color=None, brush=None, layer='base', seed=None, opacity=1.0,
               layout='bands', load=None, mix_below=False, touch=None, bands=None, along_ridges=None, even_const=None, supply=None, polyline=False, load_along=None, fibres=None, pressure_hand=False,
               stage=None, subject=None, intention=None, thinner=None):
-        """Положить мазок.
+        """To lay a pass.
 
-        этап, объект, намерение (А-6) — в журнал полями "stage", "object", "intent" (этап и объект без них — от
-        последней `пометка`); на пиксели не влияют. Мазок, не оставивший следа, — предупреждение `ПустойМазок` с причиной.
+        stage, subject, intention (A-6) — into the journal by the fields "stage", "object", "intent" (the stage and the subject without them — from
+        the last `mark`); they do not affect the pixels. A pass that has left no trace — the warning `EmptyPass` with a reason.
 
-        точки — (x, y, нажим 0–1, dt_мс[, наклон_°, азимут_рад, поворот_°]); можно только (x, y) —
-        тогда нажим «вход — тело — сход» строится сам.
-        цвет — sRGB 0..255: одна краска (r, g, b) или несколько [(rgb, доля), ...]; None — краска,
-        набранная кистью (`кисть.набрать`). раскладка красок по кисти: 'bands', 'row', 'mix' (пряди волосков по
-        краскам — полосы уже), 'tip', 'mixed_in' (Нт-5: краски размешаны на кисти, каждый волосок несёт смесь по долям).
-        нагрузка — 'wipe', 'usual', 'impasto_' или число; None — как у кисти.
-        мешать_ниже — мешать и с сырой краской слоёв под этим (по умолчанию только свой слой).
-        полосы (п. 13) — набор нескольких густых красок кусками: (ширина полосы, длина куска краски в ней), px холста;
-        любое из двух — None (как было: по полосе на краску, полоса на весь ход).
-        ровно (п. 15) — 0–1: текучая кроющая краска за ворсом смыкается в ровный слой (плоское тело по сырому); None — нет.
-        запас (п. 17) — на сколько ширин кисти хватает краски: ход начинается плотно и рвётся островами (сухой срыв);
-        None — как у кисти (полная: на ходе не кончается).
-        волокна (К6) — 0–1, только с нагрузкой 'dry': ворс полупустой кисти расчёсан — тело хода плотное, край рвётся
-        волокнами вдоль хода (в журнале "fibers"); None — как было; с другой нагрузкой — ValueError.
-        нажим_руки (К8.1) — нажим точек ведёт рука (в журнале — при "pressure_along"): плоская кисть плашмя касается
-        шириной по самому нажиму — слабо поставленная садится серединой обоймы и раскрывается до всей ширины к нажиму
-        0,55; False — как было: кисть плашмя ложится всей шириной и при лёгкой руке.
-        касание — как поставлена плоская кисть: 1 — плашмя (вся ширина и при лёгком нажиме), 0 — на ребре:
-        узкий след, ширина растёт с нажимом; None — как у кисти (плашмя).
-        ломаная (К2) — точки — сырой путь руки: ведётся по самой ломаной, угол остаётся углом, нажим и углы между
-        точками по прямой, входа и схода нет (`кисть.ломаная`); нужен нажим в точках. В журнале — "points".
-        разбавитель (Г-1) — 0–1, в журнале "medium": краска с маслом и растворителем — ложится тоньше, прозрачнее, течёт
-        (борозды смыкаются, как с `ровно`, и у не кроющей краски; дыры по зерну холста затягиваются), сухой срыв (`запас`)
-        тянется дольше; густая (None, 0) держит рельеф. С нагрузкой 'dry' и 0 — ValueError.
-        Тот же сид и та же история кисти — те же пиксели."""
+        points — (x, y, pressure 0–1, dt_ms[, tilt_°, azimuth_rad, turn_°]); only (x, y) is possible —
+        then the pressure "the entry — the body — the exit" is built by itself.
+        color — sRGB 0..255: one paint (r, g, b) or several [(rgb, the share), ...]; None — the paint
+        loaded by the brush (`brush.load`). the laying out of the paints on the brush: 'bands', 'row', 'mix' (strands of hairs by the
+        paints — bands already), 'tip', 'mixed_in' (Nt-5: the paints mixed on the brush, every hair carries the mixture by the shares).
+        load — 'wipe', 'usual', 'impasto_' or a number; None — as at the brush.
+        mix_below — to mix also with the wet paint of the layers under this one (by default only its own layer).
+        bands (item 13) — the loading of several thick paints in pieces: (the width of a band, the length of a piece of paint in it), px of the canvas;
+        either of the two — None (as it was: a band per paint, a band for the whole stroke).
+        even_const (item 15) — 0–1: the fluid covering paint behind the pile closes up into an even layer (a flat body over the wet); None — no.
+        supply (item 17) — for how many widths of the brush the paint lasts: the stroke starts densely and breaks into islands (a dry break-off);
+        None — as at the brush (a full one: it does not run out along the stroke).
+        fibres (K6) — 0–1, only with the load 'dry': the pile of a half-empty brush is combed — the body of the stroke is dense, the edge breaks
+        with fibres along the stroke (in the journal "fibers"); None — as it was; with another load — ValueError.
+        pressure_hand (K8.1) — the pressure of the points is led by the hand (in the journal — at "pressure_along"): a flat brush flat touches
+        with the width by the pressure itself — one set weakly lands with the middle of the ferrule and opens up to the whole width by the pressure
+        0.55; False — as it was: the brush lies flat with the whole width even at a light hand.
+        touch — how a flat brush is set: 1 — flat (the whole width even at a light pressure), 0 — on the edge:
+        a narrow trace, the width grows with the pressure; None — as at the brush (flat).
+        polyline (K2) — the points — the raw path of the hand: it is led along the polyline itself, the angle stays an angle, the pressure and the angles between
+        the points along a straight line, there is no entry and no exit (`brush.polyline`); it needs a pressure at the points. In the journal — "points".
+        thinner (G-1) — 0–1, in the journal "medium": paint with oil and solvent — it lies thinner, more transparently, it flows
+        (the grooves close up, as with `even_const`, and at non-covering paint too; the holes by the grain of the canvas are drawn in), the dry break-off (`supply`)
+        is drawn out longer; a thick one (None, 0) holds the relief. With the load 'dry' and 0 — ValueError.
+        The same seed and the same history of the brush — the same pixels."""
         r_ = self.__dict__.get('_hand')
         if r_ is None:
             return self._stroke(points, color, brush, layer, seed, opacity, layout, load, mix_below, touch, bands, along_ridges, even_const, supply, polyline, load_along, fibres, pressure_hand, stage, subject, intention, thinner)
-        r_.before(self)                          # Рм-4: глаз руки — дорисовка прошлой фразы до хода, не посреди него
+        r_.before(self)   # Rm-4: the eye of the hand — the finishing of the last phrase up to the stroke, not in the middle of it
         try:
             return self._stroke(points, color, brush, layer, seed, opacity, layout, load, mix_below, touch, bands, along_ridges, even_const, supply, polyline, load_along, fibres, pressure_hand, stage, subject, intention, thinner)
         finally:
             r_.after(self)
 
     def _stroke(self, points, color, brush, layer, seed, opacity, layout, load, mix_below, touch, bands, along_ridges, even_const, supply, polyline, load_along, fibres, pressure_hand, stage, subject, intention, thinner):
-        """`мазок` после руки (Рм-4): палитра, приём хода, счёт, второе касание руки."""
-        color = self._along_palette(color)          # М-1: имя замеса — его цвет (`х.палитра`)
+        """`stroke` after the hand (Rm-4): the palette, the accepting of the stroke, the count, the second touch of the hand."""
+        color = self._along_palette(color)   # M-1: the name of a mixture — its colour (`h.palette`)
         z_, zh_ = self._accept_stroke(points, color, brush, layer, seed, opacity, layout, load, mix_below, touch, bands,
                                    along_ridges, even_const, supply, polyline, load_along, fibres, pressure_hand, stage, subject, intention,
                                    thinner)
         more = self.__dict__.pop('_hand_more', None)
-        if self.__dict__.get('_past'):          # К-3: пересборка затронутого — мазок вне него только учтён (сид, счётчик, слой)
+        if self.__dict__.get('_past'):          # K-3: the reassembly of what is touched — a pass outside it is only counted (the seed, the counter, the layer)
             return None
         ya = self._queue()
         response = ya.stroke(z_, brush, zh_) if ya is not None else self._compute_stroke(z_, brush, zh_)
-        for line in more or ():               # Рм-3: рука оторвала кисть по ходу — следующее касание её строкой
+        for line in more or ():               # Rm-3: the hand has torn the brush off along the stroke — the next touch is its row
             self.__dict__['_line_hand'] = line
             self.stroke(np.array(line['core'], np.float64), color, brush, layer, line['seed'], opacity, layout, load,
                        mix_below, touch, bands, along_ridges, even_const, supply, False, load_along, fibres, pressure_hand, stage,
@@ -785,33 +785,33 @@ class Canvas:
         return response
 
     def hand(self, on=True, force=None, who='model', finishing=None):
-        """Рм-3: рука ведёт ходы, как человек (модуль `рука/`): мазок по опорным точкам (`жест`, `путь_с_нажимом`) и
-        готовыми точками, снятие, срез ножом — ход кладётся по её точкам, в журнал — её строка ("core" и намерение в
-        "arm_from"; повтор кладёт её сам, без модуля). По умолчанию выключена. вкл — True / False; сила — 0,15 по
-        умолчанию, к 0,3 геометрия хода целиком от руки, выше — размашисто (потолок — только из `рука.json`); кто —
-        'model' (сама) или 'order_' (по слову человека). Ручка человека — `рука.json` (папка запуска, затем `движок/`):
-        «включена» / «выключена» модель не переключит. Нужен журнал: у холста без журнала ручка не читается, а вызов —
-        отказ строкой. Ответ — строка: что вышло или почему нет.
-        Рм-4: у включённой руки есть глаз — кусок холста под ходом она берёт раз на место (когда ход впервые заходит
-        в плитку 16 мм с соседними), дальше помнит свои ходы сама (по сырой краске идёт медленнее и легче, у чужой
-        краски тормозит), и дорисовывает острова грунта внутри того, что уже закрывала своими ходами: ход по длинной
-        оси острова (остров короче ширины кисти — одно касание поперёк него), краска — та, что лежит рядом; такие ходы
-        в журнале — с "arm_fill". дорисовка — True / False (None — как было; по умолчанию и в ручке — включена).
-        `х.откатить` возвращает и руку: включена ли, сила, дорисовка, кто — какими были при снимке (поток случая руки —
-        нет: тот же кусок она ведёт иначе)."""
+        """Rm-3: the hand leads the strokes like a human (the module `hand/`): a pass by the support points (`gesture`, `path_with_pressure`) and
+        by ready points, a removal, a cut with a knife — the stroke is laid by its points, into the journal — its row ("core" and the intention in
+        "arm_from"; the replay lays it itself, without the module). It is off by default. on — True / False; force — 0.15 by
+        default, towards 0.3 the geometry of the stroke is wholly of the hand, above — sweeping (the ceiling — only from `hand.json`); who —
+        'model' (itself) or 'order_' (by the word of a human). The handle of a human — `hand.json` (the launch folder, then `engine/`):
+        "on" / "off" the model will not switch. A journal is needed: at a canvas without a journal the handle is not read, and the call —
+        a refusal in a string. The answer — a string: what came out or why not.
+        Rm-4: an enabled hand has an eye — it takes a piece of the canvas under the stroke once per place (when the stroke first enters
+        a tile of 16 mm with its neighbours), after that it remembers its strokes itself (over wet paint it goes slower and lighter, at paint of another
+        it slows down), and it finishes the islands of the ground inside what it has already covered with its strokes: a stroke along the long
+        axis of an island (an island shorter than the width of the brush — one touch across it), the paint — the one lying next to it; such strokes
+        in the journal — with "arm_fill". finishing — True / False (None — as it was; by default and in the handle — on).
+        `h.rollback` brings the hand back too: whether it is on, the force, the finishing, who — as they were at the snapshot (the stream of the case of the hand —
+        no: it leads the same piece otherwise)."""
         r_ = self.__dict__.get('_hand')
         if r_ is None:
             try:
                 from hand.live import Canvashand
             except ImportError:
-                return 'рука: модуля рука/ нет рядом с кисть/ — рука не включена'
+                return 'hand: there is no module hand/ next to brush/ — the hand is not on'
             r_ = self._hand = Canvashand(journal=getattr(self.journal, 'path', None))
         return r_.enable(self, on, force, who, finishing)
 
     def _under_hand(self, region):
-        """Рм-4 (глаз руки, `рука/глаз_руки.py`): что лежит в прямоугольнике холста (x0, y0, x1, y1) — (просвет грунта
-        сквозь краску, как у `х.просвет`; цвет без света, линейный; сырое — наибольшая влажность слоёв, где краска
-        есть), float32. Только читает; на ядрах ждёт мазки этого места (`Ядра.досчитать_область`), а не всю очередь."""
+        """Rm-4 (the eye of the hand, `hand/hand_eye.py`): what lies in a rectangle of the canvas (x0, y0, x1, y1) — (the showing through of the ground
+        through the paint, as at `h.through`; the colour without light, linear; the wet — the greatest wetness of the layers where the paint
+        is), float32. It only reads; on the cores it waits for the passes of this place (`Cores.wait_region`), not for the whole queue."""
         gy, gx = self._region(region)
         ya = self.__dict__.get('_cores')
         if ya is not None and ya.h_ is self:
@@ -835,19 +835,19 @@ class Canvas:
             np.maximum(wet_amount, np.asarray(with_._wetness[gy, gx], np.float32) * (a > 0.0), out=wet_amount)
         return gap_map, color, wet_amount
 
-    # ------------------------------------------------------------------ палитра (М-1)
+   # ------------------------------------------------------------------ the palette (M-1)
     @property
     def palette(self):
-        """М-1: палитра замесов холста (`кисть.палитра.Палитра`): `х.палитра({имя: цвет})`, `х.палитра.добавить(имя,
-        цвет)`, `х.палитра['name']`; мазок именем — `цвет='name'` или списком имён (набор)."""
+        """M-1: the palette of the mixtures of the canvas (`brush.palette.Palette`): `h.palette({name: colour})`, `h.palette.add(name,
+        colour)`, `h.palette['name']`; a pass by a name — `color='name'` or by a list of names (a set)."""
         self._taken('palette')
         from .palette import Palette
         return Palette(self)
 
     def pick(self, brush, color, amount=None, layout='bands'):
-        """Д-1: кисть набирает краску — цвет (r, g, b), набор [(rgb, доля), …] или имя замеса палитры (список имён);
-        количество — доля полной кисти (0–1]: краска живая, ход без цвета тратит её (`Кисть.набрать`); None — кисть полна
-        на каждом ходе. Ответ — кисть."""
+        """D-1: the brush loads paint — a colour (r, g, b), a set [(rgb, the share), …] or the name of a mixture of the palette (a list of names);
+        the amount — the share of a full brush (0–1]: the paint is alive, a stroke without a colour spends it (`Brush.load`); None — the brush is full
+        at every stroke. The answer — the brush."""
         return self.palette.pick(brush, color, amount, layout)
 
     def _along_palette(self, color):
@@ -860,32 +860,32 @@ class Canvas:
             raise from_file(e, self) from None
 
     def palette_from(self, region=None, sample=None, n=12, path=None, light=False):
-        """М-1: n замесов по образцу в области холста (образец — как цель глаз: картинка в координатах холста, путь,
-        холст; `уложить`) — черновик `Черновик` «имя → (r, g, b)» с долями площади и замощением образца замесами;
-        ничего не заводит и не кладёт: `х.палитра(ч)` или своей правкой. путь — PNG «образец | замощение | плашки»."""
+        """M-1: n mixtures by a sample in a region of the canvas (the sample — as the target of the eye: a picture in the coordinates of the canvas, a path,
+        a canvas; `lay_down`) — the draft `Draft` "name -> (r, g, b)" with the shares of the area and the paving of the sample with the mixtures;
+        it starts nothing and lays nothing: `h.palette(d)` or your own edit. path — a PNG "the sample | the paving | the plates"."""
         self._taken('palette_from')
         from .eye import _frame, _target
         from .palette import palette_from
         if sample is None:
-            raise ValueError('палитра_с: нужен образец (картинка, путь, холст) — в координатах холста, как цель глаз')
+            raise ValueError('palette_from: a sample is needed (a picture, a path, a canvas) — in the coordinates of the canvas, as the target of the eye')
         frame = _frame(self, region)
         return palette_from(_target(sample, frame, light), n, path)
 
     @staticmethod
     def _parse_stroke(points, color, brush, layout, load, polyline, fibres):
-        """Доводы `мазок` -> (точки, краски, раскладка): ломаная — в точки ядра, цвет — в краски; холст не меняется."""
+        """The arguments of `stroke` -> (the points, the paints, the layout): a polyline — into core points, the colour — into paints; the canvas does not change."""
         from .brush import parse_color, polyline as _polyline
         if polyline:
             points = _polyline(points)
         if brush is None:
             raise ValueError('stroke: no brush given')
         if fibres and ((brush.load if load is None else load) != 'dry' or brush.shape == 'palette_knife'):
-            raise ValueError('мазок: волокна ("fibers") — только с нагрузкой \'сухая\' (полупустая кисть, не мастихин)')
+            raise ValueError('stroke: fibres ("fibers") — only with the load \'dry\' (a half-empty brush, not a palette knife)')
         if color is None:
             if brush._paint is None:
                 if brush.thickness_film(brush.load if load is None else load) > 0.0:
-                    raise ValueError('мазок без цвета: сначала кисть.набрать(цвет) (без цвета — только вытертая кисть, нагрузка=0)')
-                paints = parse_color(_WIPED, to_linear)   # У-1: у вытертой кисти (нагрузка 0) своей краски нет — цвет не нужен и в след не идёт
+                    raise ValueError('a pass without a colour: first brush.load(colour) (without a colour — only a wiped brush, load=0)')
+                paints = parse_color(_WIPED, to_linear)   # U-1: a wiped brush (load 0) has no paint of its own — the colour is not needed and does not go into the trace
             else:
                 paints, layout = brush._paint
         else:
@@ -895,19 +895,19 @@ class Canvas:
     def _accept_stroke(self, points, color, brush, layer, seed, opacity, layout, load, mix_below, touch, bands,
                        along_ridges, even_const, supply, polyline, load_along, fibres, pressure_hand, stage, subject, intention,
                        thinner=None):
-        """Всё, что `мазок` делает с холстом и журналом до счёта, в порядке вызовов: сид, счёт повторов сида, счётчик,
-        слой, строки журнала (кисть и мазок). Ответ: (запись мазка для `_положить` — её же берёт процесс счёта, журнал
-        или None)."""
+        """Everything that `stroke` does with the canvas and the journal before the counting, in the order of the calls: the seed, the count of the repetitions of the seed, the counter,
+        the layer, the rows of the journal (the brush and the pass). The answer: (the record of the pass for `_put` — the process of counting takes the same one, the journal
+        or None)."""
         polyline_given = bool(polyline)
         given = points
-        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2г: правка холста — варианты, считанные до неё, не годны
+        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2g: an edit of the canvas — the variants read before it are no good
         points, paints, layout = self._parse_stroke(points, color, brush, layout, load, polyline, fibres)
         if layout == MIXED_IN and bands is not None and any(v is not None for v in bands):
-            warn_hint("мазок: полосы= с раскладкой 'mixed_in' ничего не делает — краски набора смешаны на кисти в "
-                          "одну, полосок нет; полосками — раскладка 'bands' или 'row'", stacklevel=2,
-                          prefixes=(os.path.dirname(os.path.abspath(__file__)),))   # долг 4 Нт-5
+            warn_hint("stroke: bands= with the layout 'mixed_in' does nothing — the paints of the set are mixed on the brush into "
+                          "one, there are no bands; in bands — the layout 'bands' or 'row'", stacklevel=2,
+                          prefixes=(os.path.dirname(os.path.abspath(__file__)),))   # debt 4 Nt-5
         thinner = check_thinner(thinner, brush.load if load is None else load)
-        seed_sheet = self.seed_stroke(points, stage, subject, take=True)   # и мазок со своим сидом в счёт повторов идёт
+        seed_sheet = self.seed_stroke(points, stage, subject, take=True)   # and a pass with its own seed goes into the count of the repetitions
         if seed is None:
             seed = seed_sheet
         if thinner:
@@ -930,7 +930,7 @@ class Canvas:
                                                        new_layer, paints, name_brushes if zh_ is not None else None, mix,
                                                        self._stage if stage is None else stage)
         if (brush.width_mm is not None or brush.step_mm is not None) and self.px_on_mm is None:
-            raise ValueError('кисть в мм: у холста не задан px_на_мм')
+            raise ValueError('a brush in mm: px_on_mm is not set at the canvas')
         if zh_ is not None:
             from .journal import color_lines, to_json
             d_ = {'brush': name_brushes, 'layer': str(layer)}
@@ -938,9 +938,9 @@ class Canvas:
             stroke_t = None if polyline_given or not hasattr(given, 'line') else given.line()
             if stroke_t is None:
                 d_['core'] = to_json(np.asarray(points, np.float64))
-            else:                            # А-3: точки от `жест` / `путь_с_нажимом` / `тычок` — опорными точками
+            else:   # A-3: the points from `gesture` / `path_with_pressure` / `jab` — by support points
                 if stroke_t.get('path_seed') == int(seed):
-                    del stroke_t['path_seed']     # сид пути тот же, что мазка: повтор берёт "seed"
+                    del stroke_t['path_seed']   # the seed of the path is the same as of the pass: the replay takes "seed"
                 d_.update(stroke_t)
             d_['seed'] = int(seed)
             for field, v, as_no in (('opacity', opacity, 1.0), ('layout', layout, 'bands'), ('load', load, None),
@@ -949,8 +949,8 @@ class Canvas:
                                      ('fibers', fibres, None), ('hand', bool(pressure_hand), False), ('medium', thinner, None)):
                 if v is not as_no and v != as_no:
                     d_[field] = to_json(v)
-            if 'pressure_along' in d_:         # Нт-2: ход `нажим_вдоль` опорными точками — повтор ведёт нажим рукой и без "hand";
-                if pressure_hand:                 # рука не ведёт — "hand": false
+            if 'pressure_along' in d_:   # Nt-2: the stroke `pressure_along` by support points — the replay leads the pressure by the hand and without "hand";
+                if pressure_hand:   # the hand does not lead — "hand": false
                     del d_['hand']
                 else:
                     d_['hand'] = False
@@ -959,81 +959,81 @@ class Canvas:
                     if v is not None:
                         d_[field] = to_json(v)
             if getattr(brush, 'tufts', 0.0) > 0 and brush.shape != 'palette_knife':
-                # К-14б: ход кистью из пучков — не одна полоса, а линии пучков; какие — в строку хода полем "lines"
-                # (длина касания, ширина, нажим пучка): их читает зеркало однообразия. Счёт сухой — холст не тронут
+   # K-14b: a stroke with a brush of tufts — not one band but the lines of the tufts; which — into the row of the stroke by the field "lines"
+   # (the length of the touch, the width, the pressure of a tuft): they are read by the mirror of sameness. The counting is dry — the canvas is not touched
                 from .laying import linii_hoda
                 with in_mm(self.px_on_mm):
                     lines = linii_hoda(points, brush.v_pikselyah(self.px_on_mm), int(seed), hand=bool(pressure_hand), touch=touch,
                                        load=thin(thinner, brush.load if load is None else load, 1.0, None, None)[0] if thinner else load)
                 if lines:
                     d_['lines'] = lines
-            line = self.__dict__.pop('_line_hand', None)       # Рм-3: касание руки после первого — строка готова
+            line = self.__dict__.pop('_line_hand', None)   # Rm-3: the touch of the hand after the first — the row is ready
             if line is None:
                 line = zh_._intention(d_, stage, subject, intention)
                 r_ = self.__dict__.get('_hand')
-                fresh = None if r_ is None else r_.stroke(self, line, brush)   # рука ведёт ход: её точки и строка
+                fresh = None if r_ is None else r_.stroke(self, line, brush)   # the hand leads the stroke: its points and the row
                 if fresh:
                     line, points = fresh[0], np.array(fresh[0]['core'], np.float64)
                     if len(fresh) > 1:
                         self.__dict__['_hand_more'] = fresh[1:]
             zh_.line(line)
-            self.__dict__.setdefault('_frames', {})      # К-3: рамка мазка — по номеру его строки журнала (`править`)
+            self.__dict__.setdefault('_frames', {})   # K-3: the frame of a pass — by the number of its row in the journal (`correct`)
             self._mark = zh_.line_count
         return dict(points=points, paints=paints, layout=layout, layer=layer, seed=int(seed), opacity=float(opacity),
                     load=load, mix_below=mix_below, touch=touch, bands=bands, along_ridges=along_ridges, even_const=even_const,
                     supply=supply, load_along=load_along, fibres=fibres, pressure_hand=bool(pressure_hand), thinner=thinner,
                     measure=bool(getattr(self, 'measure', True)), **({} if label is None else {'_p_': label}),
-                    **({'alive': True} if color is None and isinstance(brush._paint, Loaded) else {})), zh_   # Д-1: ход без цвета живой краской тратит её
+                    **({'alive': True} if color is None and isinstance(brush._paint, Loaded) else {})), zh_   # D-1: a stroke without a colour with live paint spends it
 
     def _put(self, z_, brush, why):
-        """Счёт мазка по записи `_принять_мазок` на этом холсте (у процесса счёта — на срезе холста): пиксели слоёв и
-        что осталось на кисти. Ответ: (записанный прямоугольник с замером следа — `ответ.Ответ` — или None, кисть в пикселях)."""
+        """The counting of a pass by the record of `_accept_stroke` on this canvas (at the process of counting — on a cut of the canvas): the pixels of the layers and
+        what is left on the brush. The answer: (the written rectangle with the measure of the trace — `Answer` — or None, the brush in pixels)."""
         from .brush import put_stroke
         layer, paints, even_const = z_['layer'], z_['paints'], z_['even_const']
-        if z_['layout'] == MIXED_IN and len(paints) > 1:   # Нт-5: краски набора размешаны на кисти — каждый волосок
-            paints = mix_in(paints)                          # несёт их смесь по долям; журнал — набор и "layout" как дан
+        if z_['layout'] == MIXED_IN and len(paints) > 1:   # Nt-5: the paints of the set are mixed on the brush — every hair
+            paints = mix_in(paints)   # carries their mixture by the shares; in the journal — the set and "layout" as given
         target = self._layers[layer]
         names = list(self._layers)
         below = tuple(self._layers[and_] for and_ in names[:names.index(layer)])
         lower = below[::-1] if z_['mix_below'] else ()
         k_ = brush.v_pikselyah(self.px_on_mm)
-        lies = tuple(with_ for with_ in self._layers.values() if with_ is not target)   # п. 13: рельеф лежащей краски других слоёв — полупустой кисти
+        lies = tuple(with_ for with_ in self._layers.values() if with_ is not target)   # item 13: the relief of the paint lying in other layers — of a half-empty brush
         turbidity = getattr(paints, 'turbidity', 1.0)
         load, turbidity, even_const, supply = thin(z_.get('thinner'), k_.load if z_['load'] is None else z_['load'],
                                                      turbidity, even_const, z_['supply']) if z_.get('thinner') else (z_['load'], turbidity, even_const, z_['supply'])
-        if turbidity < 1.0:                   # п. 10, инструмент 3: не кроющая краска — ей нужен рельеф лежащего под слоем
+        if turbidity < 1.0:   # item 10, instrument 3: non-covering paint — it needs the relief of what lies under the layer
             kind = {'turbidity': turbidity, 'under': below, 'skip': lambda: self._skip(target)}
         else:
             kind = {}
-        if k_.shape == 'palette_knife':            # «мастихин»: нож встаёт на твёрдое под своим слоем — ему нужен рельеф слоёв ниже
+        if k_.shape == 'palette_knife':   # "palette_knife": the knife stands on the hard under its layer — it needs the relief of the layers below
             kind['under'] = below
-        if even_const:                            # п. 15: текучая краска заливает рельеф слоёв под своим — тот, что виден сквозь неё в `рельеф`
+        if even_const:   # item 15: the fluid paint floods the relief of the layers under its own — the one seen through it in `relief`
             kind['even_low'] = (below, 1.0 - FILL)
         grain = {} if self._grain is None else {'grain': lambda x0, y0, x1, y1: self._grain_under(layer, x0, y0, x1, y1)}
         tapes = self._tapes_for(layer) if self.__dict__.get('_bands') else ()
         before = self._to_records if getattr(self, '_snapshots', None) else None
-        if tapes:                            # Н-3: кромка ленты — ступенька рельефа под кистью; что легло у кромки — затёк
+        if tapes:   # N-3: the edge of the tape — a step of the relief under the brush; what has landed by the edge — a sag
             grain = {'grain': lambda x0, y0, x1, y1: self._relief_bands(tapes, layer, x0, y0, x1, y1)}
             to_bands, snapshots = {}, before
 
             def before(p_, _s_=snapshots):
                 if _s_ is not None:
                     _s_(p_)
-                x0, y0, x1, y1 = (int(v) for v in p_)       # холста целиком; массивы участка — от его угла
+                x0, y0, x1, y1 = (int(v) for v in p_)   # of the whole canvas; the arrays of a cut — from its corner
                 to_bands['p_'] = (max(y0, self.y0), min(y1, self.y0 + self.height), max(x0, self.x0), min(x1, self.x0 + self.width))
                 ya, yb, xa, xb = to_bands['p_']
                 exists = yb > ya and xb > xa
                 to_bands['h'] = np.array(target.thickness[ya - self.y0:yb - self.y0, xa - self.x0:xb - self.x0]) if exists else None
                 to_bands['a'] = np.array(target.coverage[ya - self.y0:yb - self.y0, xa - self.x0:xb - self.x0]) if exists else None
-        fields = {}                           # 3г (К-1): поля следа — ответу мазка (`ответ.замерить`)
+        fields = {}   # 3g (K-1): the fields of the trace — to the answer of the pass (`answer.measure`)
         lay = None
         if z_.get('measure', True) and k_.thickness_film(k_.load if z_['load'] is None else z_['load']) > 0.0:
-            from .meeting import Lay      # Г-8: что лежало под кистью — до записи хода (только чтение)
+            from .meeting import Lay   # G-8: what lay under the brush — before the writing of the stroke (read only)
             lay = before = Lay(self, target, lower, getattr(k_, 'border', 0.0) > 0.0 and k_.shape != 'palette_knife', before)
-        brush_load = k_._paint if z_.get('alive') else None      # Д-1: живая краска кисти — на миг счёта (на ядрах такой ход идёт в главном, по порядку)
-        undermix = k_.spread_tone               # Ф-2: медиум без пигмента — недомеса у него нет, пряди кисти его не красят
+        brush_load = k_._paint if z_.get('alive') else None   # D-1: the live paint of the brush — for a moment of the counting (on the cores such a stroke goes in the main one, in order)
+        undermix = k_.spread_tone   # F-2: a medium without pigment — it has no undermixing, the strands of the brush do not paint it
         if getattr(paints, 'medium', False): k_.spread_tone = 0.0
-        with in_mm(self.px_on_mm):          # Д-8: числа физики — в px этого холста (`мм.py`)
+        with in_mm(self.px_on_mm):   # D-8: the numbers of the physics — in px of this canvas (`mm.py`)
             try:
                 meas = put_stroke(target, z_['points'], paints, k_, z_['seed'], z_['opacity'], why=why,
                                       layout=z_['layout'], load=load, lower=lower, touch=z_['touch'], bands=z_['bands'], neighbouring=lies, along_ridges=z_['along_ridges'], even_const=even_const, supply=supply, thinner=z_.get('thinner') or 0.0, fibres=z_['fibres'], hand=z_['pressure_hand'], recoil=recoil_along(z_['load_along'], k_), brush_load=brush_load, **grain, **kind,
@@ -1727,7 +1727,7 @@ class Canvas:
             if brush.shape != 'palette_knife':
                 raise ValueError(f'прижать: это ход ножа — кисть формы «мастихин», не «{brush.shape}» (ворс сухое не режет)')
             if (brush.width_mm is not None or brush.step_mm is not None) and self.px_on_mm is None:
-                raise ValueError('кисть в мм: у холста не задан px_на_мм')
+                raise ValueError('a brush in mm: px_on_mm is not set at the canvas')
             width = brush.v_pikselyah(self.px_on_mm).width
         r_ = self.__dict__.get('_hand')
         if r_ is not None and r_.waits:                   # Рм-4: дорисовка руки — до строки среза в журнале
