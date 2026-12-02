@@ -127,6 +127,10 @@ class Agent:
         self._silent = 0                 # answers in a row with no tool call
         self.max_silent = 6              # after this many, say what is wrong and end the turn
         self._tool_choice = True         # whether this llama-server accepts tool_choice='required'
+        # A build without `--jinja` rejects the `tools` param with a 400 ("tools param requires
+        # --jinja flag"). Every request then fails and nothing is ever painted: the catalogue in the
+        # system message is enough on its own, so the array is dropped for the rest of the turn.
+        self._tools_channel = True
         self.mode = tool_mode if tool_mode in ('native', 'prompt') else 'auto'
         self._chosen_mode = ''           # the mode that actually worked, once one has
         self._mode_used = ''             # how the last answer was asked for
@@ -220,6 +224,15 @@ class Agent:
             if chunk.reasoning.strip():
                 self.on_event('reasoning', {'text': chunk.reasoning})
             if not chunk.tool_calls:
+                if chunk.finish_reason == 'length' and self.thinking and self.mock is None:
+                    # Cut off at `max_tokens` before it got to the call. With a thinking template the
+                    # reasoning alone can eat the whole budget, and asking again the same way would
+                    # truncate the same way — the turn then burns every step and paints nothing.
+                    self.thinking = False
+                    self.on_event('note', {'text': f'the answer was cut off after {self.max_tokens} '
+                                                   f'tokens before it called a tool — asking again '
+                                                   f'with thinking off'})
+                    continue
                 self.messages.append({'role': 'assistant', 'content': chunk.text or ''})
                 if report.tool_calls:
                     # it has already touched the canvas this turn: the last answer is a sign-off, not a
@@ -305,27 +318,40 @@ class Agent:
             self._interrupt.clear()
 
     def _one_completion(self) -> tuple[dict, Chunk]:
-        tools = toolbox.specs()
+        # Once a server has refused the `tools` array, every later answer goes without it — the
+        # catalogue in the system message is what carries the tools for the rest of the session.
+        tools = toolbox.specs() if self._tools_channel else None
         if self.mock is not None:
             chunk = self.mock.next(self.messages, self.painting)
             return self.messages[-1], chunk
         if self.server is None:
             raise RuntimeError('no server and no mock: nothing to talk to')
         text, reasoning, calls = [], [], []
+        finish = ''
         self._interrupt.clear()
         stop = lambda: self._interrupt.is_set() or self._stop.is_set()      # noqa: E731
         # After a silent answer, ask the server to *require* a tool call: some templates answer prose
         # forever when the choice is left to them. Not every build accepts 'required', so fall back.
-        mode = self._mode_used = self._mode_for_this_answer()
         # In prompt mode the answer is *only* a call, so the model may keep native tools too — a
         # template that can emit them will, and nothing is lost if it does not.
         choice = 'required' if (self._silent and self._tool_choice) else 'auto'
-        kw = dict(tools=tools, temperature=self.temperature, max_tokens=self.max_tokens,
-                  thinking=self.thinking, mode=mode, should_stop=stop)
+        kw = dict(tools=tools, tool_choice=choice, temperature=self.temperature,
+                  max_tokens=self.max_tokens, thinking=self.thinking, mode='native',
+                  should_stop=stop)
 
-        def once(**extra):
+        def set_mode():
+            """Pick how the tools are offered now (`_tools_channel` can change mid-turn)."""
+            nonlocal mode
+            mode = self._mode_used = self._mode_for_this_answer()
+            kw['mode'] = mode
+
+        mode = 'native'
+        set_mode()
+
+        def once():
+            nonlocal finish
             got = []
-            for c in self.server.chat(self._with_contract(self.messages, mode), **kw, **extra):
+            for c in self.server.chat(self._with_contract(self.messages, mode), **kw):
                 got.append(c)
                 if c.text:
                     text.append(c.text)
@@ -333,6 +359,8 @@ class Agent:
                 if c.reasoning:
                     reasoning.append(c.reasoning)
                     self.on_event('delta_reasoning', {'text': c.reasoning})
+                if c.finish_reason:
+                    finish = c.finish_reason
                 calls.extend(c.tool_calls)
                 # NOT `break` on the finish_reason chunk: the assembled tool calls are yielded after
                 # the stream ends, so breaking on the first `done` throws the calls away. That was a
@@ -341,16 +369,35 @@ class Agent:
                     break
             return got
 
-        try:
-            once(tool_choice=choice)
-        except LLMError as e:
-            if choice == 'auto' or not _rejected_tool_choice(str(e)):
-                raise
-            self._tool_choice = False          # this build does not know tool_choice='required'
-            self.on_event('note', {'text': 'this llama-server does not accept tool_choice="required" '
-                                           '— asking in words instead'})
+        def retry(**changes):
+            """Throw away the partial answer and ask again with different arguments."""
+            nonlocal finish
+            kw.update(changes)
             del text[:], reasoning[:], calls[:]
-            once(tool_choice='auto')
+            finish = ''
+            once()
+
+        try:
+            once()
+        except LLMError as e:
+            if self._tools_channel and _tools_rejected(str(e)):
+                # llama-server without `--jinja` (or a template that cannot take a tools array):
+                # the request itself is refused, so *every* turn would end as an HTTP error and the
+                # sheet would stay empty. The written catalogue in the system message does not need
+                # the array — keep painting.
+                self._tools_channel = False
+                set_mode()                     # …which now means the written catalogue
+                self.on_event('note', {'text': 'this llama-server refuses the `tools` array (a build '
+                                               'without `--jinja`?): offering the tools as a written '
+                                               'catalogue in the prompt instead, so the turn goes on'})
+                retry(tools=None, tool_choice=None)
+            elif choice != 'auto' and _rejected_tool_choice(str(e)):
+                self._tool_choice = False      # this build does not know tool_choice='required'
+                self.on_event('note', {'text': 'this llama-server does not accept tool_choice="required" '
+                                               '— asking in words instead'})
+                retry(tool_choice='auto')
+            else:
+                raise
         if not calls:
             # Some templates cannot use the tool-call channel and write the call into the text
             # instead ("{"name": "stroke", "arguments": {...}}" — Qwen3-VL does this in some modes).
@@ -360,7 +407,8 @@ class Agent:
                 self.on_event('note', {'text': f'read {len(calls)} tool call(s) out of the text — this '
                                                f'template writes calls as text'})
         self._note_mode_result(bool(calls))
-        return self.messages[-1], Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls, done=True)
+        return self.messages[-1], Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls,
+                                        done=True, finish_reason=finish)
 
     def _mode_for_this_answer(self) -> str:
         """Which way to offer the tools this time.
@@ -369,6 +417,8 @@ class Agent:
         catalogue in the system message. A real model that answers with a paragraph is not shy — its
         template is not emitting calls at all, and asking again in the same form does not fix that.
         """
+        if not self._tools_channel:
+            return 'prompt'                    # the array is refused: the catalogue has to carry it
         if self.mode in ('native', 'prompt'):
             return self.mode
         if self._chosen_mode:
@@ -520,6 +570,19 @@ def extract_tool_calls(text: str) -> list[dict]:
             continue
         found.append({'name': name, 'arguments': args})
     return found
+
+
+def _tools_rejected(message: str) -> bool:
+    """Does this error mean the server will not take a `tools` array at all?
+
+    llama.cpp says `tools param requires --jinja flag`; a template without tool support can also end
+    in a 400 that names the tools. Either way the catalogue is the way in, not an HTTP error.
+    """
+    m = message.lower()
+    if 'requires --jinja' in m or 'requires --tools' in m:
+        return True
+    return ('tools' in m and ('http 400' in m or 'http 422' in m)
+            and 'tool_choice' not in m)
 
 
 def _rejected_tool_choice(message: str) -> bool:

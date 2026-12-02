@@ -275,3 +275,86 @@ class TestATurnThatWouldStall(unittest.TestCase):
         a.run('paint')
         end = [d for k, d in seen if k == 'turn_end'][0]
         self.assertEqual(end['reason'], 'no tools')
+
+
+class NoJinjaServer(TalkativeServer):
+    """A llama-server that refuses the `tools` array itself — `tools param requires --jinja flag`.
+
+    This is the failure that ends a whole session rather than a stroke: every request is a 400, the
+    turn dies on its first step, and the sheet stays empty however often the user tries.
+    """
+
+    def chat(self, messages, **kw):
+        self.requests.append({'tools': kw.get('tools'), 'mode': kw.get('mode'),
+                              'roles': [m['role'] for m in messages],
+                              'system': messages[0].get('content', '')})
+        if kw.get('tools'):
+            raise LLMError('POST /v1/chat/completions: HTTP 400 {"error": {"message": '
+                           '"tools param requires --jinja flag"}}', status=400)
+        yield Chunk(text='Blocking in the sky: {"name": "wash", "arguments": '
+                         '{"region": [0, 0, 300, 120], "color": [120, 150, 190]}}', done=True)
+
+
+class TestAServerThatRefusesTheToolsParam(unittest.TestCase):
+    """"HTTP 400 on every answer" is the other way the painter never paints."""
+
+    def test_the_turn_goes_on_with_the_written_catalogue_instead_of_dying(self):
+        p = a_painting()
+        server = NoJinjaServer()
+        a = Agent(p, server, max_steps=3, tool_mode='native')
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('paint')
+        self.assertGreater(len(p.strokes), 0)                       # it painted
+        self.assertTrue(any('requires' in d.get('text', '') or 'written catalogue' in d.get('text', '')
+                            for k, d in seen if k == 'note'))
+        self.assertFalse(a._tools_channel)                          # remembered for the session
+        # the retry, and every later answer, goes without the array — and carries the catalogue
+        self.assertIsNone(server.requests[1]['tools'])
+        self.assertEqual(server.requests[1]['mode'], 'prompt')
+        self.assertIn('How to call a tool', server.requests[1]['system'])
+        self.assertIsNone(server.requests[2]['tools'])
+
+
+class TestAnAnswerCutOffAtTheTokenBudget(unittest.TestCase):
+    """With a thinking template the reasoning alone can use every token, and no call is ever written.
+
+    Asking again the same way truncates the same way, so the turn burns all its steps and paints
+    nothing. The second attempt is made with thinking off.
+    """
+
+    class CutOffServer:
+        def __init__(self):
+            self.thinking = []
+
+        def chat(self, messages, **kw):
+            self.thinking.append(kw.get('thinking'))
+            if kw.get('thinking'):
+                yield Chunk(reasoning='Let me consider the sky, the water, the light… ', done=True,
+                            finish_reason='length')
+                return
+            yield Chunk(text='{"name": "stroke", "arguments": {"points": [[10, 10], [200, 120]], '
+                             '"color": [90, 120, 160]}}', done=True)
+
+    def test_the_retry_is_made_with_thinking_off(self):
+        p = a_painting()
+        server = self.CutOffServer()
+        a = Agent(p, server, max_steps=3, tool_mode='prompt', thinking=True)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('paint a harbour')
+        self.assertEqual(server.thinking[0], True)
+        self.assertEqual(server.thinking[1], False)
+        self.assertGreater(len(p.strokes), 0)
+        self.assertFalse(a.thinking)                                  # remembered for the turn
+        self.assertTrue(any('cut off' in d.get('text', '') for k, d in seen if k == 'note'))
+
+    def test_a_truncated_answer_is_not_counted_as_a_stall(self):
+        p = a_painting()
+        a = Agent(p, self.CutOffServer(), max_steps=3, tool_mode='prompt', thinking=True)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('paint')
+        self.assertEqual(a._silent, 0)                                # a cut-off answer is not a stall
+        self.assertFalse([d for k, d in seen if k == 'nudge'])
+        self.assertNotEqual(r.stop_reason, 'no tools')

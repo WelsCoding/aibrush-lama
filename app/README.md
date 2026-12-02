@@ -106,7 +106,15 @@ model that answers about the wrong thing. Now:
   held for 1.5 s before it is believed, because our own process may still be dying from a failed bind;
 * a failed backend disables **Send**: a turn is refused rather than sent to a stranger;
 * `./start.sh --doctor` names the process holding the port (`ss`), so the first question is answered
-  without starting anything.
+  without starting anything;
+* that line is only believed when **llama.cpp itself** printed it — the pane it is shown in also
+  carries the app's own launch notes, and one of them *mentioned* the phrase, so every start used to
+  announce a port conflict on whatever port the user had picked while `--doctor` called the same port
+  free. Notes and the `$ llama-server …` command line are no longer read as server output;
+* a restart is sequenced: `stop()` and `start()` run on different threads, and the late stop used to
+  be able to kill the server the restart had just brought up — or read the port of the app's own
+  dying child and call it "already in use". A stop now belongs to the start it was fired for, and a
+  port our own child has just released is waited for (up to 5 s) before it is called taken.
 
 If your other apps use their own llama-server on the same port, either stop it while painting, or give
 PaintBench a port of its own — the server it starts is private to the app anyway.
@@ -138,8 +146,20 @@ sentence.
 Prompt-cache reuse is **off** by default: with `tool_choice: "required"` it degenerates into the same
 prose preamble (`#32348`), and an external draft model can stall generation outright.
 
+Two more ways a session paints nothing, both recovered from instead of reported:
+
+**3. The server refuses the `tools` array.** A llama-server built without `--jinja` answers every
+request with `400 … tools param requires --jinja flag`. The turn used to die on its first step — an
+HTTP error, never a stroke. The catalogue in the system message does not need the array, so the
+request is retried without it and every later answer goes the same way.
+
+**4. The answer is cut off before the call.** With a thinking template the reasoning can use the whole
+`max_tokens` budget, so `finish_reason` is `length` and no call is ever written; asking again the same
+way truncates the same way. That answer is not counted as a stall: thinking is turned off for the rest
+of the turn and the same request is made again.
+
 `./start.sh --doctor` asks a running llama-server to call one trivial tool and tells you which of the
-two causes you have — before you start a painting. `app/PAINTBENCH.md` (or `$PAINTBENCH_DOC`) is
+first two causes you have — before you start a painting. `app/PAINTBENCH.md` (or `$PAINTBENCH_DOC`) is
 appended to the model's instructions: the place to say what *you* mean by "recreate this as an oil
 painting".
 

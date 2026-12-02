@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -251,6 +252,7 @@ class MainWindow(QMainWindow):
         if self.settings.backend == 'mock':
             self.model_status.setText('backend: mock (scripted painter — no llama.cpp)')
             return
+        self._http_error_explained = False          # each start earns its own diagnosis
         self.model_status.setText('backend: starting llama-server… (loading the model takes a while)')
         self.log.add('system', 'starting llama-server — the model load is the slow part; the window stays usable')
         self.server.start(self.settings)
@@ -312,18 +314,21 @@ class MainWindow(QMainWindow):
         noisy = 'exiting due to http server error' in low      # explained once, below
         if not noisy and any(k in low for k in self.SERVER_KEYWORDS):
             self.log.add('note', line[:400])
-        if 'exiting due to http server error' in low:
-            # in llama.cpp this message has exactly one meaning: the HTTP server could not start —
-            # almost always because the port is taken — or the model failed to load. It is printed
-            # once, at startup, which is why the timestamp is always ~0.05 s.
-            if not getattr(self, '_http_error_explained', False):
-                self._http_error_explained = True
-                self.log.add('error', 'llama-server could not start its HTTP server: the port is '
-                                      'already taken by another process, or the model did not load. '
-                                      'If the answers still arrive, they are coming from whatever '
-                                      'else is listening on that port — not from this app\'s server. '
-                                      'Settings → Restart the backend shows the port it uses; '
-                                      '`./start.sh --doctor` names the process holding it.')
+        if not noisy or not _from_llama(line):
+            return
+        # `exiting due to HTTP server error` only means a failed bind/model load when *llama.cpp*
+        # prints it. This pane is also fed the app's own lines — the launch notes, the argv — and one
+        # of those notes used to mention this very phrase, so every single start announced a port
+        # conflict that did not exist, on whatever port the user had chosen. Only the server's own
+        # output (its `0.00.052.152 E srv …` shape) may raise it.
+        if not getattr(self, '_http_error_explained', False):
+            self._http_error_explained = True
+            self.log.add('error', 'llama-server could not start its HTTP server: the port is '
+                                  'already taken by another process, or the model did not load. '
+                                  'If the answers still arrive, they are coming from whatever '
+                                  'else is listening on that port — not from this app\'s server. '
+                                  'Settings → Restart the backend shows the port it uses; '
+                                  '`./start.sh --doctor` names the process holding it.')
 
     def _show_server_log(self) -> None:
         """The last 200 lines of llama-server, selectable and copyable."""
@@ -378,6 +383,11 @@ class MainWindow(QMainWindow):
         self.stop_btn.setEnabled(False)
         if (data.get('reason') == 'stopped') and data.get('strokes') == 0:
             self.log.add('note', 'stopped before anything was painted')
+        if data.get('reason') == 'finished' and not data.get('strokes'):
+            # the model called tools and signed off, but the sheet is as blank as it started: every
+            # call it made came back with `ok: false`, and the answers above say why
+            self.log.add('note', 'the turn ended with nothing on the canvas — the tool calls it made '
+                                 'were refused; the lines above say why')
         if data.get('reason') == 'no tools':
             self.log.add('note', 'that is not a problem with this painting: the model never called a '
                                  'tool. Settings → The painter → "Tools are offered as: written '
@@ -567,6 +577,16 @@ class MainWindow(QMainWindow):
         ev.accept()                            # a child `llama-server` must not be able to veto this
         self.server.shutdown()
         super().closeEvent(ev)
+
+
+# llama.cpp logs `0.00.052.152 E srv   server_run_i: …` — a timestamp, a level letter, a module.
+# Everything else in that pane is the app talking about itself.
+_LLAMA_LINE = re.compile(r'^\s*\d+(?:\.\d+){3}\s+[IWED]\s')
+
+
+def _from_llama(line: str) -> bool:
+    """Did llama-server print this line, or is it the app's own note about the launch?"""
+    return bool(_LLAMA_LINE.match(line or ''))
 
 
 def _is_a_bare_call(text: str) -> bool:

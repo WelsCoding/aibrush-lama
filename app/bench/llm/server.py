@@ -21,7 +21,11 @@ from typing import Callable, Iterable, Iterator
 
 
 class LLMError(RuntimeError):
-    pass
+    """A failed request. `status` is the HTTP code when the server answered at all."""
+
+    def __init__(self, message: str, status: int = 0):
+        super().__init__(message)
+        self.status = int(status or 0)
 
 
 @dataclass
@@ -31,6 +35,7 @@ class Chunk:
     reasoning: str = ''                             # `reasoning_content`, when the model has it
     tool_calls: list = field(default_factory=list)   # finished tool calls: {'name', 'arguments'}
     done: bool = False
+    finish_reason: str = ''                         # 'stop' | 'length' | 'tool_calls' | …
     usage: dict = field(default_factory=dict)
 
 
@@ -63,7 +68,7 @@ class LlamaServer:
             resp = urllib.request.urlopen(req, timeout=self.timeout)
         except urllib.error.HTTPError as e:
             body = e.read().decode('utf-8', 'replace')[:600]
-            raise LLMError(f'{method} {path}: HTTP {e.code} {body}') from e
+            raise LLMError(f'{method} {path}: HTTP {e.code} {body}', status=e.code) from e
         except urllib.error.URLError as e:
             raise LLMError(f'cannot reach llama-server at {self.base_url} — is it running? ({e.reason})') from e
         return resp
@@ -132,11 +137,16 @@ class LlamaServer:
 
         `mode` decides how the model is *told* about the tools, which is not a detail for a local
         model: 'native' offers the ordinary `tools` array; 'prompt' puts the catalogue into the
-        system message and asks for one call per answer as JSON, for templates that ignore, or are
-        not allowed, a tool call. 'off' says nothing about tools (vision croppings).
+        system message *and* still offers the array, so a template that can call natively does so
+        and one that cannot has the written form to fall back on; 'off' says nothing about tools
+        (vision croppings). A server that refuses the `tools` param outright — a build without
+        `--jinja` — makes the request fail with a 400, which is why the caller may pass `tools=None`
+        to leave the array out and rely on the catalogue alone.
         """
         mode = (mode or 'native').lower()
-        if mode != 'prompt':
+        if mode == 'off':
+            tools = None
+        else:
             tools = tools or None
         payload = {'messages': messages, 'stream': True, 'temperature': float(temperature),
                    'top_p': float(top_p), 'top_k': int(top_k), 'max_tokens': int(max_tokens)}
@@ -173,7 +183,8 @@ class LlamaServer:
                     raise LLMError(str(d['error']))
                 choice = (d.get('choices') or [{}])[0]
                 delta = choice.get('delta') or {}
-                out = Chunk(text=delta.get('content') or '', reasoning=delta.get('reasoning_content') or '')
+                out = Chunk(text=delta.get('content') or '', reasoning=delta.get('reasoning_content') or '',
+                            finish_reason=str(choice.get('finish_reason') or ''))
                 for tc in delta.get('tool_calls') or []:
                     i = int(tc.get('index', 0))
                     slot = calls.setdefault(i, {'name': '', 'arguments': ''})
@@ -190,7 +201,7 @@ class LlamaServer:
                     yield out
         done_calls = [{'name': c['name'], 'arguments': c['arguments']} for c in calls.values() if c['name']]
         if done_calls:
-            yield Chunk(tool_calls=done_calls, done=True)
+            yield Chunk(tool_calls=done_calls, done=True, finish_reason='tool_calls')
 
     def complete(self, messages: list[dict], **kw) -> Chunk:
         """Non-streaming convenience: all the text and all the tool calls in one answer."""

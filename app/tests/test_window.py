@@ -339,3 +339,53 @@ class TestNoPaintingAgainstAStranger(unittest.TestCase):
                                'plan': {'notes': ['-ngl all']}})
         self.assertTrue(w.send.isEnabled())
         self.assertIn('qwen3.8', w.model_status.text())
+
+
+class TestTheAppDoesNotEmptyItsOwnLogIntoAFailure(unittest.TestCase):
+    """The regression from the report: every start announced a port conflict that did not exist.
+
+    The launch notes are written into the same pane as llama.cpp's output, and one of them *mentioned*
+    "exiting due to HTTP server error" — so the watcher matched its own note on whatever port the user
+    had chosen, while `start.sh --doctor` quite correctly called that port free.
+    """
+
+    def a_window(self):
+        return MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+
+    def notes(self, w):
+        return ['qwen3vl · 36 layers · Q8_0 · 8.1 GB', 'context 16384 (trained 262144)',
+                'KV cache ≈ 2.25 GB', 'all layers on the GPU',
+                '"exiting due to HTTP server error" in the server log means its HTTP server could '
+                'not start: the port is taken or the model did not load']
+
+    def test_a_launch_note_is_never_read_as_the_server_failing(self):
+        w = self.a_window()
+        w.log.clear()
+        w._on_server_log('$ llama-server -m model.gguf --port 8913')
+        for note in self.notes(w):
+            w._on_server_log('  · ' + note)
+        text = w.log.toPlainText()
+        self.assertNotIn('could not start its HTTP server', text)
+        self.assertNotIn('already', text)
+
+    def test_the_plan_no_longer_carries_that_phrase_at_all(self):
+        from bench.llm import gguf
+        from tests.fixture_gguf import write_tiny_gguf
+        path = write_tiny_gguf(os.path.join(tempfile.mkdtemp(), 'm.gguf'))
+        plan = gguf.plan_launch(gguf.read_gguf(path), '/tmp/bin', host='127.0.0.1', port=8913)
+        self.assertFalse([n for n in plan['notes'] if 'exiting due to' in n.lower()])
+
+    def test_a_real_llama_cpp_line_is_still_explained(self):
+        w = self.a_window()
+        w.log.clear()
+        w._on_server_log('0.00.052.152 E srv  server_run_i: exiting due to HTTP server error')
+        self.assertIn('could not start its HTTP server', w.log.toPlainText())
+
+    def test_each_start_earns_its_own_diagnosis(self):
+        w = self.a_window()
+        w.log.clear()
+        w._start_backend = lambda: None          # do not spawn anything
+        w._on_server_log('0.00.052.152 E srv  server_run_i: exiting due to HTTP server error')
+        w._http_error_explained = False          # what the next `_start_backend` does
+        w._on_server_log('0.00.052.152 E srv  server_run_i: exiting due to HTTP server error')
+        self.assertEqual(w.log.toPlainText().count('could not start its HTTP server'), 2)
