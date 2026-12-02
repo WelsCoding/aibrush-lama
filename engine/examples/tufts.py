@@ -1,24 +1,24 @@
-"""Веерная и растрёпанная кисть (К-14б): ход кладёт не полосу, а пучок линий. Лист проб кистей, не кусок картины.
+"""A fan and a ragged brush (K-14b): a pass lays not a band but a tuft of lines. A sheet of brush trials, not a piece of a picture.
 
-    python3 примеры/пучки.py [папка]   # из папки «движок»: лист 1:1 и кропы ×4, числа в окно
+    python3 examples/tufts.py [folder]   # from the "engine" folder: a 1:1 sheet and crops ×4, the numbers to the window
 
-Холст 100×50 мм (800×400 px при 8 px/мм). Левая половина — сухой грунт, правая — сырой слой охры. Верхний ряд —
-`веерная`, нижний — `растрёпанная`. В каждой четверти: пять тычков (нажим 0,4–0,9) и десять одинаково заданных
-протяжек (та же длина, наклон, нажим и кисть — разные только место и сид).
+A canvas of 100×50 mm (800×400 px at 8 px/mm). The left half — dry ground, the right one — a wet layer of ochre. The upper row —
+`fan`, the lower one — `ragged`. In every quarter: five jabs (a pressure of 0.4–0.9) and ten identically set
+stretches (the same length, tilt, pressure and brush — only the place and the seed differ).
 
-- у веерной ворс стоит редкими пучками в один ряд, кончики — дугой (`просветы`, `в_пучке`, `веер`): протяжка — линии
-  разной длины и толщины, лёгкая рука — только середина веера; тычок — дуга чёрточек;
-- у растрёпанной ворс торчит клоками разной длины и жёсткости: протяжка — полосы с просветами, тычок — пятна клоков с голым между ними;
-- по сырому линии берут лежащую краску: цвет каждой — свой;
-- соседние ходы с тем же вызовом и разными сидами — разные раскладки пучков, а не сдвиг одной картинки.
+- at the fan brush the pile stands in rare tufts in one row, the tips — in an arc (`slits`, `in_tuft`, `fan`): a stretch — lines
+  of different length and thickness, a light hand — only the middle of the fan; a jab — an arc of dashes;
+- at the ragged one the pile sticks out in clots of different length and stiffness: a stretch — bands with slits, a jab — spots of clots with the bare ground between them;
+- over the wet the lines take the laid paint: the colour of each — its own;
+- neighbouring passes with the same call and different seeds — different layouts of the tufts, and not a shift of one picture.
 
-`серия(имя)` — 30 одинаково заданных ходов кистью пресета на чистом холсте и зеркало однообразия этой серии
-(`х.однообразие`): у кисти из пучков длина, ширина и нажим считаются по линиям пучков (в журнале — "lines").
-Импорт ничего не кладёт: `from примеры.пучки import лист, серия` (из «движок»)."""
+`series(name)` — 30 identically set passes with the brush of a preset over a clean canvas and the mirror of sameness of this series
+(`Canvas.sameness`): at a brush of tufts the length, the width and the pressure are counted by the lines of the tufts (in the journal — "lines").
+The import lays nothing: `from examples.tufts import sheet, series` (from the "engine" folder)."""
 import os
 import sys
 import tempfile
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # папка «движок»
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # the "engine" folder
 
 from brush import Canvas, Brush, gesture, jab
 
@@ -34,10 +34,10 @@ def _brush(name, **fields):
 
 
 def sheet(journal=None):
-    """Лист проб. Ответ: (холст, места) — в `места` по кисти и половине ('dry_', 'wet_') ответы тычков и протяжек."""
+    """A sheet of trials. The answer: (the canvas, the places) — in `places` by brush and half ('dry_', 'wet_') the answers of the jabs and the stretches."""
     h_ = Canvas(800, 400, ground=GROUND, px_on_mm=8.0, journal=journal)
     pl = _brush('flat', width_mm=7.5)
-    for i in range(8):                                          # сырой слой справа: ряды внахлёст
+    for i in range(8):                                          # the wet layer on the right: the rows overlapping
         y = 28.0 + 50.0 * i
         h_.stroke(gesture([[395, y + 4], [810, y - 3]], 60, 'stop', seed=500 + i, pressure=0.7), OCHRE, pl.with_(), layer='low_side', seed=500 + i, load=0.45)
     spots = {}
@@ -59,8 +59,8 @@ def sheet(journal=None):
 
 
 def series(name, n=30, pressure=0.7, folder=None):
-    """n одинаково заданных протяжек кистью пресета по чистому холсту (разные только место и сид) и зеркало этой серии.
-    Ответ: (холст, `Однообразие`)."""
+    """n identically set stretches with the brush of a preset over a clean canvas (only the place and the seed differ) and the mirror of this series.
+    The answer: (the canvas, `Sameness`)."""
     folder = folder or tempfile.mkdtemp(prefix='tufts_')
     os.makedirs(folder, exist_ok=True)
     h_ = Canvas(800, 400, ground=GROUND, px_on_mm=8.0, journal=os.path.join(folder, f'series_{name}.jsonl'))
@@ -75,12 +75,12 @@ if __name__ == '__main__':
     dest = sys.argv[1] if len(sys.argv) > 1 else None
     h_, spots = sheet()
     for (name, half), m_ in spots.items():
-        print(f'{name}, {half}: тычков со следом {sum(resp_ is not None for resp_ in m_["jabs"])} из 5, протяжек {sum(resp_ is not None for resp_ in m_["stretch"])} из 10')
+        print(f'{name}, {half}: jabs with a track {sum(resp_ is not None for resp_ in m_["jabs"])} of 5, stretches {sum(resp_ is not None for resp_ in m_["stretch"])} of 10')
     series_all = {}
     for name in ('flat_narrow',) + BRUSHES:
         series_all[name] = series(name, folder=dest)
         resp_ = series_all[name][1]
-        print(f'серия 30 одинаковых ходов, {name}: зеркало {resp_.score:.3f}; узость {resp_.summary["narrowness"]}; линии {resp_.summary["lines"]}')
+        print(f'a series of 30 identical passes, {name}: the mirror {resp_.score:.3f}; the narrowness {resp_.summary["narrowness"]}; the lines {resp_.summary["lines"]}')
     if dest:
         os.makedirs(dest, exist_ok=True)
         h_.view((0, 0, 800, 400), 1, path=os.path.join(dest, 'tufts_1x1.png'))
