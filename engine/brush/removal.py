@@ -1,20 +1,24 @@
-"""К8.4: снятие сырой краски по ходу — тряпка и скребок; К-14а: черенок (в журнале — строка с полем "tool").
+"""K8.4: the removal of wet paint along a pass — the rag and the scraper; K-14a: the stylus (in the journal — a row with the
+field "tool").
 
-Тряпка — комок ткани: прижатая, она касается плёнки верхами нитей и складок, а ложбины между ними до краски не
-достают. Нить и складка тащатся вместе с комком, поэтому каждая оставляет полосу вдоль хода: где за проход касание
-было чаще, краски снято больше. Сырое впитывается в ткань, пока ткань не напиталась: к концу длинного хода она
-снимает слабее. Пигмент, вошедший в грунт, ткань не берёт — на месте остаётся тонкий тон.
+The rag — a clump of cloth: pressed, it touches the film with the tops of the threads and of the folds, and the hollows
+between them do not reach the paint. A thread and a fold are dragged together with the clump, so each leaves a band along the
+pass: where the touch was more often over a trip, more paint is taken off. The wet is soaked up by the cloth until the cloth
+is saturated: towards the end of a long pass it takes off weaker. The pigment that has entered the ground is not taken by the
+cloth — a thin tone stays in its place.
 
-Скребок — жёсткая кромка поперёк хода: где она прошла, сырая краска снята до грунта. Снятое копится валом перед
-кромкой; вал выдавливается за её концы — по краям следа ложится валик краски, на подъёме остаток вала остаётся
-комком. Сухой и схватившийся слой ни то ни другое не трогает: снимается только сырая доля плёнки, несхваченная.
+The scraper — a hard edge across the pass: where it has gone, the wet paint is taken off to the ground. What is taken piles
+up in a bank before the edge; the bank is squeezed out past its ends — a roll of paint lies at the edges of the track, on the
+lift-off the rest of the bank stays as a clot. A dry and a set layer are touched by neither: only the wet share of the film is
+taken off, the unset one.
 
-Черенок (К-14а) — круглый твёрдый конец ручки кисти: полушарие поперечником в `ширина`. Краски он не снимает, а
-раздвигает: всё сырое, что выше его поверхности, уходит из-под него в стороны и ложится валиками у боков борозды
-(объём на холсте тот же). Сечение борозды — дуга конца: до твёрдого он доходит одной линией посередине, к бокам плёнка
-толще. Твёрдое — грунт с его зерном, сухая и схватившаяся краска — его не пускает: конец едет по верхам твёрдого, в
-ямках под ним краска остаётся. Нажим — зазор: под слабой рукой между концом и твёрдым остаётся плёнка (борозда в
-краске), под сильной конец садится на твёрдое."""
+The stylus (K-14a) — the round hard end of a brush handle: a hemisphere of the diameter `width`. It does not take the paint
+off but pushes it apart: all the wet that is above its surface goes from under it to the sides and lies in rolls at the sides
+of the groove (the volume on the canvas is the same). The section of the groove — the arc of the end: at the hard it arrives
+as one line in the middle, towards the sides the film is thicker. The hard — the ground with its grain, dry and set paint —
+does not let it through: the end goes over the tops of the hard, in the pits under it the paint stays. The pressure — the
+gap: under a weak hand a film remains between the end and the hard (a groove in the paint), under a strong one the end sits
+down on the hard."""
 import numpy as np
 
 from .fast import clamp
@@ -24,18 +28,19 @@ from .grain import Grain
 from .strands import _noise
 from .numbers import _TAU, _REMOVAL, _SCRAPER, _SHADOW
 
-# К-14а — числа черенка (`черенок`). Лежат здесь, а не в `числа.py`: мазка кисти они не касаются, а `числа.py` входит
-# в хеш физики таблиц калибровки (`калибровка._ФИЗИКА`) — новая строка там сделала бы таблицы чужими без причины
-_STYLUS = (0.8, 0.1, 0.03, 0.6, 0.02, 0.01)   # нажим, с которого конец садится на твёрдое (плёнка под ним рвётся); зазор между концом и твёрдым, h, у конца 1 мм при половине этого нажима (зазор — как радиус конца и как этот нажим к нажиму руки без единицы: паста из сходящейся щели выжимается тем труднее, чем щель тоньше и конец шире); плёнка над твёрдым, h (12 мкм — зерно пигмента), тоньше которой под концом не остаётся: твёрдое по твёрдому стирает её дочиста; валик за боком конца не шире этой доли поперечника конца и ещё 4 px; нажим, ниже которого конец над холстом; сухая доля слоя, h, с которой он для конца твёрдый (под ним не берётся и нижнее)
+# K-14a — the numbers of the stylus (`stylus`). They lie here and not in `numbers.py`: they do not touch a pass of a
+# brush, and `numbers.py` enters the hash of the physics of the calibration tables (`calibration._PHYSICS`) — a new row there
+# would make the tables foreign without a reason
+_STYLUS = (0.8, 0.1, 0.03, 0.6, 0.02, 0.01)   # the pressure from which the end sits down on the hard (the film under it tears); the gap between the end and the hard, h, at
 
 TOOLS = ('rag', 'scraper', 'stylus')
 
 
 def _step(points, step=1.0):
-    """Точки (x, y, нажим, …) -> путь через `шаг` px: (x, y, нажим), нажим по прямой между точками."""
+    """The points (x, y, pressure, …) -> a path through `step` px: (x, y, pressure), the pressure straight between the points."""
     t_ = np.asarray(points, dtype=np.float64)
     if t_.ndim != 2 or t_.shape[1] < 3:
-        raise ValueError('снятие: точки — (x, y, нажим, …)')
+        raise ValueError('removal: the points — (x, y, pressure, …)')
     s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(t_[:, :2], axis=0).T))])
     if s[-1] <= 0:
         return t_[:1, :3].copy(), np.array([[1.0, 0.0]])
@@ -48,15 +53,15 @@ def _step(points, step=1.0):
 
 
 def _wet_film(with_, where, remaining):
-    """Сколько плёнки слоя можно снять (h): сырая доля, не схваченная, сверх `осталось` — пигмента, вошедшего в грунт
-    (тряпка его не берёт, кромка скребка по грунту оставляет его меньше)."""
+    """How much of the film of a layer may be taken off (h): the wet share, not set, above `remaining` — the pigment that
+    has entered the ground (the cloth does not take it, the edge of the scraper over the ground leaves less of it)."""
     h = with_.thickness[where]
-    # масляная плёнка снимается целиком, пока влажность не ниже `_СНЯТИЕ[6]`; подсыхающая — по своей сырой доле
+    # an oil film is taken off wholly while the wetness is not below `_REMOVAL[6]`; a drying one — by its own wet share
     return np.maximum(h * clamp(with_.wetness[where] / _REMOVAL[6], 0.0, 1.0) * (1.0 - clamp(with_.grip[where], 0.0, 1.0)) - remaining, 0.0)
 
 
 def _remove(with_, where, remove):
-    """Убрать из слоя толщину `снять` (h) сырой краски: плёнка тоньше, покрытие — по оставшейся толщине."""
+    """To take the thickness `take` (h) of wet paint out of a layer: the film is thinner, the coverage — by the remaining thickness."""
     h = with_.thickness[where]
     h2 = np.maximum(h - remove, 0.0)
     was = 1.0 - np.exp(-h / _TAU)
@@ -68,7 +73,7 @@ def _remove(with_, where, remove):
 
 
 def _put(with_, where, dh, ks):
-    """Положить в слой толщину dh (h) сырой краски цвета кс (K/S): смесь с лежащим по толщине."""
+    """To put the thickness dh (h) of wet paint of the colour ks (K/S) into a layer: a mixture with what lies by the thickness."""
     h = with_.thickness[where]
     h2 = h + dh
     share = dh / np.maximum(h2, 1e-9)
@@ -83,12 +88,12 @@ def _put(with_, where, dh, ks):
 
 
 def _fabric(R, rng, step):
-    """Комок ткани в своей рамке (2R+1, 2R+1): высота верхов нитей и складок 0..1."""
+    """A clump of cloth in its frame (2R+1, 2R+1): the height of the tops of the threads and of the folds 0..1."""
     k_ = 2 * R + 1
     z_ = Grain(step, 1.0, int(rng.integers(1 << 30)))
     x0, y0 = (int(v) for v in rng.integers(0, 4096, 2))
     threads = z_.height(x0, y0, x0 + k_, y0 + k_).astype(np.float64)
-    # складки смятой ткани: гладкие гребни в 1–3 мм, своя высота у каждого места комка
+    # the folds of crumpled cloth: smooth crests of 1–3 mm, their own height at every place of the clump
     folds = _noise(rng, k_, k_, max(R / 2.0, 3.0))
     folds = 0.5 * (folds + _noise(rng, k_, k_, max(R / 2.0, 3.0)).T)
     folds = (folds - folds.min()) / max(float(np.ptp(folds)), 1e-9)
@@ -96,9 +101,9 @@ def _fabric(R, rng, step):
 
 
 def _under_clump(t_, R2, dx, dy, d):
-    """Высота ткани под пикселями (dx, dy — px от середины комка) у комка, который тащат по `d`: складки и нити
-    стоят по ходу (ткань, тянутая по холсту, складывается вдоль тяги), строка ткани — поперёк хода. Ткань `т`
-    (2·R2+1 с полем в 1 px); между узлами — по прямой."""
+    """The height of the cloth under the pixels (dx, dy — px from the middle of the clump) at a clump that is dragged along
+    `d`: the folds and the threads stand along the pass (cloth drawn over a canvas folds along the pull), the row of the cloth
+    — across the pass. The cloth `t` (2·R2+1 with a margin of 1 px); between the knots — along a straight line."""
     along, across = dx * d[0] + dy * d[1], -dx * d[1] + dy * d[0]
     r, c = clamp(R2 + 1 + across, 0.0, 2 * R2 + 1.999), clamp(R2 + 1 + along, 0.0, 2 * R2 + 1.999)
     r0, c0 = np.floor(r).astype(np.intp), np.floor(c).astype(np.intp)
@@ -107,20 +112,20 @@ def _under_clump(t_, R2, dx, dy, d):
 
 
 def rag(canvas, points, width, seed, layers):
-    """Снять сырую краску тряпкой по пути `точки` (x, y, нажим, …); `ширина` — поперечник комка, px.
-
-    Комок мягкий: прижатый, он сминается, и пятно касания растёт с нажимом (радиус — как корень кубический нажима,
-    от `_СНЯТИЕ[9]` — весь комок); давление по пятну — горбом, у края пятна верхи едва касаются. Сырое масло липнет
-    к ткани и при лёгком касании: где верх нити или складки тронул плёнку, краска уходит; ложбины между верхами до
-    плёнки не достают — каждый верх тащит за собой полосу вдоль хода."""
+    """To take the wet paint off with a rag along the path `points` (x, y, pressure, …); `width` — the diameter of the clump,
+    px.
+    The clump is soft: pressed, it crumples, and the spot of the touch grows with the pressure (the radius — as the cube root
+    of the pressure, from `_REMOVAL[9]` — the whole clump); the pressure over the spot — as a hump, at the edge of the spot the
+    tops barely touch. Wet oil sticks to the cloth at a light touch too: where the top of a thread or of a fold has touched the
+    film, the paint goes away; the hollows between the tops do not reach the film — every top drags a band along the pass."""
     path, dd = _step(points)
     rng = np.random.default_rng([int(seed), 811])
     R = max(2, int(round(width / 2.0)))
-    R2 = int(np.ceil(1.42 * R)) + 1                      # ткань с запасом: комок повёрнут по ходу
+    R2 = int(np.ceil(1.42 * R)) + 1                      # the cloth with a margin: the clump is turned along the pass
     fabric = np.pad(_fabric(R2, rng, max(2.0, _REMOVAL[2] * canvas.px_on_mm / 8.0 if canvas.px_on_mm else _REMOVAL[2])), 1, mode='edge')
     k = np.arange(-R, R + 1, dtype=np.float64)
-    # проход комка через пиксель длится ~2R шагов: съём за шаг — доля, чтобы весь проход снимал `_СНЯТИЕ[3]` в логарифме
-    # на каждую мягкость касания, на которую верх ткани вошёл в плёнку
+    # the trip of the clump through a pixel lasts ~2R steps: the take per step — a share, so that the whole trip takes `_REMOVAL[3]` in the logarithm
+    # per every softness of the touch by which the top of the cloth has entered the film
     behind_step = _REMOVAL[3] / (2.0 * R)
     capacity = _REMOVAL[4] * (2 * R + 1) ** 2
     absorbed = 0.0
@@ -128,9 +133,10 @@ def rag(canvas, points, width, seed, layers):
         if p <= 0.0:
             continue
         ix, iy = int(round(x)) - canvas.x0, int(round(y)) - canvas.y0
-        # К8б: комок тянут по ходу — складки и нити ткани ложатся вдоль тяги, и каждая ведёт свою полосу под любым углом
-        # хода (ткань в рамке холста косой ход пересекал наискось: каждый пиксель собирал и верхи, и ложбины — туман);
-        # комок стоит в своей доле пикселя, а не на сетке
+        # K8b: the clump is dragged along the pass — the folds and the threads of the cloth lie along the pull, and each leads
+        # its own band at any angle of the pass (the cloth in the frame of the canvas was crossed obliquely by an oblique pass:
+        # every pixel gathered both the tops and the hollows — a haze); the clump stands in its own share of a pixel, not on the
+        # grid
         dy, dx = k[:, None] - (y - canvas.y0 - iy), k[None, :] - (x - canvas.x0 - ix)
         top = _under_clump(fabric, R2, dx, dy, d)
         r2 = (dx * dx + dy * dy) / max(R, 1) ** 2
@@ -141,9 +147,9 @@ def rag(canvas, points, width, seed, layers):
         where = (slice(ca, cb), slice(da, db))
         frame = (slice(ca - ya, cb - ya), slice(da - xa, db - xa))
         press = np.sqrt(clamp(1.0 - r2[frame] / min(p / _REMOVAL[9], 1.0) ** (2.0 / 3.0), 0.0, 1.0))
-        # К8б: верх ткани, вдавленный в плёнку глубже, давит на неё сильнее и снимает больше; ложбина, что едва тронула
-        # плёнку, — меньше (касание не насыщается на верхах: у прижатого комка касается вся середина, и ровный съём по
-        # всему пятну давал молочную полосу без полос ткани)
+        # K8b: the top of the cloth pressed deeper into the film presses on it stronger and takes off more; a hollow that has
+        # barely touched the film — less (the touch does not saturate at the tops: at a pressed clump the whole middle touches,
+        # and an even take over the whole spot gave a milky band without the bands of the cloth)
         touch = clamp((top[frame] - (1.0 - (_REMOVAL[7] + _REMOVAL[8] * p) * press)) / _REMOVAL[5], 0.0, None)
         force = behind_step * max(0.0, 1.0 - absorbed / capacity)
         if force <= 0:
@@ -157,7 +163,7 @@ def rag(canvas, points, width, seed, layers):
 
 
 def _window(canvas, x, y, d, m_):
-    """Окно холста радиусом м px у точки (x, y) хода d: срезы, координаты вдоль и поперёк хода; None — вне холста."""
+    """A window of the canvas of radius m px at the point (x, y) of the pass d: the slices, the coordinates along and across the pass; None — outside the canvas."""
     ix, iy = int(round(x)) - canvas.x0, int(round(y)) - canvas.y0
     ca, cb, da, db = max(iy - m_, 0), min(iy + m_ + 1, canvas.height), max(ix - m_, 0), min(ix + m_ + 1, canvas.width)
     if ca >= cb or da >= db:
@@ -168,13 +174,13 @@ def _window(canvas, x, y, d, m_):
 
 
 def _hump(t, s):
-    """Сечение горба масла полушириной s (px) по t (px от его середины): 1 - (t/s)², вне — 0."""
+    """The section of a hump of oil of half-width s (px) along t (px from its middle): 1 - (t/s)², outside — 0."""
     return clamp(1.0 - (t / np.maximum(s, 1e-6)) ** 2, 0.0, 1.0)
 
 
 def _along_neighbour(along, across, path, d, i, j, shift):
-    """Дл-2б: координата вдоль хода от кромки шага j у пикселей окна шага i (`вдоль`, `поперёк` — от кромки шага i);
-    нет шага j (конец пути) — `вдоль + сдвиг`, как на прямом."""
+    """Dl-2b: the coordinate along the pass from the rim of the step j at the pixels of the window of the step i (`along`,
+    `across` — from the rim of the step i); there is no step j (the end of the path) — `along + shift`, as on a straight one."""
     if j < 0 or j >= len(path):
         return along + shift
     dx = along * d[i, 0] - across * d[i, 1] + (path[i, 0] - path[j, 0])
@@ -183,10 +189,11 @@ def _along_neighbour(along, across, path, d, i, j, shift):
 
 
 def _from_path(along, across, path, d, i, j):
-    """Дл-2в: расстояние от пикселей окна шага i до пути середины кромки на половине шага от шага i к шагу j (отрезок
-    от точки шага i до середины между i и j). Пиксель, который кромка проходит на этой половине, в миг прохода лежит
-    на ней на этом расстоянии от её середины (± четверть шага) — дальше полуширины кромка до него не достаёт, как бы
-    она ни повернулась. None — нет шага j (конец пути)."""
+    """Dl-2v: the distance from the pixels of the window of the step i to the path of the middle of the rim at half a step
+    from the step i to the step j (a segment from the point of the step i to the middle between i and j). A pixel that the rim
+    passes on this half lies, at the moment of the passage, on it at this distance from its middle (± a quarter of a step) —
+    further than the half-width the rim does not reach it, however it turns. None — there is no step j (the end of the
+    path)."""
     if j < 0 or j >= len(path):
         return None
     ex, ey = 0.5 * (path[j, 0] - path[i, 0]), 0.5 * (path[j, 1] - path[i, 1])
@@ -197,27 +204,29 @@ def _from_path(along, across, path, d, i, j):
 
 
 def _share_across(from_path, W2):
-    """Дл-2в: доля пикселя, до которой кромка полуширины W2 достаёт с пути своей середины, — `от_пути` px от центра
-    пикселя до пути (`_от_пути`). Пиксель — квадрат в 1 px: ближняя к пути половина на 0,5 px ближе центра, а путь
-    берётся на всей половине шага, хотя в миг прохода пикселя середина кромки — в одной её точке, — поэтому доля на
-    0,5 px шире, чем `поперёк_доля` в `скребок`: на прямом и на дуге не меньше её (граница — та же доля под кромкой
-    шага), на повороте режет только пиксели дальше полуширины. None — 1 (конец пути)."""
+    """Dl-2v: the share of a pixel that the rim of half-width W2 reaches from the path of its middle — `from_path` px from the
+    centre of the pixel to the path (`_from_path`). A pixel — a square of 1 px: the half nearer the path is 0,5 px closer than
+    the centre, and the path is taken over the whole half of a step, though at the moment of the passage of the pixel the
+    middle of the rim is at one point of it, — that is why the share is 0,5 px wider than `across_share` in `scraper`: on a
+    straight and on an arc not less than it (the border — the same share under the rim of the step), on a turn it cuts only
+    the pixels further than the half-width. None — 1 (the end of the path)."""
     return 1.0 if from_path is None else clamp(W2 + 1.0 - from_path, 0.0, 1.0)
 
 
 def _overlap(but_, b_):
-    """Перекрытие полосы [а, б] (б ≥ а, px от середины пикселя вдоль хода) с пикселем [−0,5; 0,5]."""
+    """The overlap of the band [a, b] (b ≥ a, px from the middle of the pixel along the pass) with the pixel [−0,5; 0,5]."""
     return clamp(np.minimum(b_, 0.5) - np.maximum(but_, -0.5), 0.0, 1.0)
 
 
 def _turnaround(path, d):
-    """Дл-2г: направление хода на шаге точного разворота. Где путь возвращается по себе ровно назад (180°) и вершина
-    легла на шаг пути, средняя разность соседних точек (`_шагом`) — ноль: направления нет, у всех пикселей окна шага
-    «вдоль» и «поперёк» — ноль, и шаг снимал всё окно (рамка до ~29 px вокруг следа), а снятое уходило в валик, которому
-    некуда лечь (краска пропадала). Кромку держат поперёк хода: на повороте на угол чуть больше или меньше 180° в
-    вершине она стоит вдоль пути — повёрнута на четверть оборота. На ровно 180° берётся тот же предел — направление
-    шага поперёк пришедшего хода, (dy, −dx): как у поворота на 180,01°. Ноль — средняя разность меньше миллионной
-    шага; где она больше, направление то же, бит в бит."""
+    """Dl-2g: the direction of the pass at the step of an exact turnaround. Where the path returns over itself exactly
+    backwards (180°) and the vertex has fallen on a step of the path, the mean difference of the neighbouring points
+    (`_step`) — zero: there is no direction, at all the pixels of the window of the step `along` and `across` — zero, and the
+    step took off the whole window (a frame up to ~29 px around the track), and what was taken went into a bank that had
+    nowhere to lie (the paint disappeared). The rim is held across the pass: at a turn by an angle a little more or a little
+    less than 180° at the vertex it stands along the path — turned by a quarter of a turn. At exactly 180° the same limit is
+    taken — the direction of the step across the coming pass, (dy, −dx): as at a turn by 180,01°. Zero — the mean difference
+    is less than a millionth of a step; where it is more, the direction is the same, bit for bit."""
     if len(path) < 3:
         return d
     g_ = np.gradient(path[:, :2], axis=0)
@@ -234,31 +243,35 @@ def _turnaround(path, d):
 
 
 def scraper(canvas, points, width, seed, layers):
-    """Снять сырую краску скребком по пути `точки`: кромка шириной `ширина` px поперёк хода.
+    """To take the wet paint off with a scraper along the path `points`: an edge of the width `width` px across the pass.
 
-    Снятое копится валом перед кромкой там, где снято: вал — сечения по местам кромки (1 px), у каждого свой объём и
-    свои краски. Вал растекается вдоль кромки от высокого к низкому и сползает к одному концу (кромку держат не ровно).
-    Масло — паста с пределом текучести: у конца кромки вал течёт наружу, только когда его сечение выше предела, —
-    вал, что снял мало, не выдавливается вовсе; подсохшее масло (вал суше точки студня) не течёт совсем. Выдавленное
-    ложится валиком горбом той крутизны, что держит масло: полуширина — от объёма порции (больше — шире и выше),
-    краски — полосами по местам вала, откуда пришли: крайнее у конца ложится дальше. На подъёме вал остаётся комом:
-    каждое место — шапкой по своему объёму.
+    What is taken piles up in a bank before the edge where it has been taken: the bank — by sections at the places of the edge
+    (1 px), each with its own volume and its own paints. The bank spreads along the edge from the high to the low and slides
+    towards one end (the edge is not held evenly). Oil is a paste with a yield point: at the end of the edge the bank flows out
+    only when its section is above the yield point, — a bank that has taken off little is not squeezed out at all; drying oil
+    (a bank drier than the point of the jelly) does not flow at all. What is squeezed out lies as a roll with a hump of the
+    steepness the oil holds: the half-width — from the volume of the portion (more — wider and higher), the paints — in bands
+    by the places of the bank they came from: the extreme one at the end lies further. On the lift-off the bank stays as a
+    clot: every place — a cap by its own volume.
 
-    Дл-2: кромка снимает по покрытию пикселя ходом — сколько площади пикселя кромка прошла за проход (за шаг — полоса
-    в шаг пути поперёк хода, по краям кромки — доля пикселя под ней), а не произведением долей шагов: пройденный
-    целиком пиксель снят до грунта, где бы ни лёг ход относительно сетки px (ход не на целом px и косой оставляли
-    плёнку: доли шагов не сходятся к нулю). Снято к концу прохода — доля покрытия, умноженная на прижим кромки.
-    Проход — шаги подряд, пока кромка касается пикселя: вернувшись на него позже, кромка снимает заново.
-    Дл-2б: полоса шага на месте пикселя — от средней линии кромок шагов i−1, i до средней линии i, i+1 (у соседа
-    граница та же), а не полоса в шаг пути по середине кромки: на дуге и у вершины ломаной внешний край кромки за шаг
-    проходит больше шага пути — полосы смыкаются без щелей, вся кромка снимает до грунта.
-    Дл-2в: средняя линия — прямая, а кромка — отрезок: половина полосы шага снимает пиксель только в полуширине кромки
-    от пути её середины на этой половине шага — на крутом повороте и ходе туда-обратно кромка не снимает впереди
-    вершины, где её не было; след кончается у вершины скруглением в полуширину кромки.
-    Дл-2г: на шаге точного разворота (туда-обратно ровно на 180°) направление хода — поперёк пришедшего (`_разворот`):
-    без него шаг снимал всё окно и терял снятое. Журнал физики Дл-2 (`холст._скребок_разворот_прежний`, ставит повтор)
-    считает этот шаг прежним счётом, бит в бит.
-    Журнал прежней физики (`холст._скребок_прежний`, ставит повтор) — прежним счётом, бит в бит."""
+    Dl-2: the rim takes off by the coverage of a pixel by the pass — how much of the area of the pixel the rim has gone over
+    per trip (per step — a band of a step of the path across the pass, at the edges of the rim — the share of the pixel under
+    it), and not by the product of the shares of the steps: a pixel gone over wholly is taken off to the ground, wherever the
+    pass lies relative to the grid of px (a pass not on a whole px and an oblique one left a film: the shares of the steps do
+    not converge to zero). Taken off by the end of the trip — the share of the coverage multiplied by the press of the rim.
+    A trip — the steps in a row while the rim touches the pixel: having come back to it later, the rim takes off anew.
+    Dl-2b: the band of a step at the place of the pixel — from the middle line of the rims of the steps i−1, i to the middle
+    line of i, i+1 (at the neighbour the border is the same), and not a band of a step of the path at the middle of the rim:
+    on an arc and at the vertex of a polyline the outer edge of the rim goes over more than a step of the path per step — the
+    bands close without gaps, the whole rim takes off to the ground.
+    Dl-2v: the middle line is a straight line, and the rim is a segment: half of the band of a step takes off a pixel only
+    within the half-width of the rim from the path of its middle on this half of the step — on a sharp turn and on a pass
+    back and forth the rim does not take off ahead of the vertex, where it was not; the track ends at the vertex by a
+    rounding to the half-width of the rim.
+    Dl-2g: at the step of an exact turnaround (back and forth exactly by 180°) the direction of the pass — across the coming
+    one (`_turnaround`): without it the step took off the whole window and lost what was taken. The journal of the physics of
+    Dl-2 (`canvas._turnaround_previous`, set by the replay) counts this step by the former count, bit for bit.
+    The journal of the former physics (`canvas._scraper_previous`, set by the replay) — by the former count, bit for bit."""
     path, d = _step(points, 0.5)
     along_coverage = not getattr(canvas, '_scraper_previous', False)
     if along_coverage and not getattr(canvas, '_scraper_turnaround_previous', False):
@@ -266,17 +279,17 @@ def scraper(canvas, points, width, seed, layers):
     rng = np.random.default_rng([int(seed), 812])
     W2 = width / 2.0
     nb = max(2, int(np.ceil(width)))
-    shb = width / nb                                         # ширина места вала вдоль кромки, px
+    shb = width / nb                                         # the width of a place of the bank along the edge, px
     heel_angle = float(clamp(_SCRAPER[0] * rng.standard_normal(), -0.45, 0.45))
     κ, limit, spread, flow, gel = _SCRAPER[2], _SCRAPER[3] * shb, _SCRAPER[4], _SCRAPER[5], _SCRAPER[7]
     s_max = max(1.0, _SCRAPER[6] * width)
     L = len(layers)
-    ridge = np.zeros((L, nb))                                  # объём вала по слоям и местам кромки, h·px²
-    ridge_ks = np.zeros((L, nb, 24))                           # K/S · объём
-    val_vl = np.zeros(nb)                                    # влажность · объём (все слои)
+    ridge = np.zeros((L, nb))                                  # the volume of the bank by the layers and the places of the edge, h·px²
+    ridge_ks = np.zeros((L, nb, 24))                           # K/S · the volume
+    val_vl = np.zeros(nb)                                    # the wetness · the volume (all the layers)
     m_ = int(np.ceil(W2 + 2.0 * s_max + 2.0))
     if along_coverage:
-        # покрытие пикселей проходом — в рамке хода; шаг пути (у `_шагом` — не длиннее 0,5 px), у точки — 1 px
+        # the coverage of the pixels by the trip — in the frame of the pass; the step of the path (`_step` — not longer than 0,5 px), at a point — 1 px
         h = float(np.hypot(*np.diff(path[:, :2], axis=0).T).mean()) if len(path) > 1 else 0.0
         h = h if h > 1e-9 else 1.0
         ra, rb = int(np.floor(path[:, 1].min())) - canvas.y0 - m_, int(np.ceil(path[:, 1].max())) - canvas.y0 + m_ + 1
@@ -296,26 +309,26 @@ def scraper(canvas, points, width, seed, layers):
         across_share = clamp(W2 + 0.5 - np.abs(across), 0.0, 1.0)
         press = min(p / 0.3, 1.0)
         if along_coverage:
-            # за шаг кромка проходит по пикселю полосу: доля пикселя под ней — перекрытие полосы с пикселем вдоль хода,
-            # по ширине — доля под кромкой у её концов; за проход доли складываются в покрытие
-            # (ровный ход — ровно 1). Снято к шагу — прижим · покрытие от лежавшего в начале прохода: доля
-            # оставшегося сырого, что снимает этот шаг, — 1 − (1 − прижим·c₂)/(1 − прижим·c₁)
+            # per step the rim goes over a band of the pixel: the share of the pixel under it — the overlap of the band with the pixel along the pass,
+            # across — the share under the rim at its ends; per trip the shares add up into the coverage
+            # (an even pass — exactly 1). Taken off by the step — the press · the coverage of what lay at the start of the trip: the share of the
+            # remaining wet that this step takes off — 1 − (1 − press·c₂)/(1 − press·c₁)
             lg = (slice(where[0].start - ra, where[0].stop - ra), slice(where[1].start - rv, where[1].stop - rv))
-            # Дл-2б: полоса шага — между серединами кромки на шагах i−1, i и i, i+1 на месте самого пикселя: граница
-            # с соседним шагом — средняя линия (a_i + a_j)/2 = 0 (a_j — вдоль от кромки шага j), у соседа та же; полосы
-            # смыкаются без щелей и на дуге, и у вершины ломаной (внешний край за шаг проходит больше h). На прямом —
-            # полоса в h, как было
+            # Dl-2b: the band of a step — between the middles of the rim at the steps i−1, i and i, i+1 at the place of the pixel itself: the border
+            # with the neighbouring step — the middle line (a_i + a_j)/2 = 0 (a_j — along from the rim of the step j), at the neighbour the same; the bands
+            # close without gaps both on an arc and at the vertex of a polyline (the outer edge goes over more than h per step). On a straight —
+            # a band of h, as it was
             until = _along_neighbour(along, across, path, d, i, i - 1, h)
             after = _along_neighbour(along, across, path, d, i, i + 1, -h)
-            g1, g2 = -0.5 * (until + along), -0.5 * (along + after)   # границы полосы от середины пикселя
-            # Дл-2в: средняя линия — линия кромки посередине между шагами, а сама кромка — отрезок шириной W, не прямая:
-            # полоса шага — две половины, от кромки шага до средней линии с каждым соседом, и половина снимает пиксель
-            # только в пределах полуширины от пути середины кромки на этой половине шага (`_от_пути`). На крутом
-            # повороте средняя линия уходит за вершину, но пиксель впереди вершины далеко от пути — кромка его не
-            # касалась. Доля поперёк — меньшая из доли под кромкой шага и под кромкой на половине, не их произведение:
-            # на прямом это та же доля под кромкой
+            g1, g2 = -0.5 * (until + along), -0.5 * (along + after)   # the borders of the band from the middle of the pixel
+            # Dl-2v: the middle line — the line of the rim in the middle between the steps, and the rim itself — a segment of the width W, not a straight one:
+            # the band of a step — two halves, from the rim of the step to the middle line with each neighbour, and a half takes off the pixel
+            # only within the half-width of the path of the middle of the rim on this half of the step (`_from_path`). On a sharp
+            # turn the middle line goes past the vertex, but a pixel ahead of the vertex is far from the path — the rim did not
+            # touch it. The share across — the lesser of the share under the rim of the step and under the rim on the half, not their product:
+            # on a straight it is the same share under the rim
             lev, is_right = np.minimum(g1, g2), np.maximum(g1, g2)
-            gk = clamp(-along, lev, is_right)                        # кромка шага (перевёрнутая полоса — вне её)
+            gk = clamp(-along, lev, is_right)                        # the rim of the step (the turned-over band — outside it)
             to_share = _share_across(_from_path(along, across, path, d, i, i - 1), W2)
             after_share = _share_across(_from_path(along, across, path, d, i, i + 1), W2)
             straight = g1 <= g2
@@ -325,14 +338,14 @@ def scraper(canvas, points, width, seed, layers):
             share_right = np.where(outside, both_sides, np.where(straight, after_share, to_share))
             dc = _overlap(lev, gk) * np.minimum(dolya_lev, across_share) + _overlap(gk, is_right) * np.minimum(share_right, across_share)
             exists = dc > 0
-            c1 = np.where(i - last[lg] > 2, 0.0, covered[lg])        # кромка ушла и вернулась — новый проход
+            c1 = np.where(i - last[lg] > 2, 0.0, covered[lg])        # the rim has gone and come back — a new trip
             c2 = np.minimum(c1 + dc, 1.0)
             rim = np.where(exists, clamp(1.0 - (1.0 - press * c2) / np.maximum(1.0 - press * c1, 1e-12), 0.0, 1.0), 0.0)
             covered[lg] = np.where(exists, c2, c1)
             last[lg] = np.where(exists, i, last[lg])
         else:
-            # прежнее (до Дл-2): кромка — полоса в шаг пути, по ширине — до концов с мягким краем в 1 px; за шаг
-            # снимает долю лежащего
+            # the former (before Dl-2): the rim — a band of a step of the path, across — up to the ends with a soft edge of 1 px; per step
+            # it takes off the share of what lies
             rim = step_along * across_share * press
             exists = rim > 0
         spot = clamp(((across + W2) / shb).astype(np.int64), 0, nb - 1)
@@ -349,8 +362,8 @@ def scraper(canvas, points, width, seed, layers):
         T = ridge.sum(0)
         if T.max() <= 0:
             continue
-        # вал растекается вдоль кромки от высокого сечения к низкому и сползает по крену; переносится тем, что лежит в месте
-        stream = spread * (T[:-1] - T[1:]) + heel_angle * np.where(heel_angle > 0, T[:-1], T[1:])     # из места j в j+1 (минус — назад)
+        # the bank spreads along the edge from the high section to the low and slides by the heel; it is carried by what lies in the place
+        stream = spread * (T[:-1] - T[1:]) + heel_angle * np.where(heel_angle > 0, T[:-1], T[1:])     # from the place j to j+1 (minus — back)
         stream = clamp(stream, -0.45 * T[1:], 0.45 * T[:-1])
         from_left = clamp(stream, 0, None) / np.maximum(T[:-1], 1e-12)
         from_right = clamp(-stream, 0, None) / np.maximum(T[1:], 1e-12)
@@ -359,11 +372,11 @@ def scraper(canvas, points, width, seed, layers):
             b_ = m0[:, 1:] * (from_right[:, None] if m0.ndim == 3 else from_right)
             m0[:, :-1] += b_ - but_
             m0[:, 1:] += but_ - b_
-        # у конца кромки вал держится, пока сечение не выше предела текучести; сверх него масло течёт за конец — тем
-        # быстрее, чем больше превышение (паста Бингама). Подсыхающее масло густеет: предел растёт как квадрат обратной
-        # доли влажности вала над точкой студня `_СКРЕБОК[7]`; вал из масла, схватившегося до студня, не течёт вовсе —
-        # липким комом едет перед кромкой до подъёма. Конец кормится тем, что кромка сняла у него: где краски было
-        # больше, течёт больше
+        # at the end of the edge the bank holds while the section is not above the yield point; above it the oil flows past the end — the
+        # faster the more it exceeds (a Bingham paste). Drying oil thickens: the yield point grows as the square of the inverse
+        # share of the wetness of the bank above the point of the jelly `_SCRAPER[7]`; a bank of oil set to the jelly does not flow at all —
+        # it goes as a sticky clot before the rim up to the lift-off. The end is fed by what the rim has taken off at it: where there was
+        # more paint, more flows
         for side, j0, step_j in ((0, 0, 1), (1, nb - 1, -1)):
             Tk = ridge[:, j0].sum()
             vl = float(val_vl[j0] / max(Tk, 1e-12))
@@ -373,7 +386,7 @@ def scraper(canvas, points, width, seed, layers):
             before = limit / txt ** 2
             if Tk <= before:
                 continue
-            # течёт нависшее: у каждого места от конца внутрь — доля превышения, пока превышение есть
+            # the overhanging flows: at every place from the end inwards — the share of the excess while there is an excess
             portions = []
             for j in range(j0, j0 + step_j * nb, step_j):
                 Tj = ridge[:, j].sum()
@@ -385,15 +398,15 @@ def scraper(canvas, points, width, seed, layers):
                 ridge_ks[:, j] *= 1.0 - share
                 val_vl[j] *= 1.0 - share
             V = sum(float(p_[0].sum()) for p_ in portions)
-            # валик — горб крутизны κ: площадь сечения A = V / шаг пути -> полуширина s = sqrt(3A / (4κ)); лежит
-            # от конца кромки наружу
+            # the roll — a hump of the steepness κ: the area of the section A = V / the step of the path -> the half-width s = sqrt(3A / (4κ)); it lies
+            # from the end of the rim outwards
             s = min(np.sqrt(3.0 * (V / 0.5) / (4.0 * κ)), s_max)
-            t = (across if side == 1 else -across) - W2         # px за концом кромки
+            t = (across if side == 1 else -across) - W2         # px past the end of the rim
             shape = _hump(t - s, s) * step_along
             total = float(shape.sum())
             if V <= 0 or total <= 0:
                 continue
-            # полосы: доля объёма валика от внешнего края внутрь — по порядку порций
+            # the bands: the share of the volume of the roll from the outer edge inwards — in the order of the portions
             order_ = np.argsort(-t, axis=None)
             accum = np.empty(shape.size)
             accum[order_] = np.cumsum(shape.ravel()[order_]) / total
@@ -411,8 +424,8 @@ def scraper(canvas, points, width, seed, layers):
                 for k, with_ in enumerate(layers):
                     if volume[k] > 0:
                         _put(with_, where, weight / sv * volume[k], ks[k] / volume[k])
-    # на подъёме вал остаётся у кромки: каждое место вала оседает шапкой той же крутизны κ (радиус — по своему
-    # объёму) перед кромкой; шапки сливаются в ком, у концов кромки он круглый, как оплывшее масло
+    # on the lift-off the bank stays at the rim: every place of the bank settles as a cap of the same steepness κ (the radius — by its own
+    # volume) before the rim; the caps merge into a clot, at the ends of the rim it is round, like oil that has run down
     if ridge.sum() > 0:
         live_ones = np.nonzero(path[:, 2] > 0.02)[0]
         i = int(live_ones[-1]) if len(live_ones) else len(path) - 1
@@ -432,7 +445,7 @@ def scraper(canvas, points, width, seed, layers):
 
 
 def _put_in_frame(with_, where, dh, ks):
-    """`_положить` только в рамке пикселей, куда краска ложится (dh > 0): итог тот же, счёт — по малому куску."""
+    """`_put` only in the frame of the pixels where the paint lies (dh > 0): the result is the same, the count — over a small piece."""
     ys, xs = np.nonzero(dh > 0)
     if not len(ys):
         return
@@ -441,14 +454,14 @@ def _put_in_frame(with_, where, dh, ks):
 
 
 class Scratched:
-    """Ответ `х.снять(…, 'stylus')`: `прямоугольник` (x0, y0, x1, y1) хода с валиками; `длина` — px пути, где конец
-    шёл в краске; `до_дна` — доля этой длины, где под серединой конца сырого не осталось (открыт нижний слой или
-    грунт); `осталось` — сырая плёнка под серединой конца после прохода, мм (медиана по ходу; 0 — дно открыто);
-    `на_твёрдом` — доля этой длины, где нажим посадил конец на твёрдое (при ней плёнка под концом — краска в ямках
-    твёрдого: зерно, рельеф сухого слоя);
-    `ширина` — поперечник борозды у поверхности краски, px (медиана по ходу); `глубже` — самая глубокая
-    борозда, мм; `сдвинуто` — объём раздвинутой краски, h·px² (остался на холсте валиками), `мм3` — он же в мм³;
-    `почему` — слово, если конец краски не тронул."""
+    """The answer of `c.remove(…, 'stylus')`: `rectangle` (x0, y0, x1, y1) of the pass with the rolls; `length` — px of the path where the end
+    went in the paint; `to_bottom` — the share of this length where no wet has remained under the middle of the end (the lower layer or the
+    ground is open); `remaining` — the wet film under the middle of the end after the trip, mm (the median along the pass; 0 — the bottom is open);
+    `on_hard` — the share of this length where the pressure has sat the end down on the hard (under it the film is — paint in the pits of the
+    hard: the grain, the relief of a dry layer);
+    `width` — the diameter of the groove at the surface of the paint, px (the median along the pass); `deeper` — the deepest
+    groove, mm; `shifted` — the volume of the pushed-aside paint, h·px² (it has stayed on the canvas in the rolls), `mm3` — the same in mm³;
+    `why` — a word if the end has not touched the paint."""
     __slots__ = ('rectangle', 'length', 'to_bottom', 'remaining', 'on_hard', 'width', 'deeper', 'shifted', 'mm3', 'why')
 
     def __init__(self, **fields):
@@ -460,54 +473,54 @@ class Scratched:
 
     def __repr__(self):
         if not self.shifted:
-            return f'Процарапано(ничего: {self.why})'
-        return (f'Процарапано(борозда {self.length:.0f} px, шириной {self.width:.1f} px, до дна {self.to_bottom:.0%} пути'
-                + ('' if self.remaining <= 0.004 else f' (конец шёл по верхам твёрдого — зерно, рельеф сухого: в ямках под ним плёнка {self.remaining:.2f} мм)'
-                   if self.on_hard > 0.5 else f' (под концом осталась плёнка {self.remaining:.2f} мм: до твёрдого — нажим от {_STYLUS[0]:g})') + ', '
-                f'глубже всего {self.deeper:.2f} мм, раздвинуто {self.shifted:.1f} h·px² ({self.mm3:.3f} мм³) — в валиках)')
+            return f'Scratched(nothing: {self.why})'
+        return (f'Scratched(groove {self.length:.0f} px, {self.width:.1f} px wide, to the bottom {self.to_bottom:.0%} of the path'
+                + ('' if self.remaining <= 0.004 else f' (the end went over the tops of the hard — the grain, the relief of the dry: in the pits under it a film {self.remaining:.2f} mm)'
+                   if self.on_hard > 0.5 else f' (under the end a film has remained {self.remaining:.2f} mm: to the hard — a pressure from {_STYLUS[0]:g})') + ', '
+                f'deepest {self.deeper:.2f} mm, pushed aside {self.shifted:.1f} h·px² ({self.mm3:.3f} mm³) — in the rolls)')
 
 
 def stylus(canvas, points, width, layers, all_items=None):
-    """Процарапать сырую краску концом черенка по пути `точки` (x, y, нажим, …): `ширина` — поперечник конца, px.
+    """To scratch the wet paint with the end of the stylus along the path `points` (x, y, pressure, …): `width` — the diameter of the end, px.
 
-    Конец — полушарие радиуса R = ширина / 2: его поверхность над нижней точкой — R − √(R² − r²). Нижняя точка стоит
-    над твёрдым (грунт с зерном, сухая и схватившаяся краска, краска слоёв, что не снимаются) на зазор по нажиму:
-    краска — паста, из-под сходящегося с твёрдым конца она выжимается тем труднее, чем тоньше зазор и шире конец
-    (зазор — как радиус конца на нажим); с нажима `_ЧЕРЕНОК[0]` плёнка рвётся — конец сел на твёрдое, на его верхи
-    под всем полушарием. Всё сырое выше поверхности конца — вал перед ним, по местам поперёк хода. Круглый лоб вала
-    не держит: место вала в t от оси уходит к боку на шаг · t / √(a² − t²) (a — радиус касания у поверхности краски),
-    у оси — оплывает к соседям. Что дошло до бока, ложится за ним валиком горбом той крутизны, что держит масло
-    (как у скребка): где краски было больше, борозда шире и валик выше. На подъёме остаток вала — комом перед концом.
-    Объём краски на холсте не меняется: что ушло из борозды, лежит в валиках и коме (кроме ушедшего за край холста).
-    Дл-2д: на шаге точного разворота (туда-обратно ровно на 180°, вершина на шаге пути) направление хода до сглаживания —
-    поперёк пришедшего (`_разворот`, как у скребка с Дл-2г): без него сглаженное окном направление в вершине — ноль, конец
-    раздвигал всё окно шага (рамка до ~28 px вокруг следа) и краска пропадала. Журнал физики до Дл-2д
-    (`холст._черенок_разворот_прежний`, ставит повтор) считает этот шаг прежним счётом, бит в бит."""
+    The end — a hemisphere of the radius R = width / 2: its surface above the lowest point — R − √(R² − r²). The lowest point stands
+    above the hard (the ground with its grain, dry and set paint, the paint of the layers that are not removed) by the gap of the pressure:
+    the paint is a paste, and it is squeezed out from under the end that comes together with the hard the harder the thinner the gap and the wider the end
+    (the gap — as the radius of the end per the pressure); from the pressure `_STYLUS[0]` the film tears — the end has sat down on the hard, on its tops
+    under the whole hemisphere. All the wet above the surface of the end — a bank before it, by the places across the pass. The round forehead of the bank
+    does not hold: a place of the bank at t from the axis goes to the side by step · t / √(a² − t²) (a — the radius of the touch at the surface of the paint),
+    at the axis — runs down to the neighbours. What has reached the side lies behind it as a roll with a hump of the steepness the oil holds
+    (as at the scraper): where there was more paint, the groove is wider and the roll higher. On the lift-off the rest of the bank — as a clot before the end.
+    The volume of the paint on the canvas does not change: what has gone from the groove lies in the rolls and the clot (except what has gone past the edge of the canvas).
+    Dl-2d: at the step of an exact turnaround (back and forth exactly by 180°, the vertex on a step of the path) the direction of the pass before the smoothing —
+    across the coming one (`_turnaround`, as at the scraper with Dl-2g): without it the direction smoothed by the window at the vertex — zero, the end
+    pushed aside the whole window of the step (a frame up to ~28 px around the track) and the paint disappeared. The journal of the physics before Dl-2d
+    (`canvas._stylus_turnaround_previous`, set by the replay) counts this step by the former count, bit for bit."""
     path, d = _step(points, 0.5)
     pm = float(canvas.px_on_mm or 8.0)
     if not getattr(canvas, '_stylus_turnaround_previous', False):
         d = _turnaround(path, d)
-    # ход — ломаная по точкам: направление (куда смотрят бока конца) ведём средним по длине в поперечник конца —
-    # у вершины ломаной валик не рвётся зубцом; сам конец идёт по точкам
+    # the pass — a polyline by the points: the direction (where the sides of the end look) is led by the mean over the length in the diameter of the end —
+    # at the vertex of the polyline the roll does not tear with a tooth; the end itself goes by the points
     window = 2 * max(2, int(round(width))) + 1
     if len(d) > 2:
         dp = np.pad(d, ((window // 2, window // 2), (0, 0)), mode='edge')
         d = np.column_stack([np.convolve(dp[:, q], np.ones(window) / window, mode='valid') for q in (0, 1)])
         d /= np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)[:, None]
-    hih = _SHADOW[0] * pm / 8.0                                # px высоты в единице h
+    hih = _SHADOW[0] * pm / 8.0                                # px of the height in one unit of h
     R = width / 2.0
     nb = max(2, int(np.ceil(width)))
     shb = width / nb
-    tj = -R + (np.arange(nb) + 0.5) * shb                     # места вала поперёк хода, px от оси
-    κ, spread = _SCRAPER[2] * 8.0 / pm, _SCRAPER[4]          # откос масла — h на px холста 8 px/мм: на своём px — по масштабу
-    s_max = _STYLUS[3] * width + 0.5 * pm                  # валик не шире этого за боком конца, px
+    tj = -R + (np.arange(nb) + 0.5) * shb                     # the places of the bank across the pass, px from the axis
+    κ, spread = _SCRAPER[2] * 8.0 / pm, _SCRAPER[4]          # the slope of the oil — h per px of a canvas of 8 px/mm: at its own px — by the scale
+    s_max = _STYLUS[3] * width + 0.5 * pm                  # the roll is not wider than this past the side of the end, px
     tt = (np.arange(int(np.ceil((R + s_max) / 0.25))) + 0.5) * 0.25
     end_points = np.linspace(0.0, R + s_max, 96)
     all_items = layers if all_items is None else all_items
     L = len(all_items)
     ridge, ridge_ks = np.zeros((L, nb)), np.zeros((L, nb, 24))
     m_ = int(np.ceil(R + s_max + 2.0))
-    a_side = [min(R, 1.0), min(R, 1.0)]                       # радиус касания слева и справа, px
+    a_side = [min(R, 1.0), min(R, 1.0)]                       # the radius of the touch on the left and on the right, px
     length = bottom = hard = shifted = deeper = 0.0
     widths, film = [], []
     x0 = y0 = np.inf
@@ -515,7 +528,7 @@ def stylus(canvas, points, width, layers, all_items=None):
     last = None
 
     def com(i):
-        """Остаток вала — комом перед концом: каждое место оседает шапкой крутизны κ по своему объёму."""
+        """The rest of the bank — as a clot before the end: every place settles as a cap of the steepness κ by its own volume."""
         T = ridge.sum(0)
         if T.sum() <= 0:
             return
@@ -537,7 +550,7 @@ def stylus(canvas, points, width, layers, all_items=None):
 
     for i, (x, y, p) in enumerate(path):
         if p <= _STYLUS[4]:
-            if last is not None:                        # конец поднят: вал остался, где шёл
+            if last is not None:                        # the end is lifted: the bank has remained where it went
                 com(last)
                 last = None
             continue
@@ -550,7 +563,7 @@ def stylus(canvas, points, width, layers, all_items=None):
         if not under.any():
             continue
         arc = np.where(under, (R - np.sqrt(np.maximum(R * R - r2, 0.0))) / hih, np.inf)
-        # сверху вниз: сырое слоя конец раздвигает, пока над ним нет твёрдого — сухой доли слоя выше или чужого слоя
+        # from the top down: the wet of a layer the end pushes aside while there is no hard above it — the dry share of the layer above or of a foreign layer
         h = [np.asarray(with_.thickness[where], np.float64) for with_ in all_items]
         open_ = np.ones(r2.shape, bool)
         wet = []
@@ -563,15 +576,15 @@ def stylus(canvas, points, width, layers, all_items=None):
         grain = getattr(canvas, '_grain', None)
         if grain is not None:
             S = S + canvas._height_grain(where[0].start, where[0].stop, where[1].start, where[1].stop)
-        F = S - taken                                      # твёрдое: грунт с зерном и всё, чего конец не берёт
+        F = S - taken                                      # the hard: the ground with its grain and all that the end does not take
         if not (taken[under] > 0).any():
             continue
         gap = 0.0 if p >= _STYLUS[0] else _STYLUS[1] * (R / pm / 0.5) * (_STYLUS[0] / p - 1.0)
         z0 = float((F - arc)[under].max()) + gap
-        # на твёрдом без краски под ним (грунт) остаётся тон пигмента, вошедшего в грунт, — как под скребком; сухая
-        # краска не впитывает: с неё конец сдвигает всё
+        # on the hard without paint under it (the ground) there remains the tone of the pigment that has entered the ground — as under the scraper; dry
+        # paint does not soak: from it the end pushes aside everything
         tone = np.where(S - taken - (0.0 if grain is None else S - sum(h)) > 1e-4, 0.0, _SCRAPER[1])
-        # плёнку тоньше зерна пигмента твёрдый конец над твёрдым не оставляет: стирает дочиста (кромка борозды резкая)
+        # a film thinner than the grain of the pigment the hard end above the hard does not leave: it wipes it clean (the rim of the groove is sharp)
         above = z0 + arc
         above = np.where(above - F < _STYLUS[2], F, above)
         excess = np.where(under, np.minimum(np.maximum(S - above, 0.0), np.maximum(taken - tone, 0.0)), 0.0)
@@ -589,7 +602,7 @@ def stylus(canvas, points, width, layers, all_items=None):
         shifted += float(excess.sum())
         deeper = max(deeper, float(excess.max()))
         for side, sign in ((0, -1.0), (1, 1.0)):
-            # радиус касания — по краске, в которую лоб входит (впереди оси): позади — свой валик у бока
+            # the radius of the touch — by the paint the forehead enters (ahead of the axis): behind — its own roll at the side
             on_side = exists & (sign * across > 0) & ((along > 2.0) | first_idx)
             if on_side.any():
                 a = float(min(np.abs(across[on_side]).max() + 0.5, R))
@@ -607,11 +620,11 @@ def stylus(canvas, points, width, layers, all_items=None):
             ridge[k] += np.bincount(spot[here], remove[here], nb)
             for q in range(24):
                 ridge_ks[k, :, q] += np.bincount(spot[here], ks[:, q], nb)
-            if with_.skip is not None:                         # не кроющая плёнка тоньше — светлее (как под ножом)
+            if with_.skip is not None:                         # a non-covering film is thinner — lighter (as under the knife)
                 share = np.where(h[k] > 1e-6, clamp((h[k] - remove) / np.maximum(h[k], 1e-6), 0.0, 1.0), 1.0)
                 with_.skip[where] = np.power(np.asarray(with_.skip[where], np.float64), share[..., None]).astype(np.float32)
             _remove(with_, where, remove)
-        # вал у оси оплывает к соседним местам (от высокого сечения к низкому)
+        # the bank at the axis runs down to the neighbouring places (from the high section to the low)
         T = ridge.sum(0)
         stream = clamp(spread * (T[:-1] - T[1:]), -0.45 * T[1:], 0.45 * T[:-1])
         from_left = clamp(stream, 0, None) / np.maximum(T[:-1], 1e-12)
@@ -621,16 +634,16 @@ def stylus(canvas, points, width, layers, all_items=None):
             b_ = m0[:, 1:] * (from_right[:, None] if m0.ndim == 3 else from_right)
             m0[:, :-1] += b_ - but_
             m0[:, 1:] += but_ - b_
-        # круглый лоб гонит вал к бокам: место в t от оси за шаг уходит на шаг · |t| / √(a² − t²); за радиусом касания
-        # лоб вала не держит вовсе — всё уходит за бок
-        step_along = clamp(1.0 - np.abs(along) / 1.5, 0.0, 1.0)   # на внешней стороне дуги шаги расходятся: полоса шире шага
+        # the round forehead drives the bank to the sides: a place at t from the axis goes per step by step · |t| / √(a² − t²); past the radius of the touch
+        # the forehead does not hold it at all — everything goes past the side
+        step_along = clamp(1.0 - np.abs(along) / 1.5, 0.0, 1.0)   # on the outer side of the arc the steps diverge: the band is wider than a step
         for side, sign in ((0, -1.0), (1, 1.0)):
             a = a_side[side]
             spots = [j for j in (range(nb // 2 - 1, -1, -1) if side == 0 else range(nb - nb // 2, nb))]
             if nb % 2 and side == 1:
-                spots = [nb // 2] + spots                     # место на оси (нечётное число мест) — к правому боку
+                spots = [nb // 2] + spots                     # the place on the axis (an odd number of places) — to the right side
             ushlo, ushlo_ks = np.zeros(L), np.zeros((L, 24))
-            for j in spots:                                   # от оси к боку: пришедшее из соседа идёт дальше тем же шагом
+            for j in spots:                                   # from the axis to the side: what has come from a neighbour goes further by the same step
                 ridge[:, j] += ushlo
                 ridge_ks[:, j] += ushlo_ks
                 t = abs(tj[j])
@@ -641,8 +654,8 @@ def stylus(canvas, points, width, layers, all_items=None):
             V = float(ushlo.sum())
             if V <= 0:
                 continue
-            # валик привален к боку конца: изнутри его держит круглый бок (просвет под ним над краской — c(t)), снаружи —
-            # откос, что держит масло (κ, h на px); сечение A = V / шаг пути — докуда откос дошёл, t_к, по площади
+            # the roll is pressed to the side of the end: from within it is held by the round side (the gap under it above the paint — c(t)), from without —
+            # the slope that holds the oil (κ, h per px); the section A = V / the step of the path — how far the slope has reached, t_k, by the area
             c = np.where(tt < R, (R - np.sqrt(np.maximum(R * R - tt * tt, 0.0)) - (R - np.sqrt(max(R * R - a * a, 0.0)))) / hih, np.inf)
             c = np.where(tt >= a, c, 0.0)
             area = (clamp(np.minimum(c[None, :], κ * (end_points[:, None] - tt[None, :])), 0.0, None)).sum(1) * (tt[1] - tt[0])
@@ -652,7 +665,7 @@ def stylus(canvas, points, width, layers, all_items=None):
             gap_map = np.where(t < R, (R - np.sqrt(R * R - tc * tc) - (R - np.sqrt(max(R * R - a * a, 0.0)))) / hih, np.inf)
             shape = clamp(np.minimum(gap_map, κ * (t_k - t)), 0.0, None) * (t >= a) * step_along
             total = float(shape.sum())
-            if total <= 0:                                    # валик ушёл за край холста — с ним и краска
+            if total <= 0:                                    # the roll has gone past the edge of the canvas — and the paint with it
                 continue
             for k, with_ in enumerate(all_items):
                 if ushlo[k] > 0:
@@ -664,9 +677,9 @@ def stylus(canvas, points, width, layers, all_items=None):
     if shifted <= 0:
         live_ones = path[:, 2] > _STYLUS[4]
         return Scratched(rectangle=None, length=0.0, to_bottom=0.0, remaining=None, on_hard=0.0, width=0.0, deeper=0.0, shifted=0.0, mm3=0.0,
-                           why=('нажим 0 по всему ходу: конец над холстом' if not live_ones.any() else
-                                   'под концом сырой краски нет или нажим слаб: конец прошёл над ней (зазор — по нажиму, '
-                                   f'на твёрдое конец садится с нажима {_STYLUS[0]:g}); сухое и схватившееся черенок не берёт'))
+                           why=('a pressure of 0 all along the pass: the end above the canvas' if not live_ones.any() else
+                                   'under the end there is no wet paint or the pressure is weak: the end has gone above it (the gap — by the pressure, '
+                                   f'the end sits down on the hard from a pressure of {_STYLUS[0]:g}); the dry and the set the stylus does not take'))
     return Scratched(rectangle=(int(np.floor(x0)), int(np.floor(y0)), int(np.ceil(x1)), int(np.ceil(y1))),
                        length=length, to_bottom=bottom / max(length, 1e-9), remaining=float(np.median(film)) * _SHADOW[0] / 8.0, on_hard=hard / max(length, 1e-9),
                        width=float(np.median(widths)),
@@ -674,16 +687,16 @@ def stylus(canvas, points, width, layers, all_items=None):
 
 
 def remove(canvas, points, tool, width, seed, layer=None):
-    """Снять сырую краску по ходу (К8.4). инструмент — 'rag', 'scraper' или 'stylus' (К-14а: краску не снимает,
-    а раздвигает в валики; ответ — `Процарапано`); слой — имя слоя или None (все)."""
+    """To take the wet paint off along the pass (K8.4). tool — 'rag', 'scraper' or 'stylus' (K-14a: it does not take the paint
+    off but pushes it aside into rolls; the answer — `Scratched`); layer — the name of a layer or None (all)."""
     if tool not in TOOLS:
-        raise ValueError(f'снятие: инструмент — {", ".join(TOOLS)}, не {tool!r}')
+        raise ValueError(f'removal: the tool — {", ".join(TOOLS)}, not {tool!r}')
     if not width > 0:
-        raise ValueError('снятие: ширина — больше нуля')
-    layers = [with_ for name, with_ in canvas.layers.items() if layer is None or name == layer][::-1]     # сверху вниз
+        raise ValueError('removal: the width — above zero')
+    layers = [with_ for name, with_ in canvas.layers.items() if layer is None or name == layer][::-1]     # from the top down
     if not layers:
         return
     canvas._to_records(None)
-    if tool == 'stylus':                              # чужой слой (при `слой=`) для конца — твёрдое
+    if tool == 'stylus':                              # a foreign layer (at `layer=`) for the end — the hard
         return stylus(canvas, points, float(width), layers, list(canvas.layers.values())[::-1])
     (rag if tool == 'rag' else scraper)(canvas, points, float(width), seed, layers)
