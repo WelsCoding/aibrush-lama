@@ -1179,11 +1179,11 @@ class Canvas:
         Сухое и схватившееся не трогается. В журнале — строка с "tool"."""
         from .removal import remove
         r_ = self.__dict__.get('_hand')
-        if r_ is not None and r_.waits:                   # Рм-4: дорисовка руки — до строки снятия в журнале
+        if r_ is not None and r_.waits:   # Rm-4: the finishing of the hand — before the row of the removal in the journal
             r_.examine(self)
         if self.__dict__.get('_only_in') is not None:
-            raise ValueError('варианты: снять в куске нельзя (рамку снятия с областью не сверить) — снимать до варианты или после взять')
-        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2г: правка холста — варианты, считанные до неё, не годны
+            raise ValueError('variants: a removal cannot be made in a piece (the frame of a removal cannot be matched with a region) — remove before variants or take after')
+        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2g: an edit of the canvas — the variants read before it are no good
         zh_ = self._writes()
         if zh_ is not None:
             from .journal import to_json
@@ -1191,7 +1191,7 @@ class Canvas:
             if layer is not None:
                 d_['layer'] = str(layer)
             d_ = zh_._intention(d_, stage, subject, intention)
-            fresh = None if self.__dict__.get('_hand') is None else self._hand.stroke(self, d_, None)   # Рм-3: ход ведёт рука
+            fresh = None if self.__dict__.get('_hand') is None else self._hand.stroke(self, d_, None)   # Rm-3: the hand leads the stroke
             if fresh:
                 d_, points = fresh[0], np.array(fresh[0]['core'], np.float64)
             zh_.line(d_)
@@ -1200,8 +1200,8 @@ class Canvas:
         return remove(self, points, tool, width, seed, layer)
 
     def _grain_under(self, layer, x0, y0, x1, y1):
-        """П. 5б: зерно грунта в прямоугольнике холста (может выходить за край) — как его видит мазок в слой `слой`:
-        (высота зерна под краской слоёв ниже этого, глубина зерна, функция заливки) — свой слой мазок зальёт сам."""
+        """Item 5b: the grain of the ground in a rectangle of the canvas (it may go beyond the edge) — as a pass into the layer `layer` sees it:
+        (the height of the grain under the paint of the layers below this one, the depth of the grain, the function of filling) — its own layer a pass will fill itself."""
         g = self._grain.height(x0, y0, x1, y1)
         xa, ya, xb, yb = max(x0, self.x0), max(y0, self.y0), min(x1, self.x0 + self.width), min(y1, self.y0 + self.height)
         if xb > xa and yb > ya:
@@ -1216,8 +1216,8 @@ class Canvas:
         return g, self._grain.depth, self._grain.filled_area
 
     def _relief_bands(self, tapes, layer, x0, y0, x1, y1):
-        """Н-3: рельеф под мазком в слой `слой`, как его даёт `_зерно_под`, — со ступенькой лент: (высота, глубина,
-        заливка); своя краска мазка на ленте ступеньку заливает, как зерно, по высоте ленты."""
+        """N-3: the relief under a pass into the layer `layer`, as `_grain_under` gives it — with the step of the tapes: (the height, the depth,
+        the filling); the own paint of a pass on the tape fills the step, like the grain, by the height of the tape."""
         t = tapes[0].relief(x0, y0, x1, y1)
         for l_ in tapes[1:]:
             t = t + l_.relief(x0, y0, x1, y1)
@@ -1228,19 +1228,19 @@ class Canvas:
         return g + t, max(gl, gl_l), lambda g, h: filled_area(g - t, h) + t * np.exp(-h / (_GRAIN[6] * gl_l))
 
     def rectangle_stroke(self, points, brush, seed=None, touch=None, color=None, exactly=None, **how):
-        """Прямоугольник (x0, y0, x1, y1) холста, вне которого мазок холста не читает и не пишет; None — мазок холста
-        не тронет. С доводами мазка (цвет и `**как` — те же, что пойдут в `мазок`: слой, нагрузка, ровно, раскладка,
-        запас…; без них — мазок с доводами по умолчанию, как `точно=True`) это рамка самого мазка: считается его же счётом —
-        путь, кисть, пряди, их отставание и уход вбок, — до места, где мазок берёт холст (7–14 % времени мазка), пикселей не
-        трогает; мазок с этими доводами за неё не выйдет никогда. Шире следа прядей она на поля мазка: 8 px и вал сырой
-        краски (2 px + 0,15 ширины кисти); у мягкой кисти — и место её волосков на оси хода (там она смотрит сырое под
-        собой). Сид — тот же, что пойдёт в `мазок` (None — сид листа, `сид_мазка`). Мазок с другими доводами (нагрузка,
-        краска, раскладка…) ляжет иначе: его рамку просить с его доводами."""
+        """The rectangle (x0, y0, x1, y1) of the canvas outside which a pass of the canvas neither reads nor writes; None — a pass of the canvas
+        will not touch it. With the arguments of a pass (the colour and `**how` — the same as will go into `stroke`: the layer, the load, even_const, the layout,
+        the supply…; without them — a pass with the default arguments, as with `exactly=True`) it is the frame of the pass itself: counted by its own count —
+        the path, the brush, the strands, their lagging and their going aside — up to the place where the pass takes the canvas (7–14 % of the time of the pass), it does not touch
+        the pixels; a pass with these arguments will never go outside it. It is wider than the trace of the strands by the margins of a pass: 8 px and a roll of wet
+        paint (2 px + 0.15 of the width of the brush); at a soft brush — and the place of its hairs on the axis of the stroke (there it looks at the wet under
+        itself). The seed — the same as will go into `stroke` (None — the seed of the sheet, `pass_seed`). A pass with other arguments (the load,
+        the paint, the layout…) will lie otherwise: ask for its frame with its arguments."""
         self._taken('rectangle_stroke')
         if brush is None:
             raise ValueError('stroke_rect: no brush given')
         if exactly is False:
-            raise ValueError('прямоугольник_мазка: точно=False снято — рамка всегда счётом мазка')
+            raise ValueError('rectangle_stroke: exactly=False is gone — the frame is always by the count of the pass')
         self._border()
         how = dict(how)
         stage, subject = how.pop('stage', None), how.pop('subject', None)
@@ -1253,7 +1253,7 @@ class Canvas:
                  supply=None, polyline=False, load_along=None, fibres=None, pressure_hand=False, thinner=None)
         excess = [k_ for k_ in how if k_ not in d_]
         if excess:
-            raise TypeError(f'прямоугольник_мазка: нет довода {excess[0]} (доводы — как у `мазок`)')
+            raise TypeError(f'rectangle_stroke: there is no argument {excess[0]} (the arguments — as at `stroke`)')
         d_.update(how)
         points, paints, layout = self._parse_stroke(points, color, brush, d_['layout'], d_['load'], d_.pop('polyline'), d_['fibres'])
         if seed is None:
@@ -1261,7 +1261,7 @@ class Canvas:
         d_.update(points=points, paints=paints, layout=layout, layer=layer, seed=int(seed), touch=touch,
                  opacity=float(d_['opacity']), pressure_hand=bool(d_['pressure_hand']))
         h_ = self
-        if layer not in self._layers:               # слоя ещё нет: мазок завёл бы его пустым, верхним
+        if layer not in self._layers:   # there is no layer yet: a pass would have started it empty, the top one
             h_ = Canvas.__new__(Canvas)
             h_.__dict__.update(self.__dict__)
             h_._layers = dict(self._layers)
@@ -1279,17 +1279,17 @@ class Canvas:
         return p_ if p_[2] > p_[0] and p_[3] > p_[1] else None
 
     def section(self, region):
-        """Дешёвая копия прямоугольника (x0, y0, x1, y1) холста: все слои (цвет, покрытие, толщина, сырость, схват),
-        грунт, масштаб, счётчик сидов. Поля участка — плитками той же сетки: память — только его плитки. Мазки и картинки на участке — в координатах холста; мазок, который весь
-        внутри участка (`прямоугольник_мазка` с доводами этого мазка), даёт на нём те же пиксели, что на холсте. Холст
-        участок не трогает."""
+        """A cheap copy of a rectangle (x0, y0, x1, y1) of the canvas: all the layers (the colour, the coverage, the thickness, the wetness, the grip),
+        the ground, the scale, the counter of the seeds. The fields of a section — in tiles of the same grid: the memory — only its tiles. The passes and the pictures on a section — in the coordinates of the canvas; a pass that is wholly
+        inside the section (`rectangle_stroke` with the arguments of this pass) gives on it the same pixels as on the canvas. The canvas
+        does not touch the section."""
         gy, gx = self._region(region)
         at_ = Canvas.__new__(Canvas)
         at_.__dict__.update(self.__dict__)
         at_.x0, at_.y0 = self.x0 + gx.start, self.y0 + gy.start
-        at_._snapshots = []                         # журнал — тот же: мазки участка пишутся в журнал холста
-        at_._cores, at_._core_count = None, 1             # участок считает сам, на одном ядре
-        at_._hints = None                    # 5б: участок (варианты, перебор) молчит
+        at_._snapshots = []   # the journal — the same: the passes of the section are written into the journal of the canvas
+        at_._cores, at_._core_count = None, 1   # the section counts itself, on one core
+        at_._hints = None   # 5b: the section (variants, the search) is silent
         at_._replays = None if self._replays is None else dict(self._replays)
         at_.width, at_.height = gx.stop - gx.start, gy.stop - gy.start
         at_._layers = {}
@@ -1302,16 +1302,16 @@ class Canvas:
             wet_amount = getattr(with_, '_wet', None)
             if wet_amount or (wet_amount is None and (with_.wetness.is_outside(gy, gx) if isinstance(with_.wetness, Tiles)
                                           else bool(np.asarray(with_.wetness).any()))):
-                n_._wet = True             # 2г: сырое слоя есть и вне участка — мягкой кисти на участке ответ тот же, что на холсте
+                n_._wet = True   # 2g: there is wet in a layer outside the section too — a soft brush on the section gives the same answer as on the canvas
             at_._layers[name] = n_
         return at_
 
     def fit(self, section):
-        """Вернуть участок в холст: его слои (и новые) ложатся на своё место, счётчик сидов — его. Участок, писанный в
-        другом процессе, у холста с журналом — предупреждение: его мазков в журнале нет."""
+        """To put a section back into the canvas: its layers (and the new ones) lie in their place, the counter of the seeds — its own. A section written in
+        another process, at a canvas with a journal — a warning: its passes are not in the journal."""
         if getattr(self, 'journal', None) is not None and getattr(section, '_outside_journal', False) == 'strokes':
-            warnings.warn(Emptystroke('вписать: мазки участка легли в другом процессе — в журнале их нет; '
-                                      'класть участки в процессах — без журнала, или мазки — в этом процессе'), stacklevel=2)
+            warnings.warn(Emptystroke('fit: the passes of the section have landed in another process — they are not in the journal; '
+                                      'to put sections in processes — without a journal, or the passes — in this process'), stacklevel=2)
         p_ = (section.x0, section.y0, section.x0 + section.width, section.y0 + section.height)
         self._border(writing=True)
         self._to_records(p_)
@@ -1329,39 +1329,39 @@ class Canvas:
         self._stage, self._subject = section._stage, section._subject
 
     def variants(self, piece, n, region, cores=None, to_folder=None):
-        """n попыток одного куска разом. кусок(участок, i) кладёт мазки на копии участка `область` (x0, y0,
-        x1, y1) — каждая копия в своём процессе (не больше ядер холста и 16; ядра — своё число), с холста, каким он
-        был при вызове; i — номер варианта 0…n-1: чем варианты различаются, решает кусок (точки, цвета, объект пометки —
-        сиды мазков — из сида листа, этапа, объекта пометки и точек). Ответ — список `Вариант` (`кисть/варианты.py`): .картинка (линейная, как
-        `картинка`, — область), .ответ (что вернула кусок), .номер. Холст и кисти не трогаются; выбранный кладёт
-        `взять`. Мазок куска, чья рамка (след с полями) выходит за область, — ValueError с подсказкой.
-        в_папку (М-8) — каждый вариант ещё и на диск, `<в_папку>/<i>/` (картинка.png, журнал.jsonl, вариант.json,
-        вариант.pkl), и лист `<в_папку>/рядом.png`: выбрать можно в другом процессе — `загрузить` тот же .npz с тем же
-        журналом и `взять('<в_папку>/<i>')`. Холст перед этим — `сохранить`."""
+        """n attempts of one piece at once. piece(section, i) lays passes on a copy of the section `region` (x0, y0,
+        x1, y1) — every copy in its own process (not more than the cores of the canvas and 16; the cores — their own number), from the canvas as it
+        was at the call; i — the number of the variant 0…n-1: how the variants differ is decided by the piece (the points, the colours, the subject of the mark —
+        the seeds of the passes — from the seed of the sheet, the stage, the subject of the mark and the points). The answer — a list of `Variant` (`brush/variants.py`): .picture (linear, as
+        `picture` — the region), .response (what the piece returned), .number. The canvas and the brushes are not touched; the chosen one is laid by
+        `take`. A pass of the piece whose frame (the trace with the margins) goes outside the region — ValueError with a hint.
+        to_folder (M-8) — every variant also onto the disk, `<to_folder>/<i>/` (picture.png, journal.jsonl, variant.json,
+        variant.pkl), and the sheet `<to_folder>/beside.png`: it can be chosen in another process — `load` the same .npz with the same
+        journal and `take('<to_folder>/<i>')`. The canvas before this — `save`."""
         self._taken('variants')
         from .variants import variants
         return variants(self, piece, n, region, cores, to_folder)
 
     def take(self, variant, own_paint=False):
-        """Выбранный вариант `варианты` — в холст и в журнал его мазками: поля области, строки журнала,
-        кисти (подобранное, набранное), счётчик и сиды — те же, что дал бы кусок(х, i), писанный прямо в холст; прочие
-        варианты забыты. Между `варианты` и `взять` холст и кисти не трогать — правка холста: ValueError.
-        вариант — и путь `<в_папку>/<i>` (М-8): в холст, загруженный из того же .npz (отпечаток холста сверяется:
-        не тот — ValueError, что не так); пиксели, журнал и .npz — как у куска прямо в этом холсте; кисти этого процесса
-        не трогаются. С-1: файл варианта читается без выполнения кода из него — папку можно брать и чужую; в нём не
-        данные движка — ValueError. своя=True — для своей папки, где кусок вернул объект своего класса (обычный pickle:
-        чужой папке так не верить)."""
+        """The chosen variant of `variants` — into the canvas and into the journal by its passes: the fields of the region, the rows of the journal,
+        the brushes (the picked, the loaded), the counter and the seeds — the same as piece(h, i) would have given, written straight into the canvas; the other
+        variants are forgotten. Between `variants` and `take` do not touch the canvas and the brushes — an edit of the canvas: ValueError.
+        variant — a path too `<to_folder>/<i>` (M-8): into a canvas loaded from the same .npz (the fingerprint of the canvas is checked:
+        not that one — ValueError, what is wrong); the pixels, the journal and the .npz — as at a piece straight in this canvas; the brushes of this process
+        are not touched. C-1: the file of a variant is read without executing code from it — the folder can be someone else's; in it not
+        the data of the engine — ValueError. own_paint=True — for its own folder, where the piece returned an object of its own class (an ordinary pickle:
+        do not trust another's folder that way)."""
         self._taken('take')
         from .variants import take
         return take(self, variant, own_paint)
 
     def snapshot(self, region=None, brushes=()):
-        """Запомнить холст для `откатить` (п. 11б): список слоёв, счётчик сидов и всё, что потом запишут мазки, сушка,
-        схват и `вписать`, — по всему холсту, сколько бы мазков ни легло. кисти — их память (подобранное, набранное)
-        тоже вернётся. область — прямоугольник, который копируется сразу (если в слои пишут мимо `мазок`); без неё
-        снимок бесплатный: пиксели копируются перед записью, только тронутый прямоугольник. Снимок годен на
-        много откатов; снимки, взятые после него, его откат гасит. Брошенный снимок (нет ссылок) холст забывает. Откат к нему обрезает записи старших
-        снимков до их длины на миг его взятия: холст после отката тот же, что тогда."""
+        """To remember the canvas for `rollback` (item 11b): the list of the layers, the counter of the seeds and all that the passes, the drying,
+        the setting and `fit` will write afterwards — over the whole canvas, however many passes land. brushes — their memory (the picked, the loaded)
+        comes back too. region — a rectangle that is copied at once (if the layers are written past `stroke`); without it the
+        snapshot is free: the pixels are copied before a write, only the touched rectangle. A snapshot is good for
+        many rollbacks; the snapshots taken after it are put out by its rollback. A dropped snapshot (no references) the canvas forgets. A rollback to it cuts the records of the senior
+        snapshots to their length at the moment of its taking: the canvas after the rollback is the same as then."""
         self._taken('snapshot')
         self._border(writing=True)
         with_ = Snapshot()
@@ -1373,17 +1373,17 @@ class Canvas:
         with_.counter = self._counter
         with_.seeds = (None if self._replays is None else dict(self._replays), self._stage, self._subject)
         with_.brushes = [(k_, copy.deepcopy(k_._left), copy.deepcopy(k_._paint)) for k_ in brushes]
-        with_.mixes = dict(self.__dict__.get('_mixes', {}))      # М-1: откат вернёт и палитру
-        with_.tapes = [(l_, l_.sag.copy()) for l_ in self.__dict__.get('_bands', ())]   # Н-3: и ленты скотча
+        with_.mixes = dict(self.__dict__.get('_mixes', {}))   # M-1: the rollback will bring the palette back too
+        with_.tapes = [(l_, l_.sag.copy()) for l_ in self.__dict__.get('_bands', ())]   # N-3: and the tapes of the adhesive tape
         with_.at_once = [] if region is None else [self._copy(region, with_.names)]
         with_.records = []
         live_ones = [r for r in getattr(self, '_snapshots', []) if r() is not None]
-        with_.senior = [(r, len(r().records)) for r in live_ones]         # длина записей старших на миг взятия (п. 14 (б))
-        with_.journal = None if getattr(self, 'journal', None) is None else self.journal.spot()   # А-5: откат обрежет и журнал
+        with_.senior = [(r, len(r().records)) for r in live_ones]   # the length of the records of the senior ones at the moment of taking (item 14 (b))
+        with_.journal = None if getattr(self, 'journal', None) is None else self.journal.spot()   # A-5: the rollback will cut the journal too
         p_ = self._p_()
-        with_.hints = None if p_ is None else copy.deepcopy(p_.count)   # 5б: откат вернёт и счёт подсказок
+        with_.hints = None if p_ is None else copy.deepcopy(p_.count)   # 5b: the rollback will bring the count of the hints back too
         r_ = self.__dict__.get('_hand')
-        with_.hand = None if r_ is None else r_.state()       # Рм: откат вернёт и руку (включена, сила, дорисовка, кто)
+        with_.hand = None if r_ is None else r_.state()   # Rm: the rollback will bring the hand back too (on, the force, the finishing, who)
         self._snapshots = live_ones + [weakref.ref(with_)]
         return with_
 
@@ -1394,22 +1394,22 @@ class Canvas:
 
     @staticmethod
     def _skip(layer):
-        """Массив пропуска слоя (п. 10, инструмент 3) — заводится с первой не кроющей краской в слое (в общей памяти,
-        если там слой)."""
+        """The array of the passing of a layer (item 10, instrument 3) — it is started with the first non-covering paint in the layer (in shared memory,
+        if the layer is there)."""
         if layer.skip is None:
             layer.skip = Tiles(layer.color.shape, 1.0, shared=_in_common(layer.color))
         return layer.skip
 
     @staticmethod
     def _runny(layer):
-        """Массив следа текучей кисти слоя (К4) — заводится с первым текучим ходом в слое."""
+        """The array of the track of the fluid brush of a layer (K4) — it is started with the first fluid stroke in the layer."""
         if layer.runny is None:
             layer.runny = Tiles(layer.thickness.shape, shared=_in_common(layer.thickness))
         return layer.runny
 
     def _to_records(self, region):
-        """Перед записью в прямоугольник холста: прежние пиксели — каждому живому снимку (слои, что были при нём)."""
-        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2г: правка холста — варианты, считанные до неё, не годны
+        """Before a write into a rectangle of the canvas: the former pixels — to every live snapshot (the layers that were at it)."""
+        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2g: an edit of the canvas — the variants read before it are no good
         if not getattr(self, '_snapshots', None):
             return
         if region is None:
@@ -1426,30 +1426,30 @@ class Canvas:
         self._snapshots = live_ones
 
     def fix(self, cores=None, path=None, **retouch):
-        """К-3, А-7: правка задним числом — строки журнала этого холста (`журнал=`) по фильтру правятся, на холсте
-        пересобирается только затронутое: после вызова холст и кисти — бит в бит как полный повтор правленого журнала.
-        Фильтр и правка — доводы `кисть.задним.править_строки`: строки_с ("4-200"), слой, этап, объект, замес,
-        область (x0, y0, x1, y1); удалить, цвет, новый_замес, dL, dC, dh, теплее, сдвиг (dx, dy), нагрузка, нажим,
-        нажим_в, ширина. Прежний журнал — `<журнал>.до_правки`; снимки до правки гаснут. путь — PNG «до | после» по
-        рамке затронутого 1:1. Ответ — `кисть.задним.Правка` (строк правлено, пересчитано, доля, площадь, время, как)."""
+        """K-3, A-7: an edit after the fact — the rows of the journal of this canvas (`journal=`) are edited by a filter, on the canvas
+        only what is touched is reassembled: after the call the canvas and the brushes — bit for bit as a full replay of the edited journal.
+        The filter and the edit — the arguments of `brush.retroactive.fix_lines`: stroki_s ("4-200"), layer, stage, subject, mix,
+        region (x0, y0, x1, y1); delete, color, new_swatch, dL, dC, dh, warmer, shift (dx, dy), load, pressure,
+        nazhim_v, width. The former journal — `<journal>.before_fix`; the snapshots before the edit go out. path — a PNG "before | after" by
+        the frame of what is touched 1:1. The answer — `brush.retroactive.Fix` (the rows edited, recounted, the share, the area, the time, how)."""
         from .retroactive import fix_canvas
         return fix_canvas(self, cores=cores, path_png=path, **retouch)
 
     def rollback(self, snapshot):
-        """Вернуть холст к снимку бит в бит: все тронутые пиксели всех слоёв, новые слои убраны, счётчик и кисти снимка
-        прежние. Снимок остаётся годен (можно класть и откатывать снова); снимки, взятые после него, гаснут."""
+        """To bring the canvas back to a snapshot bit for bit: all the touched pixels of all the layers, the new layers taken away, the counter and the brushes of the snapshot
+        former. The snapshot stays good (one can lay and roll back again); the snapshots taken after it go out."""
         self._taken('rollback')
         with_ = snapshot
         if not isinstance(with_, Snapshot) or with_.canvas is not self:
             raise ValueError('rollback: the snapshot is of another canvas')
-        if not any(r() is with_ for r in self._snapshots):      # взят после снимка, к которому уже откатили
+        if not any(r() is with_ for r in self._snapshots):   # taken after the snapshot to which a rollback has already been made
             raise ValueError('rollback: the snapshot is gone')
         self._border(writing=True)
-        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2г: правка холста — варианты, считанные до неё, не годны
+        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2g: an edit of the canvas — the variants read before it are no good
         for name in [and_ for and_ in self._layers if and_ not in with_.names or and_ in with_.removed]:
-            del self._layers[name]            # новые слои; и новый слой того же имени, что убран после снимка
-        self._layers.update(with_.removed)       # убранные после снимка — на место, с их краской
-        self._layers = {and_: self._layers[and_] for and_ in with_.names}       # порядок снимка
+            del self._layers[name]   # the new layers; and a new layer of the same name as one taken away after the snapshot
+        self._layers.update(with_.removed)   # the ones taken away after the snapshot — back in place, with their paint
+        self._layers = {and_: self._layers[and_] for and_ in with_.names}   # the order of the snapshot
         with_.removed = {}
         ne_bylo = set()
         for where, arrays in reversed(with_.at_once + with_.records):
@@ -1457,13 +1457,13 @@ class Canvas:
                 for field, a in zip(Layer._ALL, fields):
                     if a is not None:
                         getattr(self.layers[name], field)[where] = a
-                    elif getattr(self.layers[name], field) is not None:      # пропуск, текучая: при снимке такого массива в слое не было
+                    elif getattr(self.layers[name], field) is not None:   # skip, runny: at the snapshot there was no such array in the layer
                         ne_bylo.add((name, field))
-        for name, field in ne_bylo:          # и нет снова (2б): слой с пустым `пропуск` свет считал бы не кроющим, `сохранить` писал бы лишний массив
+        for name, field in ne_bylo:   # and there is none again (2b): a layer with an empty `skip` the light would count as non-covering, `save` would write an extra array
             setattr(self.layers[name], field, None)
         with_.records = []
-        for r, length in with_.senior:                                # холст — как на миг взятия с: записи старших,
-            senior = r()                                           # взятые позже, не нужны (п. 14 (б))
+        for r, length in with_.senior:   # the canvas — as at the moment of taking: the records of the senior ones,
+            senior = r()   # taken later, are not needed (item 14 (b))
             if senior is not None:
                 del senior.records[length:]
         self._counter = with_.counter
