@@ -1619,7 +1619,7 @@ class Canvas:
         the upper one. In the journal — the row {"untape": …}. The answer — {name: {'bleed': px, 'break': px}}."""
         from . import tape as S_
         if (self.x0, self.y0, self.width, self.height) != (0, 0, self.full_width, self.full_height):
-            raise ValueError('снять_скотч: только на холсте целиком (не на участке и не в варианте)')
+            raise ValueError('remove_tape: only on the whole canvas (not on a section and not in a variant)')
         tapes = self.__dict__.get('_bands') or []
         if not tapes:
             raise ValueError('remove_tape: there are no bands on the canvas')
@@ -1628,11 +1628,11 @@ class Canvas:
         else:
             found = [l_ for l_ in tapes if l_.name == str(name)]
             if not found:
-                raise ValueError(f'снять_скотч: ленты «{name}» нет (ленты: {", ".join(l_.name for l_ in tapes)})')
+                raise ValueError(f'remove_tape: there is no tape "{name}" (the tapes: {", ".join(l_.name for l_ in tapes)})')
             l_ = found[0]
             above = [in_ for in_ in tapes[tapes.index(l_) + 1:] if (in_.mask & l_.mask).any() and (in_.layer is None or l_.layer is None or in_.layer == l_.layer)]
             if above:
-                raise ValueError(f'снять_скотч: на ленте «{l_.name}» лежит «{above[0].name}» — сперва её')
+                raise ValueError(f'remove_tape: on the tape "{l_.name}" lies "{above[0].name}" — it first')
             remove = [l_]
         self._border(writing=True)
         zh_ = self._writes()
@@ -1649,13 +1649,13 @@ class Canvas:
         return result
 
     def _v_kuske(self, what, region):
-        """2г: на участке варианта сушка и схват — только в области куска (на холсте без области они шли бы по всему)."""
+        """2g: on a section of a variant the drying and the setting — only in the region of the piece (on the canvas without a region they would go over the whole)."""
         resp_ = self.__dict__.get('_only_in')
         if resp_ is None:
             return
         if region is None or not (resp_[0] <= region[0] and resp_[1] <= region[1] and region[2] <= resp_[2] and region[3] <= resp_[3]):
-            raise ValueError(f'варианты: {what} в куске — только с область= внутри области куска {resp_} (без неё на холсте '
-                             'она шла бы по всему холсту); сушить весь холст — до варианты или после взять')
+            raise ValueError(f'variants: {what} in a piece — only with region= inside the region of the piece {resp_} (without it on the canvas '
+                             'it would go over the whole canvas); to dry the whole canvas — before variants or take after')
 
     def _v_zhurnal(self, what, share, layer, region):
         zh_ = self._writes()
@@ -1670,8 +1670,8 @@ class Canvas:
         zh_.line(zh_._intention(d_))
 
     def dry(self, share=1.0, layer=None, region=None):
-        """Убавить влажность на долю (1.0 — досуха). Время сушки задаёт вызывающий.
-        область = (x0, y0, x1, y1) — сушить только этот прямоугольник."""
+        """To take the wetness down by a share (1.0 — dry to the bottom). The time of the drying is set by the caller.
+        region = (x0, y0, x1, y1) — to dry only this rectangle."""
         self._taken('dry')
         self._v_kuske('dry', region)
         self._v_zhurnal('dry', share, layer, region)
@@ -1682,8 +1682,8 @@ class Canvas:
                 elementwise(with_.wetness, where, lambda w: clamp(np.subtract(w, np.float32(share)), 0.0, 1.0))
 
     def grab(self, share=0.5, layer=None, region=None):
-        """Дать сырой краске схватиться на долю (1.0 — корка): влажность та же, но по такому слою
-        мазок ложится резко и лишь чуть цепляет лежащее. Свежая краска поверх не схвачена."""
+        """To let wet paint set by a share (1.0 — a crust): the wetness is the same, but over such a layer
+        a pass lies sharply and only slightly catches the laid paint. Fresh paint on top is not set."""
         self._v_kuske('grab', region)
         self._v_zhurnal('set', share, layer, region)
         self._to_records(region)
@@ -1693,12 +1693,12 @@ class Canvas:
                 elementwise(with_.grip, where, lambda s: clamp(np.add(s, np.float32(share)), 0.0, 1.0))
 
     def soften(self, share=1.0, layer=None, region=None):
-        """М-3: пара `подсушить` — масло поверх сухого: верх высохшей краски снова сырой, и растушёвка (`нагрузка=0`),
-        тряпка, скребок и нож берут это место, как сырое. доля 0–1 (0 — ничего). Размокает только кожа плёнки — не
-        глубже 0,25 h (0,1 мм) от поверхности: тонкое письмо оживает целиком, у пастозного вала тело под кожей стоит
-        твёрдым; повторный вызов глубже не идёт. Схват (`схватить`) снимается в ту же меру. слой — имя или None (все,
-        глубина — от поверхности); область = (x0, y0, x1, y1). Это правка места, не листа: размоченное заново мешается
-        с тем, что кладут сверху. В журнале — строка {"wet": …}. Ответ — площадь, где влажность выросла, px."""
+        """M-3: the partner of `dry` — oil over the dry: the top of the dried paint is wet again, and the blending (`load=0`),
+        the rag, the scraper and the knife take this place as wet. share 0–1 (0 — nothing). Only the skin of the film soaks — not
+        deeper than 0.25 h (0.1 mm) from the surface: thin writing comes alive wholly, at an impasto roll the body under the skin stands
+        hard; a second call does not go deeper. The grip (`grab`) is taken off in the same measure. layer — a name or None (all of them,
+        the depth — from the surface); region = (x0, y0, x1, y1). This is an edit of a place, not of the sheet: what is soaked again mixes
+        with what is laid on top. In the journal — the row {"wet": …}. The answer — the area where the wetness has grown, px."""
         from .retouch import soften
         self._v_kuske('soften', region)
         self._v_zhurnal('wet', share, layer, region)
@@ -1706,33 +1706,32 @@ class Canvas:
         return soften(self, share, layer, region)
 
     def press(self, points, brush=None, width=None, layer=None, depth=None, stage=None, subject=None, intention=None):
-        """М-3: ход мастихина плашмя по высохшей краске — срезать то, что выше плоскости ножа: вершины сухого вала,
-        гребни пастоза, резкий бугор. точки — (x, y, нажим[, …]), как у мазка (`жест`, `путь_с_нажимом`, сырые точки);
-        кисть — мастихин (берётся его ширина) или ширина — длина кромки, px. Нажим до 0,3 — нож едет по вершинам и
-        ничего не берёт; 0,6 — полпути к телу; от 0,9 лезвие садится на тело краски под собой (медиана высот краски под
-        подошвой 4 мм × кромка; голый грунт рядом не в счёт) и ниже не идёт: гребни пастоза срезаются до его середины,
-        и на косом ходе у кромки вала тоже; вал на ровном тонком слое срезается до слоя.
-        глубина — мм (None — без предела): осторожный ход, ниже самой высокой точки под ножом больше чем на столько
-        лезвие за ход не садится.
-        Срезанное (сухое и сырое) уходит на нож и с холста; цвет слоя на месте, грунт и зерно не режутся. слой — имя
-        (режется только он, и не под целой краской другого слоя) или None (все, сверху вниз). Кисть ворса сухое по-прежнему не мнёт. Это правка места:
-        срезанная площадка гладкая, много таких — лист как пластик (подсказка «срезано ножом»). В журнале — строка с
-        "tool": "knife". Ответ — `Прижато`: `срезано` px, `на_нож` (объём), `доля`, `глубже` мм, `почему` — если пусто."""
+        """M-3: a stroke of the palette knife flat over the dried paint — to cut off what is above the plane of the knife: the tops of the dry roll,
+        the crests of the impasto, a sharp bump. points — (x, y, pressure[, …]), as at a pass (`gesture`, `path_with_pressure`, raw points);
+        brush — a palette knife (its width is taken) or width — the length of the edge, px. A pressure up to 0.3 — the knife goes over the tops and
+        takes nothing; 0.6 — halfway to the body; from 0.9 the blade sits on the body of the paint under it (the median of the heights of the paint under
+        the sole of 4 mm × the edge; the bare ground next to it does not count) and does not go lower: the crests of the impasto are cut down to its middle,
+        and on an oblique stroke at the edge of the roll too; a roll on an even thin layer is cut down to the layer.
+        depth — mm (None — without a limit): a careful stroke, the blade does not sit down in one pass more than that below the highest point under the knife.
+        What is cut off (dry and wet) goes onto the knife and off the canvas; the colour of the layer stays in place, the ground and the grain are not cut. layer — a name
+        (only it is cut, and not under whole paint of another layer) or None (all of them, from the top down). A brush of pile still does not crush what is dry. This is an edit of a place:
+        the cut area is smooth, many of them — the sheet is like plastic (the hint "cut with a knife"). In the journal — a row with
+        "tool": "knife". The answer — `Pressed`: `cut` px, `on_knife` (the volume), `share`, `deeper` mm, `why` — if it is empty."""
         from .retouch import press
         if self.__dict__.get('_only_in') is not None:
-            raise ValueError('варианты: прижать в куске нельзя (рамку хода с областью не сверить) — прижимать до варианты или после взять')
+            raise ValueError('variants: a press cannot be made in a piece (the frame of a stroke cannot be matched with a region) — press before variants or take after')
         if (brush is None) == (width is None):
-            raise ValueError('прижать: нужен нож — кисть=Кисть мастихин или ширина= (длина кромки, px), одно из двух')
+            raise ValueError('press: a knife is needed — brush=Brush(palette_knife) or width= (the length of the edge, px), one of the two')
         if brush is not None:
             if brush.shape != 'palette_knife':
-                raise ValueError(f'прижать: это ход ножа — кисть формы «мастихин», не «{brush.shape}» (ворс сухое не режет)')
+                raise ValueError(f'press: this is a stroke of the knife — a brush of the shape "palette_knife", not "{brush.shape}" (pile does not cut what is dry)')
             if (brush.width_mm is not None or brush.step_mm is not None) and self.px_on_mm is None:
                 raise ValueError('a brush in mm: px_on_mm is not set at the canvas')
             width = brush.v_pikselyah(self.px_on_mm).width
         r_ = self.__dict__.get('_hand')
-        if r_ is not None and r_.waits:                   # Рм-4: дорисовка руки — до строки среза в журнале
+        if r_ is not None and r_.waits:   # Rm-4: the finishing of the hand — before the row of the cut in the journal
             r_.examine(self)
-        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2г: правка холста — варианты, считанные до неё, не годны
+        self.__dict__['_fixes'] = self.__dict__.get('_fixes', 0) + 1   # 2g: an edit of the canvas — the variants read before it are no good
         zh_ = self._writes()
         if zh_ is not None:
             from .journal import to_json
@@ -1742,7 +1741,7 @@ class Canvas:
             if layer is not None:
                 d_['layer'] = str(layer)
             d_ = zh_._intention(d_, stage, subject, intention)
-            fresh = None if self.__dict__.get('_hand') is None else self._hand.stroke(self, d_, None)   # Рм-3: ход ведёт рука
+            fresh = None if self.__dict__.get('_hand') is None else self._hand.stroke(self, d_, None)   # Rm-3: the hand leads the stroke
             if fresh:
                 d_, points = fresh[0], np.array(fresh[0]['core'], np.float64)
             zh_.line(d_)
@@ -1754,12 +1753,12 @@ class Canvas:
             p_.cut(self, resp_._cells)
         return resp_
 
-    # ------------------------------------------------------------ сохранение
+   # ------------------------------------------------------------ saving
     def save(self, path, over=None):
-        """Состояние холста в .npz: слои целиком (и след текучей кисти, К4), счётчик мазков, грунт, зерно.
-        сверх (К3) — (словарь, массивы) того, кто пишет файл: словарь (JSON) — в мету, массивы — рядом под именами
-        `x_<имя>`; так `кисть.повтор` кладёт в файл кисти и место в журнале. Тот же холст — тот же файл байт в байт.
-        Ответ — `Сохранено`: путь, счётчик мазков, `подсказки` — новые с прошлой выдачи (М-2+М-4-2)."""
+        """The state of the canvas into a .npz: the layers whole (and the track of the fluid brush, K4), the counter of the passes, the ground, the grain.
+        over (K3) — (a dict, arrays) of the one who writes the file: the dict (JSON) — into the meta, the arrays — next to it under the names
+        `x_<name>`; that is how `brush.replay` puts the brushes and the place in the journal into the file. The same canvas — the same file byte for byte.
+        The answer — `Saved`: the path, the counter of the passes, `hints` — the new ones since the last output (M-2+M-4-2)."""
         self._border()
         meta = {'width': self.width, 'height': self.height, 'ground': self.ground_srgb,
                 'layers': list(self.layers), 'counter': self._counter}
@@ -1769,14 +1768,14 @@ class Canvas:
             meta.update(grain=self.grain, px_on_mm=self.px_on_mm)
         elif self.px_on_mm is not None:
             meta.update(px_on_mm=self.px_on_mm)
-        if self.__dict__.get('_mixes'):     # М-1: палитра — с холстом (повтор с точки, `загрузить`)
+        if self.__dict__.get('_mixes'):   # M-1: the palette — with the canvas (a replay from the point, `load`)
             from .journal import color_lines
             meta['palette'] = [[and_, color_lines(Paint(tuple(z_), z_.kind))] for and_, z_ in self._mixes.items()]
         if self._writes() is not None:
-            self.journal.saved(path, self._counter)       # А-1: строка {"saved": …} — `загрузить(…, журнал=)` продолжит с неё
+            self.journal.saved(path, self._counter)   # A-1: the row {"saved": …} — `load(…, journal=)` will continue from it
         p_, summary = self._p_(), ''
         if p_ is not None:
-            summary = p_.saved(self, path)                          # 5б: счёт подсказок на это сохранение; граница
+            summary = p_.saved(self, path)   # 5b: the count of the hints for this saving; the border
         if over is not None:
             meta['over'] = over[0]
         if self.__dict__.get('_bands'):       # Н-3: ленты скотча — с холстом: маска, что под ней, затёк
