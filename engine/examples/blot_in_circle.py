@@ -1,25 +1,25 @@
-"""Пятно со спадом по кругу (5а): белый диск по сырому небу и растушёвка вытертой мягкой кистью крест-накрест —
-ходы по радиусу и дуги по кругу. Лист проб кисти, не кусок картины. Замер — `замер_круга(х, центр)`: профиль L(r)
-(медиана по секторам 5°), спад 10–90 %, наибольшая ступень на 8 px, σ L по углу на окружности середины спада.
+"""A blot with a falloff by the circle (5a): a white disc over the wet sky and a blending with a wiped soft brush crosswise —
+passes by the radius and arcs by the circle. A sheet of brush trials, not a piece of a picture. The measure — `measure_circle(h, center)`: the profile L(r)
+(the median by sectors of 5°), the falloff of 10–90 %, the largest step over 8 px, σ of L by the angle on the circle of the middle of the falloff.
 
-    python3 примеры/пятно_по_кругу.py [папка] [--приём радиус|круг|крест] [--масштаб 0.5]   # из папки «движок»
+    python3 examples/blot_in_circle.py [folder] [--technique radius|circle|cross] [--scale 0.5]   # from the "engine" folder
 
-Холст 1200×1200, 8 px/мм. Небо — `плоская` 90, `разброс_тона=0.3`, нагрузка 0,6, ряды через 45 px (через 55 —
-щели грунта, σ по углу самого неба ~4 L). Диск — `мягкая` 48, белила (250, 250, 248) нагрузкой 0,5, хорды через
-24 px, r 150, по сырому небу. Растушёвка — `мягкая` 90, `нагрузка=0`, без цвета, нажим 0,35, `'lift'`,
-`к.вытереть()` перед каждым ходом:
-  (1) 240 ходов по радиусу от r ~40 до ~560 (разброс концов ±30 и ±40 px), углы через 1,5°, каждый следующий — обратно;
-  (2) дуги в четверть круга по окружностям r 80…520 через 24 px, внахлёст на четверть дуги, через одну — обратно;
-  (3) то же (1) и (2) вторым проходом своими сидами (углы и окружности сдвинуты);
-  (4) дуги в полкруга по окружностям r 100…500 и 115…515 через 30 px.
-Без (4) спад тот же, а σ по углу ~2,3 L: короткие дуги не разносят тон по кругу. Только по радиусу — лучи
-(σ по углу ~6 L, мелкими по углу — 5,9), только по кругу — спада нет (~30 px), углы и дуги вразброс — пятно
-лепестками (σ ~12 L). Мерка 18.11 (Движок 169), сид примера: спад 218 px, σ по углу 1,6 L, ~1400 ходов, ~4 мин на
-одном ядре.
-Импорт ничего не кладёт: `from примеры.пятно_по_кругу import небо, диск, растушевать, замер_круга` (из «движок»)."""
+A canvas of 1200×1200, 8 px/mm. The sky — `flat` 90, `spread_tone=0.3`, a load of 0.6, the rows every 45 px (every 55 —
+slits of the ground, σ by the angle of the sky itself ~4 L). The disc — `soft` 48, white lead (250, 250, 248) with a load of 0.5, chords every
+24 px, r 150, over the wet sky. The blending — `soft` 90, `load=0`, without colour, a pressure of 0.35, `'lift'`,
+`b.wipe()` before every pass:
+  (1) 240 passes by the radius from r ~40 to ~560 (a spread of the ends of ±30 and ±40 px), the angles every 1.5°, every next one — back;
+  (2) arcs of a quarter circle by the circles r 80…520 every 24 px, overlapping by a quarter of an arc, every other one — back;
+  (3) the same (1) and (2) a second go with their own seeds (the angles and the circles shifted);
+  (4) arcs of a half circle by the circles r 100…500 and 115…515 every 30 px.
+Without (4) the falloff is the same, and σ by the angle ~2.3 L: short arcs do not spread the tone by the circle. By the radius only — the rays
+(σ by the angle ~6 L, the fine ones by the angle — 5.9), by the circle only — there is no falloff (~30 px), the angles and the arcs at random — the blot
+in petals (σ ~12 L). The measure of 18.11 (Engine 169), the seed of the example: a falloff of 218 px, σ by the angle 1.6 L, ~1400 passes, ~4 min on
+one core.
+The import lays nothing: `from examples.blot_in_circle import sky, disk, blend, measure_circle` (from the "engine" folder)."""
 import os
 import sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # папка «движок»
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))   # the "engine" folder
 
 import numpy as np
 
@@ -37,7 +37,7 @@ def _k_(name, w, **fields):
 
 
 def sky(h_, m_=1.0, layer='sky'):
-    """Сырое небо плоской 90 рядами через 45 px (м — масштаб: px и ширины множатся)."""
+    """The wet sky with a flat 90 in rows every 45 px (m_ — the scale: the px and the widths are multiplied)."""
     k_, w = _k_('flat', 90 * m_, spread_tone=0.3), 90 * m_
     for i, y in enumerate(np.arange(-10 * m_, h_.height + 60 * m_, 45 * m_)):
         h_.stroke(gesture([[-80 * m_, y], [h_.width / 2, y + 2 * m_], [h_.width + 80 * m_, y]], w, 'stop', seed=100 + i,
@@ -46,7 +46,7 @@ def sky(h_, m_=1.0, layer='sky'):
 
 
 def disk(h_, center, r=150, m_=1.0, layer='sky'):
-    """Белый диск мягкой 48 хордами через 24 px по сырому."""
+    """A white disc with a soft 48, in chords every 24 px, over the wet."""
     cx, cy = center
     w = 48 * m_
     k_ = _k_('soft', w)
@@ -89,8 +89,8 @@ def _circle(h_, k_, w, center, r0, r1, step, arc, seed, layer):
 
 
 def blend(h_, center, m_=1.0, technique='cross', layer='sky'):
-    """Растушёвка пятна по кругу вытертой мягкой 90: 'cross' — рецепт (ходы по радиусу, дуги в четверть и в полкруга);
-    'radius', 'circle' — одна часть, для сравнения. Ответ — сколько ходов."""
+    """The blending of the blot by the circle with a wiped soft 90: 'cross' — the recipe (the passes by the radius, arcs of a quarter and of a half circle);
+    'radius', 'circle' — one part, for comparison. The answer — how many passes."""
     w = 90 * m_
     k_ = _k_('soft', w)
     R = lambda *a: _radius(h_, k_, w, center, 40 * m_, 560 * m_, 240, *a, layer)
@@ -104,11 +104,11 @@ def blend(h_, center, m_=1.0, technique='cross', layer='sky'):
 
 
 def measure_circle(h_, center, r_max=None, light=False):
-    """Профиль L(r) от центра — медиана по секторам 5° средних L в кольцах по 1 px; ядро — медиана r 5–40, фон —
-    последние 10 % профиля. Спад 10–90 % — от последнего места до середины, где тон ещё выше 90 % пути от фона к ядру,
-    до первого после середины ниже 10 %. Ступень — наибольшая разность профиля на 8 px в спаде (±16 px). σ по углу —
-    σ средних L 72 секторов на кольце середины ±4 px; 'sigma_fine' — её часть с периодом короче 60° (лучи, ворс),
-    'sigma_coarse' — длиннее (форма пятна). Ответ — словарь с 'profile' (numpy)."""
+    """The profile L(r) from the centre — the median by sectors of 5° of the mean L in rings of 1 px; the core — the median of r 5–40, the background —
+    the last 10 % of the profile. The falloff of 10–90 % — from the last place to the middle, where the tone is still above 90 % of the way from the background to the core,
+    to the first place after the middle below 10 %. The step — the largest difference of the profile over 8 px in the falloff (±16 px). σ by the angle —
+    the σ of the mean L of 72 sectors on the ring of the middle ±4 px; 'sigma_fine' — its part with a period shorter than 60° (the rays, the pile),
+    'sigma_coarse' — longer (the shape of the blot). The answer — a dict with 'profile' (numpy)."""
     cx, cy = center
     r_max = int(r_max or min(cx, cy, h_.width - cx, h_.height - cy))
     x0, y0 = int(cx - r_max), int(cy - r_max)
@@ -140,13 +140,13 @@ def measure_circle(h_, center, r_max=None, light=False):
     F = np.abs(np.fft.rfft(sek2 - sek2.mean())) / len(sek2) * np.sqrt(2)
     sek5 = np.array([L[ring & (ai == k)].mean() for k in range(72)])
     return {'core': round(but_, 1), 'background': round(b_, 1), 'r_90': i90, 'r_10': i10, 'falloff': i10 - i90, 'middle': with_,
-            'grade': round(float(d[st]), 2), 'where': st + 4, 'σ по углу': round(float(sek5.std()), 2),
+            'grade': round(float(d[st]), 2), 'where': st + 4, 'sigma_angle': round(float(sek5.std()), 2),
             'sigma_coarse': round(float(np.sqrt((F[1:7] ** 2).sum())), 2),
             'sigma_fine': round(float(np.sqrt((F[7:] ** 2).sum())), 2), 'profile': prof}
 
 
 def sheet(technique='cross', m_=1.0, cores=None, journal=None):
-    """Холст: небо, диск r 150, растушёвка. Ответ — (холст, замер диска до растушёвки, замер после)."""
+    """The canvas: the sky, the disc r 150, the blending. The answer — (the canvas, the measure of the disc before the blending, the measure after)."""
     h_ = Canvas(int(1200 * m_), int(1200 * m_), ground=GROUND, px_on_mm=8.0 * m_, cores=cores, journal=journal)
     c_ = (600 * m_, 600 * m_)
     sky(h_, m_)
@@ -165,7 +165,7 @@ if __name__ == '__main__':
     os.makedirs(dest, exist_ok=True)
     h_, until, after = sheet(technique, m_, journal=os.path.join(dest, 'blot_by_circle.jsonl'))
     for name, z_ in (('disk', until), (technique, after)):
-        print(f"{name}: L {z_['core']} → {z_['background']}, спад 10–90 % {z_['falloff']} px (r {z_['r_90']}–{z_['r_10']}), "
-              f"ступень {z_['grade']} L у r {z_['where']}, σ по углу {z_['σ по углу']} L (мелкая {z_['sigma_fine']}, "
-              f"крупная {z_['sigma_coarse']})")
+        print(f"{name}: L {z_['core']} → {z_['background']}, a falloff of 10–90 % {z_['falloff']} px (r {z_['r_90']}–{z_['r_10']}), "
+              f"the step {z_['grade']} L at r {z_['where']}, σ by the angle {z_['sigma_angle']} L (the fine {z_['sigma_fine']}, "
+              f"the coarse {z_['sigma_coarse']})")
     h_.view(path=os.path.join(dest, 'blot_in_circle.png'))
