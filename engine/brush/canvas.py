@@ -1,4 +1,4 @@
-"""Холст: слои краски в линейном свете (float32), грунт, сохранение, PNG 16 бит."""
+"""The canvas: the layers of paint in linear light (float32), the ground, the saving, a 16-bit PNG."""
 import copy
 import hashlib
 import json
@@ -26,21 +26,21 @@ from .tiles import Tiles, TILE, elementwise
 from .mm import in_mm, NATIVE
 from .hints import Hint, Hints, enabled as _hints_enabled, OFF as _WITHOUT_HINTS, warn_hint
 
-_WIPED = (128, 128, 128)   # У-1: краска-заглушка мазка без цвета вытертой кистью (нагрузка 0): в след не идёт (`мягкая.делят`, `пусты`)
+_WIPED = (128, 128, 128)   # U-1: the stub paint of a pass without colour by a wiped brush (a load of 0): it does not go into the track (`soft.shares`, `empty_mask`)
 
-SCALE_THICKNESS = 4.0     # толщина h, которой в PNG толщины отвечает белый (65535)
-MM_ON_H = _SHADOW[0] / 8.0   # мм краски в единице толщины h — 0,4 (как `глаз.ММ_НА_H`: 3,2 px высоты на h при 8 px/мм)
-SCALE_THICKNESS_MM = SCALE_THICKNESS * MM_ON_H     # М-10 (в): 1,6 мм — белый карты толщины, одна шкала на все холсты
-MM_ON_LEVEL_HEIGHTS = 0.001   # М-10 (г): карта высот — 1 мкм на уровень 16 бит, до 65,5 мм
-FILL = 0.7          # насколько верхний слой сглаживает рельеф нижних под собой
-_BAND = 256           # высота полосы при выводе: память не зависит от размера холста
-_REGION_ENTIRELY = 2_000_000   # М-9: px, до которых картинка со светом на одном потоке считается одним куском
-_REGION_STREAMS = 1_000_000   # М-9: px, больше которых картинка со светом идёт полосами в потоках (`_полосы_картинки`)
-_THREADS_OUTPUT = 4     # М-9: потолок потоков вывода и сжатия (`Холст._потоков`)
-_BAND_GRAIN = 64      # М-9: полоса запаса высоты зерна (`Холст._высота_зерна`), строк
+SCALE_THICKNESS = 4.0   # the thickness h to which white (65535) answers in the PNG of thickness
+MM_ON_H = _SHADOW[0] / 8.0   # mm of paint in a unit of the thickness h — 0.4 (as `eye.MM_ON_H`: 3.2 px of height per h at 8 px/mm)
+SCALE_THICKNESS_MM = SCALE_THICKNESS * MM_ON_H   # M-10 (v): 1.6 mm — white of the map of thickness, one scale for all canvases
+MM_ON_LEVEL_HEIGHTS = 0.001   # M-10 (g): the map of heights — 1 µm per level of 16 bits, up to 65.5 mm
+FILL = 0.7   # how much the top layer smooths the relief of the lower ones under itself
+_BAND = 256   # the height of a band at the output: the memory does not depend on the size of the canvas
+_REGION_ENTIRELY = 2_000_000   # M-9: px up to which the picture with the light is counted on one thread as one piece
+_REGION_STREAMS = 1_000_000   # M-9: px above which the picture with the light goes in bands in threads (`_picture_bands`)
+_THREADS_OUTPUT = 4   # M-9: the ceiling of the threads of the output and of the compression (`Canvas._threads`)
+_BAND_GRAIN = 64   # M-9: the band of the margin of the height of the grain (`Canvas._grain_height`), rows
 def _common(shape, than=0.0):
-    """Массив float32 в общей памяти (анонимный mmap, полон нулями или `чем`): процессы счёта мазков (`ядра.py`) пишут
-    в него же. Занимает память, как обычный: страницы берутся, когда в них пишут."""
+    """An array of float32 in shared memory (an anonymous mmap, full of zeros or of `than`): the processes that count the passes (`cores.py`) write
+    into it as well. It takes memory like an ordinary one: the pages are taken when they are written to."""
     n = 4 * int(np.prod(shape))
     if n == 0:
         return np.zeros(shape, np.float32)
@@ -53,7 +53,7 @@ def _common(shape, than=0.0):
 def _in_common(a):
     if isinstance(a, Tiles):
         return a.shared
-    while isinstance(a, np.ndarray):         # вид вида …: в конце цепочки — владелец памяти
+    while isinstance(a, np.ndarray):   # a view of a view …: at the end of the chain — the owner of the memory
         a = a.base
     if isinstance(a, memoryview):
         a = a.obj
@@ -61,7 +61,7 @@ def _in_common(a):
 
 
 def _to_common(a):
-    """Копия массива в общей памяти (сам он — если уже там)."""
+    """A copy of the array in shared memory (itself — if it is already there)."""
     if isinstance(a, Tiles):
         return a if a.shared else a.own_paint(shared=True)
     if a is None or _in_common(a) or a.nbytes == 0 or a.dtype != np.float32:
@@ -72,8 +72,8 @@ def _to_common(a):
 
 
 def _field_layer(name, along_need=False, doc=None):
-    """Массив слоя — свойством: пока мазки холста считаются на ядрах (`ядра.py`), чтение массива сперва досчитывает их
-    (у слоя холста с очередью — `_ждать`); у прочих слоёв — просто массив."""
+    """The array of a layer — by a property: while the passes of the canvas are being counted on the cores (`cores.py`), reading the array first finishes
+    them (at a layer of the canvas with a queue — `_wait`); at the other layers — just the array."""
     slot = '_' + name
 
     def take(self):
@@ -92,8 +92,8 @@ def _field_layer(name, along_need=False, doc=None):
 
 
 def write_frame(h_, r):
-    """К-3: рамка мазка — в `х._рамки` по метке строки журнала (`х._метка`), если повтор их собирает; обрезана по
-    холсту, пустая — None (мазок холста не тронул)."""
+    """K-3: the frame of a stroke — into `h_._frames` by the label of the row of the journal (`h_._label`), if the replay gathers them; cut to the
+    canvas, empty — None (the pass has not touched the canvas)."""
     frames = h_.__dict__.get('_frames')
     if frames is None:
         return
@@ -105,11 +105,11 @@ def write_frame(h_, r):
 
 
 class _Frame(Exception):
-    """Мазок дошёл до своей рамки и остановлен: её просили без самого мазка (`Холст.прямоугольник_мазка`, `ядра.py`)."""
+    """The stroke has reached its frame and is stopped: it was asked for without the stroke itself (`Canvas.rectangle_stroke`, `cores.py`)."""
 
 
 class _Onlyframe(dict):
-    """Словарь «почему пусто» мазка, который считается только до рамки: как мазок её назвал — стоп, до чтения и записи холста."""
+    """The dict of 'why empty' of a stroke that is counted only up to its frame: as the stroke has named it — a stop, before reading and writing the canvas."""
 
     def __setitem__(self, key, v):
         if key == 'frame':
@@ -118,7 +118,7 @@ class _Onlyframe(dict):
 
 
 class _In_region(dict):
-    """2г: «почему пусто» мазка варианта (`варианты`): рамка мазка (что он прочтёт и запишет) — только в области куска."""
+    """2g: the 'why empty' of a stroke of a variant (`variants`): the frame of the stroke (what it will read and write) — only inside the region of the piece."""
 
     def __init__(self, region, sh_, in_):
         super().__init__()
@@ -136,8 +136,8 @@ class _In_region(dict):
 
 
 class _Inregionuntilframe(_In_region):
-    """У-2: разведка `варианты` — рамка мазка сверяется с областью куска (вышла — ValueError), и мазок стоит: дальше
-    рамки не считается, холст не читается и не пишется."""
+    """U-2: the scouting of `variants` — the frame of a stroke is checked against the region of the piece (it has gone out — ValueError), and the stroke stands: further than the
+    frame it is not counted, the canvas is not read and not written."""
 
     def __setitem__(self, key, v):
         super().__setitem__(key, v)
@@ -146,22 +146,22 @@ class _Inregionuntilframe(_In_region):
 
 
 def _force_shadows(shadow):
-    """П. 20: None, False и 0 — тени нет; True — рабочая сила; число — оно."""
+    """Item 20: None, False and 0 — there is no shadow; True — the working strength; a number — itself."""
     if shadow is True:
         return float(_light.SHADOW_WORKING)
     shadow = float(shadow or 0.0)
     if not 0.0 <= shadow <= 1.0:
-        raise ValueError('тень — сила от 0 до 1')
+        raise ValueError('the shadow — a strength from 0 to 1')
     return shadow
 
 
-_SPOTS_ABOVE = 8         # Нт-4: мест выше потолка карты высот в ответе — крупнейшие
+_SPOTS_ABOVE = 8   # Nt-4: the places above the ceiling of the map of heights in the answer — the largest ones
 
 
 def _relief_transparent_thin(h_, y0, y1, full_level):
-    """Нт-4 (в): `рельеф(y0, y1, полный, зерно=False)`, где толщина слоя там, где в нём лежит не кроющая краска (`пропуск`
-    меньше 1 хоть в одном канале), идёт с весом покрытия слоя: кроющая сила краски — её мутность, а покрытие слоя и есть
-    то, что мутность положила (мутность 0 — толщина без покрытия). Где не кроющей нет — толщина как есть, тем же счётом."""
+    """Nt-4 (v): `relief(y0, y1, full_level, grain=False)`, where the thickness of a layer where non-covering paint lies in it (`skip`
+    less than 1 in at least one channel) goes with the weight of the coverage of the layer: the covering power of paint is its turbidity, and the coverage of a layer is
+    what the turbidity has laid (a turbidity of 0 — the thickness without the coverage). Where there is no non-covering paint — the thickness as it is, by the same count."""
     h = np.zeros((y1 - y0, h_.width), np.float32)
     for i, with_ in enumerate(h_.layers.values()):
         a = with_.coverage[y0:y1, 0:h_.width]
@@ -178,26 +178,26 @@ def _relief_transparent_thin(h_, y0, y1, full_level):
 
 
 class Layer:
-    """Один слой краски: цвет (В,Ш,3), покрытие, толщина h, влажность, схват — всё float32.
+    """One layer of paint: the colour (H,W,3), the coverage, the thickness h, the wetness, the grip — all float32.
 
-    влажность — сколько в плёнке сырого (0 — сухо: мазок ложится поверх и ничего не берёт);
-    схват — насколько сырая плёнка схватилась (0 — свежая, 1 — подсохшая корка): по схватившемуся
-    мазок ложится резко и лишь чуть цепляет лежащее."""
-    # `_сыро` — 2б: у среза слоя в процессе — заранее данный ответ «есть ли в слое сырое»; `_ждать` — у слоя холста, чьи
-    # мазки считаются на ядрах: зовётся перед чтением любого массива слоя и досчитывает мазки (`ядра.py`)
+    the wetness — how much of the wet is in the film (0 — dry: the pass lies on top and takes nothing);
+    the grip — how far the wet film has set (0 — fresh, 1 — a dried-out crust): over a set one
+    the pass lies sharply and only slightly catches the laid paint."""
+   # `_wet` — 2b: at a cut of a layer in a process — the answer given in advance "is there wet in the layer"; `_wait` — at a layer of the canvas whose
+   # passes are counted on the cores: it is called before reading any array of the layer and finishes the passes (`cores.py`)
     __slots__ = ('_color', '_coverage', '_thickness', '_wetness', '_grip', '_skip', '_runny', '_wet', '_wait')
-    _FIELDS = ('color', 'coverage', 'thickness', 'wetness', 'grip')      # массивы есть всегда; `пропуск` и `текучая` — по надобности
+    _FIELDS = ('color', 'coverage', 'thickness', 'wetness', 'grip')      # the arrays are always there; `skip` and `runny` — as needed
     _ALL = _FIELDS + ('skip', 'runny')
-    _EMPTY = {'skip': 1.0, 'runny': 0.0}                          # чем полон массив по надобности, пока в него не писали
+    _EMPTY = {'skip': 1.0, 'runny': 0.0}                          # what the array by need is full of until something is written into it
 
     color, coverage, thickness, wetness, grip = (_field_layer(p_) for p_ in _FIELDS)
-    runny = _field_layer('runny', True, """К4: (В,Ш) — след текучей кисти (поле мазка "level"): насколько её ворс доставал до холста в этом месте (0 — не
-        было её); None, пока текучих ходов в слое не было. По нему сырые текучие ходы находят друг друга и смыкаются.""")
-    skip = _field_layer('skip', True, """П. 10, инструмент 3: (В,Ш,3) — пропуск света не кроющей краской слоя (1 — её нет); None, пока такой краски в слое не было.""")
+    runny = _field_layer('runny', True, """K4: (H,W) — the track of a fluid brush (the field of a pass "level"): how far its pile reached the canvas in this place (0 — there was
+        none of it); None while there have been no fluid passes in the layer. By it the wet fluid passes find each other and close up.""")
+    skip = _field_layer('skip', True, """Item 10, instrument 3: (H,W,3) — the passing of light through the non-covering paint of a layer (1 — there is none of it); None while there has been no such paint in the layer.""")
 
     def __init__(self, height, width, shared=False):
-        """общая=True — массивы в общей памяти: их пишут и процессы счёта мазков (`ядра.py`)."""
-        zero = lambda shape: Tiles(shape, shared=shared)      # 2в: поля — плитками (`плитки.py`), на ядрах — в общей памяти
+        """shared=True — the arrays are in shared memory: the processes that count the passes write them too (`cores.py`)."""
+        zero = lambda shape: Tiles(shape, shared=shared)   # 2v: the fields — in tiles (`tiles.py`), on the cores — in shared memory
         self.color = zero((height, width, 3))
         self.coverage = zero((height, width))
         self.thickness = zero((height, width))
@@ -205,7 +205,7 @@ class Layer:
         self.grip = zero((height, width))
 
     def __getstate__(self):
-        return {p_: getattr(self, p_) for p_ in self._ALL}      # без `_ждать`: очередь мазков — этого процесса
+        return {p_: getattr(self, p_) for p_ in self._ALL}   # without `_wait`: the queue of passes — of this process
 
     def __setstate__(self, d_):
         for p_, a in d_.items():
@@ -214,9 +214,9 @@ class Layer:
 
 
 def _write_png(path, height, width, channels, bands, text=None):
-    """Свой писатель PNG 16 бит (Pillow не пишет 16-битный RGB/RGBA).
-    полосы — генератор массивов uint16 (строк, ширина, каналов). текст — {ключ: значение} ASCII: куски tEXt (М-10: мм на
-    уровень серого у карт толщины и высот); пиксели от них не меняются."""
+    """An own writer of a 16-bit PNG (Pillow does not write a 16-bit RGB/RGBA).
+    bands — a generator of arrays of uint16 (rows, width, channels). text — {key: value} ASCII: the pieces of tEXt (M-10: mm per
+    level of grey at the maps of thickness and heights); the pixels do not change from them."""
     type_ = {1: 0, 2: 4, 3: 2, 4: 6}[channels]
 
     def piece(name, data):
@@ -236,7 +236,7 @@ def _write_png(path, height, width, channels, bands, text=None):
             p_ = np.ascontiguousarray(p_, dtype=np.uint16).reshape(p_.shape[0], width * channels)
             b_ = p_.astype('>u2').view(np.uint8).reshape(p_.shape[0], width * bpp)
             journal_rows = np.empty((b_.shape[0], b_.shape[1] + 1), np.uint8)
-            journal_rows[:, 0] = 1                                   # фильтр Sub
+            journal_rows[:, 0] = 1   # the Sub filter
             journal_rows[:, 1:bpp + 1] = b_[:, :bpp]
             journal_rows[:, bpp + 1:] = b_[:, bpp:] - b_[:, :-bpp]
             d_ = compression.compress(journal_rows.tobytes())
@@ -249,9 +249,9 @@ def _write_png(path, height, width, channels, bands, text=None):
 
 
 def _along_order(f, pieces, n):
-    """М-9: f(*кусок) для каждого куска — в n потоках (numpy отпускает GIL), ответы — по порядку кусков; вперёд считается
-    не больше n + 1 кусков (память — как у n + 1 полос). n = 1 — по одному в этом потоке, как прежде. Пока вызывающий
-    сжимает готовую полосу, потоки считают следующие: файл тот же байт в байт — сжатие идёт по порядку, одним потоком."""
+    """M-9: f(*piece) for every piece — in n threads (numpy releases the GIL), the answers — in the order of the pieces; ahead are counted
+    not more than n + 1 pieces (the memory — as at n + 1 bands). n = 1 — one at a time on this thread, as before. While the caller
+    compresses a ready band, the threads count the next ones: the file is the same byte for byte — the compression goes in order, on one thread."""
     if n <= 1:
         for k_ in pieces:
             yield f(*k_)
@@ -269,7 +269,7 @@ def _along_order(f, pieces, n):
 
 
 class _Compressed:
-    """М-9: поле .npy, уже сжатое (`_сжать_npy`): куски deflate, crc32 и длина несжатого."""
+    """M-9: a field of .npy, already compressed (`_compress_npy`): the pieces of deflate, the crc32 and the length of the uncompressed one."""
     __slots__ = ('pieces', 'crc', 'length', '_z')
 
     def __init__(self):
@@ -284,8 +284,8 @@ class _Compressed:
 
 
 def _compress_npy(a):
-    """М-9: массив -> `_Сжатое`: .npy (`np.lib.format.write_array`) тем же deflate, что пишет zipfile в ZIP_DEFLATED
-    (уровень по умолчанию, сырой поток) — в своём потоке, пока прочие поля пишутся. zlib отпускает GIL."""
+    """M-9: an array -> `_Compressed`: a .npy (`np.lib.format.write_array`) with the same deflate that zipfile writes at ZIP_DEFLATED
+    (the default level, a raw stream) — on its own thread while the other fields are being written. zlib releases the GIL."""
     with_ = _Compressed()
     with_._z = zlib.compressobj(zlib.Z_DEFAULT_COMPRESSION, zlib.DEFLATED, -15)
     np.lib.format.write_array(with_, np.asanyarray(a), allow_pickle=False)
@@ -296,12 +296,12 @@ def _compress_npy(a):
 
 
 class _Give:
-    """Вместо сжимателя записи zipfile: при закрытии отдаёт готовые сжатые байты."""
+    """Instead of the compressor of a zipfile record: on closing it gives out the ready compressed bytes."""
     def __init__(self, pieces):
         self._pieces = pieces
 
-    def compress(self, data):          # не зовётся: в запись пишется уже сжатое
-        raise RuntimeError('М-9: запись поля уже сжата')
+    def compress(self, data):   # not called: the record is written already compressed
+        raise RuntimeError('M-9: the field of the record is already compressed')
 
     def flush(self):
         k_, self._pieces = self._pieces, []
@@ -309,8 +309,8 @@ class _Give:
 
 
 def _fit_compressed(f, ready):
-    """М-9: в открытую запись zipfile — уже сжатое поле. Внутренности записи у zipfile CPython не на виду: если они не те,
-    что ждём (другая версия Python), — False, и поле пишется прежним путём (то же, только дольше)."""
+    """M-9: into an open zipfile record — an already compressed field. The internals of a record are not in view in zipfile of CPython: if they are not the
+    ones we expect (another version of Python) — False, and the field is written the former way (the same, only longer)."""
     if not (isinstance(ready, _Compressed) and type(getattr(f, '_compressor', None)) is _TYPE_COMPRESSION
             and getattr(f, '_crc', None) == 0 and getattr(f, '_file_size', None) == 0 and getattr(f, '_compress_size', None) == 0):
         return False
@@ -326,17 +326,17 @@ def v_16(gamma01):
 
 
 class Snapshot:
-    """Снимок холста для `Холст.откатить` (п. 11б): список слоёв, счётчик сидов, что на кистях, и прежние пиксели
-    всех слоёв там, куда с тех пор писали. Пиксели копируются не сразу, а перед каждой записью (мазок, сушка, схват,
-    `вписать`) — только тронутый прямоугольник: снимок всего холста ничего не стоит, пока по холсту не пишут."""
+    """A snapshot of the canvas for `Canvas.rollback` (item 11b): the list of the layers, the counter of the seeds, what is on the brushes, and the former pixels
+    of all the layers where something has been written since. The pixels are not copied at once but before every write (a pass, the drying, the setting,
+    `write_in`) — only the touched rectangle: a snapshot of the whole canvas costs nothing while nothing is written on the canvas."""
     __slots__ = ('canvas', 'number', 'names', 'removed', 'counter', 'seeds', 'brushes', 'at_once', 'records', 'senior', 'journal',
                  'hints', 'mixes', 'tapes', 'hand', '__weakref__')
 
 
 class _Layers(Mapping):
-    """`Холст.слои` — только чтение: правка мимо журнала молча разводила бы лист и повтор (1в)."""
-    ERROR = ('Холст.слои — только чтение: убрать слой — х.убрать_слой(имя), порядок — х.порядок_слоёв([имена снизу '
-              'вверх]) (оба пишут строку в журнал); посмотреть без слоя — х.взгляд(…, без=[имя]), х.виды(…, без=[имя])')
+    """`Canvas.layers` — read only: an edit past the journal would silently part the sheet and the replay (1v)."""
+    ERROR = ('Canvas.layers is read only: to take a layer away — h.remove_layer(name), the order — h.layer_order([names from the bottom '
+              'up]) (both write a row into the journal); to look without a layer — h.view(…, without=[name]), h.views(…, without=[name])')
     __slots__ = ('_d_',)
 
     def __init__(self, d_):
@@ -366,19 +366,19 @@ class _Layers(Mapping):
 
 
 class Emptystroke(UserWarning):
-    """Е-7: мазок не оставил следа — с причиной."""
+    """E-7: the pass has left no trace — with a reason."""
 
 
 class Row(np.ndarray):
-    """М-2+М-4-2: ответ `х.взгляд` — тот же массив uint8 (вид, не копия) и поле `подсказки`: тексты подсказок, новых с
-    прошлой выдачи (`Подсказки.новые`); пусто — новых нет или подсказки выключены. У ответа `х.сетка` — и `укладка` (М-6)."""
+    """M-2+M-4-2: the answer of `h.view` — the same array of uint8 (a view, not a copy) and the field `hints`: the texts of the hints that are new since
+    the last output (`Hints.new`); empty — there are no new ones or the hints are switched off. At the answer of `h.grid` — `layout` too (M-6)."""
     hints = ()
     laying = None
 
 
 class Saved:
-    """М-2+М-4-2: ответ `х.сохранить` — путь, мазков в холсте (`счётчик`), `подсказки`: новые с прошлой
-    выдачи и `сводка` (Св-1) — сводка этапа строкой, пустая — в этапе мазков нет или подсказки выключены."""
+    """M-2+M-4-2: the answer of `h.save` — the path, the passes in the canvas (`counter`), `hints`: the new ones since the last
+    output and `summary` (Sv-1) — the summary of the stage as a string, empty — there are no passes in the stage or the hints are switched off."""
     __slots__ = ('path', 'counter', 'hints', 'summary')
 
     def __init__(self, path, counter, hints, summary=''):
@@ -386,11 +386,11 @@ class Saved:
 
     def __repr__(self):
         return (f'Saved({os.fspath(self.path) if isinstance(self.path, (str, os.PathLike)) else self.path!r}, '
-                f'мазков {self.counter}' + ''.join(f'\n  {t_}' for t_ in self.hints) + ')')
+                f'passes {self.counter}' + ''.join(f'\n  {t_}' for t_ in self.hints) + ')')
 
 
 class _Eye:
-    """5б: вызов глаза или мерки — в счёт подсказок (С4); внутри него вывод холста целиком не считается."""
+    """5b: a call of the eye or of a measure — into the count of the hints (C4); inside it the output of the canvas whole does not count."""
     __slots__ = ('h_', 'name')
 
     def __init__(self, h_, name):
@@ -409,8 +409,8 @@ class _Eye:
 
 
 def _find_journal(record, path_npz):
-    """М-10 (а): журнал, названный в `<.npz>.путь_журнала` — рядом с файлом (тем же относительным путём, папку можно переносить), иначе
-    по полному пути. Нет ни того, ни другого — None (ошибка — словами при чтении, `Холст._путь_журнала`)."""
+    """M-10 (a): the journal named in `<.npz>.journal_path` — next to the file (by the same relative path, the folder can be moved), otherwise
+    by the full path. Neither of the two — None (the error — in words at reading, `Canvas._journal_path`)."""
     if not isinstance(path_npz, (str, os.PathLike)):
         return None
     nearby = os.path.join(os.path.dirname(os.path.abspath(path_npz)), record.get('nearby', ''))
@@ -421,8 +421,8 @@ def _find_journal(record, path_npz):
 
 
 def _to_save(path_journal, path_npz, counter):
-    """М-10 (а): байт конца строки {"saved": <этот файл>, "counter": счётчик} в журнале, если после неё в журнале есть
-    ещё строки (лист писался дальше этого сохранения) — читать его надо до неё; иначе None (журнал как есть)."""
+    """M-10 (a): the byte of the end of a line {"saved": <this file>, "counter": the counter} in the journal, if there are
+    more lines in the journal after it (the sheet was written on past this saving) — it must be read up to it; otherwise None (the journal as it is)."""
     name = os.path.basename(os.fspath(path_npz))
     end, spot = None, 0
     with open(path_journal, 'rb') as f:
@@ -439,7 +439,7 @@ def _to_save(path_journal, path_npz, counter):
 
 
 def _hand_along_handle(journal=None):
-    """Рм-3: рука холста по `рука.json` (модуль `рука/` рядом с `кисть/`); None — файла или модуля нет."""
+    """Rm-3: the hand of the canvas by `hand.json` (the module `hand/` next to `brush/`); None — there is no file or no module."""
     try:
         from hand.live import Canvashand
     except ImportError:
@@ -448,60 +448,60 @@ def _hand_along_handle(journal=None):
 
 
 class Canvas:
-    measure = True     # 3г (К-1): мазок отвечает замером следа (`ответ.Ответ`); False — только прямоугольником (`Холст(…, замер=)`)
+    measure = True     # 3g (K-1): a pass answers with a measure of the trace (`Answer`); False — only with a rectangle (`Canvas(…, measure=)`)
 
     def __init__(self, width, height, ground=(150, 141, 126), px_on_mm=None, grain=None, journal=None, seed=0, cores=None, measure=True,
                  hints=None):
-        """ядра (Е-1) — сколько процессов считают мазки этого холста: мазки, чьи прямоугольники не пересекаются, идут разом,
-        итог (все поля слоёв, кисти, журнал) — бит в бит как на одном; None — `KIST_CORES` или ядра машины, не больше 16;
-        1 — всё в этом процессе, как прежде. Мазок на ядрах досчитывается позже вызова: `мазок` отвечает отложенным
-        ответом, а любое чтение холста, слоя или кисти сперва досчитывает мазки (`досчитать`, `кисть/ядра.py`).
-        журнал (А-1) — путь файла .jsonl: каждый мазок, снятие, сушка, схват, вытирание и набор кисти пишут в него
-        строку сами, в том виде, в каком её читает `кисть.повтор` (`кисть/журнал.py`); первая строка — холст. Файл
-        пишется заново. Откат снимка обрезает и журнал. None — журнала нет.
-        px_на_мм — масштаб холста (п. 9): нужен, если ширина или шаг кисти заданы в миллиметрах
-        (`Кисть(..., ширина_мм=, шаг_мм=)`); None — кисть только в пикселях, как раньше.
-        зерно (п. 5б) — рельеф грунта, переплетение нитей: (шаг нити в мм, глубина в толщинах плёнки[, сид]) — нужен
-        `px_на_мм`; None — грунт гладкий, всё как раньше.
-        сид (А-9) — сид листа: мазок без своего сида берёт сид из листа, этапа и объекта (`пометка`) и своих точек, а
-        не из номера мазка — вставка или удаление мазка не меняет сиды других (`сид_мазка`).
-        замер (3г, К-1) — мазок отвечает замером следа (`ответ.Ответ`: цвет, закрыто, просветы, ширина, сырое, разрывы,
-        край); False (или `х.замер = False` на время пачки) — только прямоугольник, как раньше: счёт на 5–10 % быстрее.
-        На пиксели, кисть и журнал не влияет.
-        подсказки (5б) — подсказки по ходу: строка `подсказка: <факт> — под рукой: <инструменты>` в stderr (`Подсказка`)
-        на границе (пометка, сохранить, закрыть, конец процесса); None — по окружению `KIST_HINTS` (0 — нет), иначе
-        включены; False — нет. Память — `<журнал>.подсказки.json`. На пиксели, кисть и журнал не влияет (`х.подсказки`)."""
+        """cores (E-1) — how many processes count the passes of this canvas: passes whose rectangles do not intersect go at once,
+        the result (all the fields of the layers, the brushes, the journal) — bit for bit as on one; None — `KIST_CORES` or the cores of the machine, not more than 16;
+        1 — everything in this process, as before. A pass on the cores is counted later than the call: `stroke` answers with a deferred
+        answer, and any reading of the canvas, of a layer or of a brush first counts the passes up (`wait_done`, `brush/cores.py`).
+        journal (A-1) — the path of a .jsonl file: every pass, removal, drying, setting, wiping and loading of a brush write a line
+        into it themselves, in the form in which `brush.replay` reads it (`brush/journal.py`); the first line — the canvas. The file
+        is written anew. The rollback of a snapshot cuts the journal too. None — there is no journal.
+        px_on_mm — the scale of the canvas (item 9): needed if the width or the step of the brush are given in millimetres
+        (`Brush(..., width_mm=, step_mm=)`); None — the brush only in pixels, as before.
+        grain (item 5b) — the relief of the ground, the interweaving of the threads: (the step of a thread in mm, the depth in thicknesses of the film[, seed]) — needs
+        `px_on_mm`; None — the ground is smooth, everything as before.
+        seed (A-9) — the seed of the sheet: a pass without its own seed takes the seed from the sheet, the stage and the subject (`mark`) and its points, and
+        not from the number of the pass — an insertion or a removal of a pass does not change the seeds of the others (`pass_seed`).
+        measure (3g, K-1) — a pass answers with a measure of the trace (`Answer`: the colour, the covered, the gaps, the width, the wet, the breaks,
+        the edge); False (or `h.measure = False` for the time of a batch) — only the rectangle, as before: the counting is 5–10 % faster.
+        It does not affect the pixels, the brush or the journal.
+        hints (5b) — the hints along the way: the line `подсказка: <fact> — под рукой: <инструменты>` in stderr (`Hint`)
+        at a border (mark, save, close, the end of the process); None — by the environment `KIST_HINTS` (0 — none), otherwise
+        on; False — no. The memory — `<journal>.hints.json`. It does not affect the pixels, the brush or the journal (`h.hints`)."""
         self.measure = bool(measure)
         self.width = int(width)
         self.height = int(height)
         self.ground_srgb = tuple(float(v) for v in ground)
         self.ground = to_linear(ground).astype(np.float32)
-        self._layers = {}           # имя -> Слой, по порядку создания: первый — нижний; снаружи — `слои`, только чтение
+        self._layers = {}   # name -> Layer, in the order of creation: the first — the bottom one; outside — `layers`, read only
         self._counter = 0
         self.seed = int(seed)
-        self._stage = self._subject = None   # от последней `пометка`: сид мазка без своего (А-9)
-        self._replays = {}        # А-9: сколько мазков с теми же этапом, объектом и точками уже легло; None — счёта нет
-                                  # (повтор журнала без "seeds": "tree": сиды от номера строки, `.npz` — прежний)
+        self._stage = self._subject = None   # from the last `mark`: the seed of a pass that has none of its own (A-9)
+        self._replays = {}        # A-9: how many passes with the same stage, subject and points have already landed; None — no counting
+                                  # (a replay of a journal without "seeds": "tree": the seeds from the number of the row, a `.npz` — the former one)
         self.px_on_mm = None if px_on_mm is None else float(px_on_mm)
-        # участок (п. 9): массивы — прямоугольник холста с углом (x0, y0); координаты везде — холста целиком
+   # the cut (item 9): the arrays — a rectangle of the canvas with the corner (x0, y0); the coordinates everywhere — of the whole canvas
         self.x0 = self.y0 = 0
         self.full_width, self.full_height = self.width, self.height
-        self._snapshots = []         # п. 11б: живые снимки (слабые ссылки) — им копия пикселей перед каждой записью
-        self.grain = None         # п. 5б: (шаг нити, мм; глубина в толщинах плёнки; сид) или None
+        self._snapshots = []         # item 11b: the live snapshots (weak references) — they get a copy of the pixels before every write
+        self.grain = None         # item 5b: (the step of a thread, mm; the depth in thicknesses of the film; the seed) or None
         self._grain = None
         if grain is not None:
             if self.px_on_mm is None:
-                raise ValueError('зерно: шаг нити задан в мм — холсту нужен px_на_мм')
+                raise ValueError('grain: the step of the thread is given in mm — the canvas needs px_on_mm')
             step, depth, seed = (tuple(grain) + (0,))[:3]
             self.grain = (float(step), float(depth), int(seed))
             self._grain = Grain(float(step) * self.px_on_mm, float(depth) * _GRAIN[0], int(seed))
         self.journal = None
-        self._outside_journal = False  # копия холста в другом процессе: её мазки в журнал не попадают
-        self._core_count = None if cores is None else int(cores)   # 2б: None — решится первым мазком (`ядра.число_ядер`)
-        self._cores = None          # очередь мазков на ядрах (`ядра.Ядра`); заводится первым мазком
+        self._outside_journal = False  # a copy of the canvas in another process: its passes do not get into the journal
+        self._core_count = None if cores is None else int(cores)   # 2b: None — it will be decided by the first pass (`cores.core_count`)
+        self._cores = None   # the queue of passes on the cores (`cores.Cores`); it is started by the first pass
         if self._core_count is not None and self._core_count < 1:
-            raise ValueError('ядра: число процессов от 1')
-        self._hand = _hand_along_handle() if journal is not None else None     # Рм-3: рука.json — до заголовка журнала
+            raise ValueError('cores: the number of processes from 1')
+        self._hand = _hand_along_handle() if journal is not None else None   # Rm-3: hand.json — before the header of the journal
         if journal is not None:
             from .journal import Journal
             self.journal = Journal(journal, self)
@@ -513,27 +513,27 @@ class Canvas:
 
     @property
     def hints(self):
-        """5б: подсказки по ходу (`кисть/подсказки.py`) — что сказано и что ждёт: `print(х.подсказки)`; выключить —
-        `х.подсказки.выключить()` или один вид `х.подсказки.выключить('series')`."""
+        """5b: the hints along the way (`brush/hints.py`) — what has been said and what waits: `print(h.hints)`; to switch off —
+        `h.hints.off()` or one kind `h.hints.off('series')`."""
         p_ = self.__dict__.get('_hints')
         return _WITHOUT_HINTS if p_ is None else p_
 
     def _p_(self):
-        """Подсказки, если они слушают этот холст сейчас (не участок, не проба, не повтор), иначе None."""
+        """The hints, if they are listening to this canvas now (not a cut, not a probe, not a replay), otherwise None."""
         p_ = self.__dict__.get('_hints')
         return None if p_ is None or p_.quietly(self) else p_
 
     def _taken(self, name):
-        """Св-1: позван инструмент, что стоит «под рукой» у подсказок (глаза считает `_Глаз`)."""
+        """Sv-1: the instrument that stands "at hand" by the hints has been called (the eye is counted by `_Eye`)."""
         p_ = self._p_()
         if p_ is not None and not self.__dict__.get('_in_eye'):
             p_.called(name)
 
     def summary(self, stage=None):
-        """Св-1: сводка этапа строками (не больше 12): мазков и прочитанных ответов, рваные, просветы, тон следа от названного,
-        невидимые под верхним слоем, без следа, самое однообразное место рамкой, подсказки, чьих инструментов не звали.
-        этап — имя; None — этап, что пишется сейчас. Ответ — строка с `.числа`; пустая — мазков в этапе нет или подсказки
-        выключены. Сама печатается на `сохранить` и смене этапа пометкой. Только читает."""
+        """Sv-1: the summary of the stage in lines (not more than 12): the passes and the answers read, the ragged ones, the gaps, the tone of the trace from the named one,
+        the invisible under the top layer, the ones without a trace, the most monotonous place with a frame, the hints whose instruments have not been called.
+        stage — a name; None — the stage that is being written now. The answer — a string with `.numbers`; empty — there are no passes in the stage or the hints are
+        switched off. It prints itself at `save` and at a change of the stage by a mark. It only reads."""
         from .summary import Summary
         self._border()
         p_ = self._p_()
@@ -545,21 +545,21 @@ class Canvas:
         return _Eye(self, name)
 
     def mark(self, text='', stage=None, subject=None, intention=None, **more):
-        """А-6: строка-пометка журнала {"mark": текст, "stage", "object", "intent", …}: начало этапа или объекта. Этап и
-        объект пометки идут полями "stage" и "object" во все строки после неё, пока их не сменит следующая пометка
-        (у мазка, снятия и заметки можно дать свои). ещё — любые поля JSON (замысел, мерка). Повтор строку не исполняет."""
+        """A-6: a row-mark of the journal {"mark": the text, "stage", "object", "intent", …}: the beginning of a stage or of a subject. The stage and the
+        subject of a mark go as the fields "stage" and "object" into all the lines after it until the next mark changes them
+        (at a pass, a removal and a note you can give your own). more — any fields of JSON (the intention, the measure). The replay does not execute the row."""
         was = (self._stage, self._subject)
         if stage is not None:
             self._stage = stage
         if subject is not None:
             self._subject = subject
         if self.__dict__.get('_hand') is not None:
-            self._hand.mark()                       # Рм-3: новый этап или объект — пауза руки
+            self._hand.mark()   # Rm-3: a new stage or subject — the hand pauses
         p_ = self._p_()
         if p_ is not None and (p_._first or was != (self._stage, self._subject)):
             if was[0] != self._stage:
-                self._border()                        # Св-1: сводка прежнего этапа — по досчитанным мазкам
-            p_.mark(self, text, stage, subject, was[0])       # 5б: смена этапа или объекта — граница подсказок
+                self._border()   # Sv-1: the summary of the former stage — by the passes counted up
+            p_.mark(self, text, stage, subject, was[0])   # 5b: a change of the stage or of the subject — a border of the hints
         zh_ = self._writes()
         if zh_ is None:
             return
@@ -571,24 +571,24 @@ class Canvas:
         d_ = zh_._intention({'mark': str(text)}, intention=intention)
         for k_, v in more.items():
             if k_ in d_:
-                raise ValueError(f'пометка: поле {k_} уже есть')
+                raise ValueError(f'mark: the field {k_} is already there')
             d_[k_] = to_json(v)
         zh_.line(d_)
 
     def note(self, what, stage=None, subject=None):
-        """А-6, К-11: строка {"note": что} — что угодно JSON: отвергнутые варианты, замеры до и после, что увидел на
-        кропе и что поменял. Повтор её пропускает; `кисть.повтор --list` показывает."""
+        """A-6, K-11: the row {"note": what} — anything of JSON: the rejected variants, the measures before and after, what was seen on
+        the crop and what was changed. The replay skips it; `python -m brush.replay --list` shows it."""
         zh_ = self._writes()
         if zh_ is not None:
             from .journal import to_json
             zh_.line(zh_._intention({'note': to_json(what)}, stage, subject))
 
-    # ------------------------------------------------------------------ ядра
+   # ------------------------------------------------------------------ cores
     def _queue(self):
-        """Очередь мазков на ядрах (`ядра.Ядра`) или None — холст считает сам: ядро одно, холст — участок или копия в
-        процессе-потомке. Заводится первым мазком."""
+        """The queue of passes on the cores (`cores.Cores`) or None — the canvas counts itself: one core, the canvas — a cut or a copy in a
+        child process. It is started by the first pass."""
         ya = self.__dict__.get('_cores')
-        if ya is not None and ya.h_ is not self:        # холст собран копией полей другого (`__dict__.update`): очередь — не его
+        if ya is not None and ya.h_ is not self:   # the canvas has been assembled by a copy of the fields of another (`__dict__.update`): the queue — not its own
             ya = self._cores = None
         if ya is not None:
             if ya.pid == os.getpid():
@@ -607,12 +607,12 @@ class Canvas:
         return self._cores
 
     def in_child(self):
-        """Холст с очередью оказался в процессе-потомке (fork): очередь — родителя, слои — в общей с ним памяти. Перед
-        записью потомок берёт слои себе (копией) и считает сам, на одном ядре: родителю его мазки не видны, как и прежде."""
+        """The canvas with a queue has turned out in a child process (fork): the queue — of the parent, the layers — in memory shared with it. Before
+        a write the child takes the layers to itself (by a copy) and counts itself, on one core: its passes are not seen by the parent, as before."""
         ya = self._cores
         if ya._waiting:
-            raise RuntimeError('холст в процессе-потомке: при ветвлении у родителя были недосчитанные мазки — до '
-                               'ветвления звать х.досчитать()')
+            raise RuntimeError('the canvas in a child process: at the branch the parent had passes not counted up — before '
+                               'the branch call h.wait_done()')
         self._cores, self._core_count = None, 1
         for with_ in self._layers.values():
             with_._wait = None
@@ -622,10 +622,10 @@ class Canvas:
                     setattr(with_, '_' + field, a.own_paint() if isinstance(a, Tiles) else np.array(a))
 
     def _border(self, writing=False):
-        """Перед тем, что читает или меняет холст мимо мазка: мазки очереди досчитаны. пишу=True — и в процессе-потомке
-        слои свои (`_в_потомке`)."""
+        """Before what reads or changes the canvas past a pass: the passes of the queue are counted up. writing=True — and in a child process
+        the layers are its own (`_in_child`)."""
         r_ = self.__dict__.get('_hand')
-        if r_ is not None and r_.waits:                   # Рм-4: дорисовка руки — до чтения и до правки мимо мазка
+        if r_ is not None and r_.waits:   # Rm-4: the finishing of the hand — before a reading and before an edit past a pass
             r_.examine(self)
         ya = self.__dict__.get('_cores')
         if ya is None or ya.h_ is not self:
@@ -636,19 +636,19 @@ class Canvas:
             self.in_child()
 
     def compute(self):
-        """Е-1: досчитать мазки, что ещё считаются на ядрах. Холст, слои и кисти делают это сами перед любым чтением
-        (`картинка`, `х.слои[…].толщина`, `проба`, `сохранить`, сушка, `кисть.копия()`…); звать самому — перед замером
-        времени, перед ветвлением процесса и если держишь массив слоя, взятый до мазков (он досчитанного не ждёт)."""
+        """E-1: to count up the passes that are still being counted on the cores. The canvas, the layers and the brushes do this themselves before any reading
+        (`picture`, `h.layers[…].thickness`, `probe`, `save`, the drying, `brush.copy()`…); to call it yourself — before a measure of
+        the time, before a branch of the process and if you hold an array of a layer taken before the passes (it does not wait for the counted up one)."""
         self._border()
 
     def close(self):
-        """Досчитать мазки и остановить процессы счёта (заведутся снова со следующим мазком); журнал — закрыть."""
+        """To count up the passes and to stop the processes of counting (they will be started again by the next pass); the journal — to close."""
         ya = self.__dict__.get('_cores')
         if ya is not None and ya.h_ is self and ya.pid == os.getpid():
             ya.close()
         p_ = self._p_()
         if p_ is not None:
-            p_.relief(self)                       # М-2: холст досчитан
+            p_.relief(self)   # M-2: the canvas is counted up
             p_.border(self)
         if getattr(self, 'journal', None) is not None:
             self.journal.close()
@@ -1608,7 +1608,7 @@ class Canvas:
         tapes.append(l_)
         p_ = self._p_()
         if p_ is not None:
-            p_.tape_band(self, l_.name, mask)          # С22: кромка ленты — в факт «прямота»
+            p_.tape_band(self, l_.name, mask)          # С22: кромка ленты — в fact «прямота»
         return l_
 
     def remove_tape(self, name=None, stage=None, subject=None, intention=None):
@@ -2183,7 +2183,7 @@ class Canvas:
     def manner(self, region=None, sample=None, region_sample=None, px_on_mm_sample=None, subject=None, stage=None,
                layer=None, journal=None, light=True, window=8.0, path=None, without=None, until=None):
         """К-4: мерка манеры области по картинке — палитра и замесы, разброс тона и цвета в пятне, края жёсткие и
-        мягкие, направления и крупность фактуры; мазки — по журналу; с `образец` — его мерка той же линейкой и разница.
+        мягкие, направления и крупность factуры; мазки — по журналу; с `образец` — его мерка той же линейкой и разница.
         Подробно — `кисть.манера`."""
         from .manner import manner
         with self._eye('manner'):
