@@ -1741,48 +1741,48 @@ def _column(V, x, y, W):
 
 
 def _clump_zone(com, D, Xl, Yl, u, bh, bw, W, V):
-    """П. 21: где кисть, уходя с холста, оставила ком — пиксели прямоугольника мазка (маска): последняя `_КОМ[5]` ширины
-    следа (по холсту, от места, где кончилось его тело, и всё, что дальше) и ряды пути, где лёг сгусток срыва (`ком`,
-    (N, nm)). Тело хода в зону не входит. Пряди — следы самих волосков (`Xл`, `Yл` — где шёл волосок на каждом шаге,
-    `u` — его место поперёк кисти, px): на кривом конце прядь гнётся вместе с бороздой. Ответ: None или (y0, x0, маска,
-    прядь, путь) — окно конца хода в прямоугольнике мазка, зона в нём и для каждого пикселя окна — номер пряди (-1 — волосок
-    здесь не шёл) и путь вдоль неё, px (ноль — где кончилось тело следа)."""
+    """Item 21: where the brush, leaving the canvas, has left a clot — the pixels of the rectangle of the pass (the mask): the last `_COM[5]` of the width
+    of the trace (by the canvas, from the place where its body has ended, and everything beyond) and the rows of the path where a clot of the break-off has landed (`com`,
+    (N, nm)). The body of the stroke does not enter the zone. The strands — the traces of the hairs themselves (`Xl`, `Yl` — where a hair went at every step,
+    `u` — its place across the brush, px): at a curved end a strand bends together with the groove. The answer: None or (y0, x0, the mask,
+    the strand, the path) — the window of the end of the stroke in the rectangle of the pass, the zone in it and for every pixel of the window — the number of the strand (-1 — a hair
+    has not gone here) and the path along it, px (zero — where the body of the trace has ended)."""
     paints = D.sum(axis=1) + com.sum(axis=1)
     if not paints.any():
         return None
-    posl = int(np.nonzero(paints >= 0.25 * np.median(paints[paints > 0.0]))[0][-1])           # где кончается тело следа: дальше — только усы прядей
+    posl = int(np.nonzero(paints >= 0.25 * np.median(paints[paints > 0.0]))[0][-1])   # where the body of the trace ends: further — only the whiskers of the strands
     clots = com.any(axis=1)
     if _column(V, Xl[posl].mean(), Yl[posl].mean(), W) <= CH_._COM[9]:
-        return None                                                                          # столба у конца нет (кисть поднялась): оседать нечему, счёта нет
+        return None   # there is no column at the end (the brush has lifted): there is nothing to settle, there is no count
     xm, ym = Xl.mean(axis=1), Yl.mean(axis=1)
-    until = np.hypot(xm - xm[posl], ym - ym[posl])                                              # по холсту, не по пути: на смахивании пряди отстают и ложатся короче пути
+    until = np.hypot(xm - xm[posl], ym - ym[posl])   # by the canvas, not by the path: at a flick the strands lag and lie shorter than the path
     rows = (clots | (np.arange(len(paints)) > posl) | (until <= CH_._COM[5] * W)) & (paints > 0.0)
     iy, ix, r = np.rint(Yl[rows]).astype(np.intp), np.rint(Xl[rows]).astype(np.intp), int(np.ceil(CH_._COM[5] * W))
-    y0, y1 = max(min(int(iy.min()) - 2, int(ym[posl]) - r), 0), min(max(int(iy.max()) + 3, int(ym[posl]) + r + 2), bh)   # окно конца хода: счёт идёт только в нём
+    y0, y1 = max(min(int(iy.min()) - 2, int(ym[posl]) - r), 0), min(max(int(iy.max()) + 3, int(ym[posl]) + r + 2), bh)   # the window of the end of the stroke: the count goes only in it
     x0, x1 = max(min(int(ix.min()) - 2, int(xm[posl]) - r), 0), min(max(int(ix.max()) + 3, int(xm[posl]) + r + 2), bw)
     if y1 <= y0 or x1 <= x0:
         return None
     h, w = y1 - y0, x1 - x0
     zone = np.zeros((h, w), dtype=bool)
     zone[clamp(iy - y0, 0, h - 1), clamp(ix - x0, 0, w - 1)] = True
-    zone = (_neighbours(_neighbours(zone * 1.0)) > 0.0) | ((np.arange(x0, x1)[None, :] - xm[posl]) ** 2 + (np.arange(y0, y1)[:, None] - ym[posl]) ** 2 <= (CH_._COM[5] * W) ** 2)   # отсчёт ложится ядром в пиксель с лишним
-    # пряди окна: волосок красит пиксели своим номером и своим путём
-    owns = np.nonzero(rows | (until <= 1.25 * CH_._COM[5] * W))[0]                                # ряды пути у зоны: по ним меряется и толщина пряди рядом с комом
-    with_ = int(owns[0])                                                                         # путь волоска копится подряд — от первого такого ряда
-    through = max(int(max(len(u) - 1, 1) / max(u.max() - u.min(), 1e-6) + 1e-6), 1)   # волоски гуще пикселя — берётся каждый такой: шаг поперёк не шире 1 px, пропуски закрывают соседи
+    zone = (_neighbours(_neighbours(zone * 1.0)) > 0.0) | ((np.arange(x0, x1)[None, :] - xm[posl]) ** 2 + (np.arange(y0, y1)[:, None] - ym[posl]) ** 2 <= (CH_._COM[5] * W) ** 2)   # a sample lies with its kernel into a pixel beyond
+   # the strands of the window: a hair paints the pixels with its own number and its own path
+    owns = np.nonzero(rows | (until <= 1.25 * CH_._COM[5] * W))[0]   # the rows of the path at the zone: by them the thickness of a strand next to the clot is measured too
+    with_ = int(owns[0])   # the path of a hair is accumulated in a row — from the first such row
+    through = max(int(max(len(u) - 1, 1) / max(u.max() - u.min(), 1e-6) + 1e-6), 1)   # the hairs are denser than a pixel — every such one is taken: the step across is not wider than 1 px, the gaps are closed by the neighbours
     Xo, Yo, u = Xl[with_:, ::through], Yl[with_:, ::through], u[::through]
     path = np.concatenate([np.zeros((1, Xo.shape[1])), np.cumsum(np.hypot(np.diff(Xo, axis=0), np.diff(Yo, axis=0)), axis=0)])
     back_idx = np.nonzero(until[:posl + 1] <= 0.5 * CH_._COM[5] * W)[0][0]
     length = float(until[back_idx])
     forward = 0.0 if length <= 1.0 else ((Xl[posl, ::through] - xm[posl]) * (xm[posl] - xm[back_idx]) + (Yl[posl, ::through] - ym[posl]) * (ym[posl] - ym[back_idx])) / length
-    path = path - path[max(posl - with_, 0)][None, :] + forward                                    # ноль пути — поперёк хода у конца тела: на прямом ходу путь — это x
+    path = path - path[max(posl - with_, 0)][None, :] + forward   # the zero of the path — across the stroke at the end of the body: on a straight stroke the path is x
     if len(owns) < len(Xo):
         Xo, Yo, path = Xo[owns - with_], Yo[owns - with_], path[owns - with_]
     jy, jx = np.rint(Yo).astype(np.intp) - y0, np.rint(Xo).astype(np.intp) - x0
     here = (jy >= 0) & (jy < h) & (jx >= 0) & (jx < w)
     where = jy[here] * w + jx[here]
-    S = np.stack([np.bincount(where, weights=q, minlength=h * w) for q in (None, np.broadcast_to(u[None, :], Xo.shape)[here], path[here])], axis=-1).reshape(h, w, 3)   # сколько отсчётов легло в пиксель, сумма их мест поперёк кисти и пути
-    holes = S[..., 0] == 0.0                                                                  # между отсчётами: прядь и путь — от соседей
+    S = np.stack([np.bincount(where, weights=q, minlength=h * w) for q in (None, np.broadcast_to(u[None, :], Xo.shape)[here], path[here])], axis=-1).reshape(h, w, 3)   # how many samples have landed in a pixel, the sum of their places across the brush and of the paths
+    holes = S[..., 0] == 0.0   # between the samples: the strand and the path — from the neighbours
     if holes.any():
         S = np.where(holes[..., None], _neighbours(S), S)
     exists = S[..., 0] > 0.0
@@ -1792,26 +1792,26 @@ def _clump_zone(com, D, Xl, Yl, u, bh, bw, W, V):
 
 
 def _accumulated(a, axis):
-    """Накопленная сумма вдоль оси с нулём впереди — для `_сумма_вдоль`."""
+    """The accumulated sum along an axis with a zero in front — for `_sum_along`."""
     c = np.zeros(a.shape[:axis] + (a.shape[axis] + 1,) + a.shape[axis + 1:])
     np.cumsum(a, axis=axis, out=c[(slice(None),) * axis + (slice(1, None),)])
     return c
 
 
 def _sum_along(c, k0, k1, axis):
-    """Сумма соседей от k0 до k1 (сдвиги, включительно) вдоль оси массива по его накопленной сумме `c` (`_накоплено`). За краем — ноль."""
+    """The sum of the neighbours from k0 to k1 (shifts, inclusively) along an axis of an array by its accumulated sum `c` (`_accumulated`). Beyond the edge — zero."""
     n = c.shape[axis] - 1
     i = np.arange(n)
     return np.take(c, clamp(i + k1 + 1, 0, n), axis=axis) - np.take(c, clamp(i + k0, 0, n), axis=axis)
 
 
 def _mean(a, R):
-    """Среднее по квадрату (2R+1)², за краем — ноль. `a` — (h, w)."""
+    """The mean over a square (2R+1)², beyond the edge — zero. `a` — (h, w)."""
     return _sum_along(_accumulated(_sum_along(_accumulated(a, 0), -R, R, 0), 1), -R, R, 1) / (2 * R + 1) ** 2
 
 
 def _neighbours(a):
-    """Сумма по квадрату 3×3 (за краем — ноль) по двум первым осям: счёт срезами, без накопленных сумм."""
+    """The sum over a 3×3 square (beyond the edge — zero) over the two first axes: a count by slices, without accumulated sums."""
     b = np.zeros((a.shape[0] + 2, a.shape[1] + 2) + a.shape[2:])
     b[1:-1, 1:-1] = a
     b = b[:-2] + b[1:-1] + b[2:]
@@ -1819,8 +1819,8 @@ def _neighbours(a):
 
 
 def _body(V):
-    """Толщина тела хода: медиана плёнки по краске (половина краски лежит тоньше), ком срезан на трёх медианах по
-    пикселям — тонкая дымка у кромки и сам ком её не сдвигают."""
+    """The thickness of the body of a stroke: the median of the film by the paint (half of the paint lies thinner), the clot is cut off at three medians by
+    pixels — a thin haze at the edge and the clot itself do not shift it."""
     p_ = V[V > 0.0]
     p_ = np.sort(np.minimum(p_, 3.0 * np.median(p_)))
     c = np.cumsum(p_)
@@ -1828,26 +1828,26 @@ def _body(V):
 
 
 def _settled(V, color, W, zone, one=False):
-    """П. 21: ком краски у конца хода оседает. Густая краска столбом не стоит: где свежая плёнка у конца хода (`зона`,
-    `_зона_кома`) легла комом (выше `_КОМ[8]` толщин тела: вал остановки — `_вал_конца`, сгусток отрыва и срыва — `Сгус`,
-    краска собранных в конце прядей), ком оплывает пологим валом вокруг места, где лёг. Счёт идёт по прядям — следам
-    волосков (`_зона_кома`: у каждого пикселя номер пряди и путь вдоль неё; на кривом конце прядь гнётся с бороздой): всё,
-    что у кома выше `_КОМ[6]` толщин своей пряди (борозды прядей идут сквозь вал), ложится
-    вдоль пряди валом с плавным спадом от места кома — `_КОМ[2]` толщин тела на ширину кисти: гребень там, где стоял ком,
-    к телу высота сходит без ступени. Вбок краска расходится только по соседним прядям своей полосы набора (не дальше
-    `_КОМ[12]` ширины кисти; чему там места нет — вдвое и вчетверо дальше): чужую полосу ком не красит. Выше `_КОМ[0]`
-    толщин тела (по плёнке без борозд — среднее на `_КОМ[3]` ширины кисти; гребень борозды — не выше `_КОМ[10]` этого)
-    вал не растёт — большой ком ложится шире; тонкая плёнка кома не держит — слой на ней не толще `_КОМ[1]` её толщин,
-    на дымку у кромки (тоньше `_КОМ[7]` тела), на голый грунт и из зоны конца краска не течёт. Чему места не нашлось —
-    остаётся в своей пряди. Краски столько же (сумма та же), цвет идёт с краской. Тело меряется у конца хода (окно зоны
-    с полем в половину `_КОМ[5]` ширины). Счёт — один проход: высота вала пряди находится делением пополам (`_КОМ[4]`
-    раз). Случайных чисел нет. Ответ: V, цвет (те же массивы, если кома нет)."""
+    """Item 21: a clot of paint at the end of a stroke settles. Thick paint does not stand as a column: where the fresh film at the end of the stroke (`zone`,
+    `_clump_zone`) has landed as a clot (above `_COM[8]` thicknesses of the body: the roll of the stop — `_ridge_end`, the clot of the tear-off and of the break-off — `Com`,
+    the paint of the strands gathered at the end), the clot flows down as a gentle roll around the place where it has landed. The count goes by the strands — the traces of
+    the hairs (`_clump_zone`: every pixel has the number of a strand and the path along it; at a curved end a strand bends with the groove): everything
+    that at the clot is above `_COM[6]` thicknesses of its own strand (the grooves of the strands go through the roll) lies
+    along the strand as a roll with a smooth fall from the place of the clot — `_COM[2]` thicknesses of the body per width of the brush: the crest where the clot has stood,
+    to the body the height goes without a step. Sideways the paint spreads only over the neighbouring strands of its own band of the set (not farther
+    than `_COM[12]` of the width of the brush; what has no place there — twice and four times farther): the clot does not paint another band. Above `_COM[0]`
+    thicknesses of the body (by the film without grooves — the mean over `_COM[3]` of the width of the brush; a crest of a groove — not above `_COM[10]` of that)
+    the roll does not grow — a big clot lies wider; a thin film does not hold a clot — the layer on it is not thicker than `_COM[1]` of its thicknesses,
+    on the haze at the edge (thinner than `_COM[7]` of the body), on the bare ground and out of the zone of the end the paint does not flow. What has not found a place —
+    stays in its own strand. The paint is the same amount (the sum is the same), the colour goes with the paint. The body is measured at the end of the stroke (the window of the zone
+    with a margin of half of `_COM[5]` of the width). The count — one pass: the height of the roll of a strand is found by dividing in half (`_COM[4]`
+    times). There are no random numbers. The answer: V, the colour (the same arrays, if there is no clot)."""
     K_ = CH_._COM
     if zone is None:
         return V, color
     V0, cvet0, (zy, zx, mask, P, Q), field = V, color, zone, int(round(0.5 * K_[5] * W))
     h, w = mask.shape
-    oy, ox = max(zy - field, 0), max(zx - field, 0)                                            # счёт — в окне конца хода с полем: тело меряется рядом с концом, начало длинного хода конца не меняет
+    oy, ox = max(zy - field, 0), max(zx - field, 0)   # the count — in the window of the end of the stroke with a margin: the body is measured next to the end, the beginning of a long stroke does not change the end
     V = V0[oy:zy + h + field, ox:zx + w + field]
     about = V[V > 0.0]
     if not len(about):
@@ -1856,13 +1856,13 @@ def _settled(V, color, W, zone, one=False):
     v, v_pryadi = V0[zy:zy + h, zx:zx + w], P >= 0
     mask = mask & v_pryadi
     com = mask & (v > K_[8] * body)
-    if not com.any():                                                                        # ком — что стоит столбом; гребни борозд и валик бока у конца хода — не ком
+    if not com.any():   # the clot — what stands as a column; the crests of the grooves and the side roll at the end of the stroke — not a clot
         return V0, cvet0
-    c_ = None if one else cvet0[zy:zy + h, zx:zx + w]                                         # ход в одну краску цвета не меняет — ком ложится краской своей плёнки
+    c_ = None if one else cvet0[zy:zy + h, zx:zx + w]   # a stroke in one paint does not change the colour — the clot lies with the paint of its own film
     n, p = int(P.max()) + 1, np.where(v_pryadi, P, 0)
 
     def along_strands(a, where=None):
-        """Сумма по пикселям каждой пряди."""
+        """The sum over the pixels of every strand."""
         return np.bincount(P[v_pryadi] if where is None else p[where], weights=a[v_pryadi] if where is None else a[where], minlength=n)
 
     r = max(int(round(K_[3] * W)), 2)
