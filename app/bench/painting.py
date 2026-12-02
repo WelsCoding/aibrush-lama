@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -94,7 +95,17 @@ class Painting:
         self._canvas = Canvas(self.width, self.height, ground=tuple(ground), px_on_mm=self.px_on_mm,
                              journal=self.journal, cores=1)
         self._brushes: dict[str, Brush] = {}
+        self.revision = 0                          # bumped by every change; the window redraws on it
+        # The window draws this painting on the GUI thread while the model may be mid-stroke in
+        # another: a render reading the canvas while a stroke writes it is a race on a numpy buffer,
+        # and a race on a numpy buffer is a segfault that looks like Qt's fault. Every entry point
+        # takes this lock; it is an RLock because `look()` reads through `picture()`.
+        self.lock = threading.RLock()
         self.started = time.time()
+
+    def _touch(self) -> None:
+        """Record that the sheet changed, so the window knows to redraw."""
+        self.revision += 1
 
     # ------------------------------------------------------------------ canvas
 
@@ -119,8 +130,9 @@ class Painting:
 
     def picture(self, light: bool = True) -> np.ndarray:
         """The sheet as sRGB uint8 (H, W, 3) — what the viewer shows and the model is allowed to look at."""
-        lin = self._canvas.picture(light=light)
-        return (np.clip(from_linear(lin), 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
+        with self.lock:
+            lin = self._canvas.picture(light=light)
+            return (np.clip(from_linear(lin), 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
 
     def picture_png(self, path: str, light: bool = True) -> str:
         Image.fromarray(self.picture(light)).save(path)
@@ -133,6 +145,12 @@ class Painting:
             pressure: float = 0.7, opacity: float = 1.0, thinner: float | None = None,
             dry_after: bool = False) -> dict:
         """Lay one stroke. `points` — control points [[x, y], …]; a single point is a jab."""
+        with self.lock:
+            return self._lay(points, color_value, brush, width, layer, load, end, seed, pressure,
+                             opacity, thinner, dry_after)
+
+    def _lay(self, points, color_value, brush, width, layer, load, end, seed, pressure,
+             opacity, thinner, dry_after) -> dict:
         b = self.brush(brush, width)
         load_value = LOAD_VALUES.get(load, load) if isinstance(load, str) else load
         seed = int(seed if seed is not None else (len(self.strokes) + 1) * 7919 % 100000)
@@ -146,6 +164,7 @@ class Painting:
             how['thinner'] = float(thinner)
         self._push_undo()                          # the undo point: before this stroke
         r = self._canvas.stroke(path, color_value, **how)
+        self._touch()
         if r is None:
             return {'ok': False, 'why': 'no trace: the stroke laid nothing (a wiped brush? a stroke off the canvas?)'}
         info = {'ok': True, 'words': str(r), 'rectangle': list(map(int, r)), 'closed': round(float(r.closed), 4),
@@ -158,7 +177,9 @@ class Painting:
         return info
 
     def dry(self, layer: str | None = None, share: float = 1.0) -> dict:
-        self._canvas.dry(float(share), layer=layer)
+        with self.lock:
+            self._canvas.dry(float(share), layer=layer)
+            self._touch()
         return {'ok': True, 'dry': layer or 'all layers'}
 
     MAX_UNDO = 24
@@ -172,6 +193,10 @@ class Painting:
     def undo(self, count: int = 1) -> dict:
         """Step back `count` strokes. A rollback also puts out the snapshots taken after it, so the
         canvas and this list stay in step."""
+        with self.lock:
+            return self._step_back(count)
+
+    def _step_back(self, count: int = 1) -> dict:
         n = max(1, int(count))
         if not self.strokes or not self._undo:
             return {'ok': False, 'why': 'nothing to undo'}
@@ -179,11 +204,8 @@ class Painting:
         target = self._undo[-n]
         self._canvas.rollback(target)
         del self._undo[len(self._undo) - n:]       # the snapshots after the target are gone in the canvas too
-        gone = self.strokes[-n:]
         del self.strokes[-n:]
-        for rec in gone:                            # a whole layer may have gone with the strokes
-            if rec.layer not in self._canvas.layers and rec.layer != 'base':
-                pass
+        self._touch()
         return {'ok': True, 'undone': n, 'strokes': len(self.strokes),
                 'layers': list(self._canvas.layers)}
 

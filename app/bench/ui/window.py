@@ -26,6 +26,7 @@ from ..llm.mock import MockModel
 from ..llm.server_manager import ServerManager
 from ..painting import Painting
 from ..settings import Settings
+from .backend import BackendService
 from .widgets import CanvasView, LogPane, Placeholder
 from .worker import PaintWorker
 
@@ -56,8 +57,11 @@ class MainWindow(QMainWindow):
         self.painting: Painting | None = None
         self.agent: Agent | None = None
         self.worker: PaintWorker | None = None
-        self.server = ServerManager(on_log=self._on_server_log)
+        self.server = BackendService(ServerManager())
+        self.server.log.connect(self._on_server_log)
+        self.server.started.connect(self._on_backend_started)
         self._log_lines: list[str] = []
+        self._drawn_revision = -1          # the sheet revision last handed to the view
 
         self.setWindowTitle('PaintBench — aibrush')
         self.resize(1600, 1000)
@@ -230,7 +234,7 @@ class MainWindow(QMainWindow):
 
     def _wire_agent(self) -> None:
         mock = MockModel(self.painting.width, self.painting.height) if self.settings.backend == 'mock' else None
-        self.agent = Agent(self.painting, self.server.client(self.settings) if mock is None else None,
+        self.agent = Agent(self.painting, self.server.manager.client(self.settings) if mock is None else None,
                            max_steps=self.settings.max_steps, temperature=self.settings.temperature,
                            max_tokens=self.settings.max_tokens, thinking=self.settings.thinking,
                            mock=mock)
@@ -242,28 +246,42 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ backend
 
     def _start_backend(self) -> None:
+        """Never blocks: the load happens on a thread and reports back through `started`."""
         if self.settings.backend == 'mock':
             self.model_status.setText('backend: mock (scripted painter — no llama.cpp)')
             return
-        self.model_status.setText('backend: starting llama-server…')
-        report = self.server.start(self.settings)
+        self.model_status.setText('backend: starting llama-server… (loading the model takes a while)')
+        self.log.add('system', 'starting llama-server — the model load is the slow part; the window stays usable')
+        self.server.start(self.settings)
+
+    def _on_backend_started(self, report: dict) -> None:
         if report.get('ok'):
-            alias = self.server.client(self.settings).model_alias()
-            self.model_status.setText(f'backend: llama-server at {self.settings.base_url} · {alias or "model"}')
-            self.log.add('system', 'llama.cpp is up — the painter may start')
-        else:
-            self.model_status.setText('backend: not running')
-            self.log.add('error', report.get('why', 'the backend did not start'))
-            QMessageBox.warning(self, 'llama.cpp', (report.get('why') or 'the backend did not start') +
-                                '\n\nSettings → Model & llama.cpp…')
+            alias = report.get('alias') or 'model'
+            self.model_status.setText(f'backend: llama-server at {self.settings.base_url} · {alias} · '
+                                      f'{report.get("seconds", 0)} s')
+            self.log.add('system', f'llama.cpp is up in {report.get("seconds", 0)} s — the painter may start')
+            for note in (report.get('plan') or {}).get('notes', []):
+                self.log.add('note', '  · ' + note)
+            self.send.setEnabled(True)
+            return
+        self.model_status.setText('backend: not running')
+        self.log.add('error', report.get('why') or 'the backend did not start')
+        QMessageBox.warning(self, 'llama.cpp', (report.get('why') or 'the backend did not start') +
+                            '\n\nSettings → Model & llama.cpp…\n(Server log: Settings → Show the server log)')
 
     def _restart_backend(self) -> None:
+        """After Settings: point the painter at a new backend, then (re)start it — never on the GUI thread."""
         self.server.stop()
+        self._wire_agent()                    # a new backend means a new client — and a new server URL
         self._start_backend()
 
     def _on_server_log(self, line: str) -> None:
         self._log_lines.append(line)
-        if any(k in line.lower() for k in ('error', 'failed', 'cannot')):
+        if len(self._log_lines) > 4000:
+            del self._log_lines[:1000]
+        # the load is the only progress there is; mirror the interesting lines into the painter pane
+        if any(k in line.lower() for k in ('error', 'failed', 'cannot', 'loading model', 'listening',
+                                           'model loaded', 'server is listening')):
             self.log.add('note', line[:400])
 
     def _show_server_log(self) -> None:
@@ -300,18 +318,27 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ canvas
 
     def _refresh_canvas(self, force: bool = False) -> None:
+        """Redraw the sheet if it changed since the last draw.
+
+        This runs on a timer while the model paints, so it is on the GUI thread doing real work: a
+        900×640 render is ~70 ms, and redrawing it four times a second for a canvas nobody touched
+        is how the window gets called `frozen`. Every change to a `Painting` bumps its revision.
+        """
         if self.painting is None:
+            return
+        if not force and self.painting.revision == self._drawn_revision:
             return
         try:
             self.canvas_view.set_picture(self.painting.picture())
         except Exception as e:                     # never let a redraw kill the window
             self.canvas_status.setText(f'render: {e}')
             return
+        self._drawn_revision = self.painting.revision
         n = len(self.painting.strokes)
+        layers = ', '.join(self.painting.canvas.layers) or '—'
         self.canvas_status.setText(f'{self.painting.width}×{self.painting.height} px · {n} strokes · '
-                                   f'layers: {", ".join(self.painting.canvas.layers) or "—"}')
-        if not self.canvas_status.text():
-            self.statusBar().showMessage(f'{n} strokes · {", ".join(self.painting.canvas.layers) or "—"}')
+                                   f'layers: {layers}')
+        self.statusBar().showMessage(f'{n} strokes · layers: {layers}')
 
     def _on_canvas_click(self, x: float, y: float) -> None:
         self.canvas_status.setText(f'({x:.0f}, {y:.0f}) px')
@@ -379,8 +406,19 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, 'Save the canvas', str(Path.home() / 'canvas.png'),
                                               'PNG (*.png)')
         if path:
+            self._save_canvas_png(path)
+
+    def _save_canvas_png(self, path: str) -> str | None:
+        """Write the sheet itself — at its real size and full quality, not the zoomed pixmap on screen."""
+        if not path.lower().endswith('.png'):
+            path += '.png'
+        try:
             self.painting.picture_png(path)
-            self.log.add('note', f'saved {path}')
+        except Exception as e:
+            QMessageBox.warning(self, 'Save canvas', f'cannot write {path}:\n{e}')
+            return None
+        self.log.add('note', f'saved {path}')
+        return path
 
     def _save_project(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, 'Save the project into…', str(Path.home()))
@@ -407,20 +445,43 @@ class MainWindow(QMainWindow):
                                f'layers {", ".join(self.painting.canvas.layers)}')
 
     def _open_settings(self) -> None:
+        """Apply, write to disk, then restart the backend — in that order, and never while a turn runs.
+
+        The dialog is discarded with `deleteLater`: it is a C++ object parented to the window, and
+        letting it die inside the slot that its own `accept()` is running has crashed Qt before.
+        """
         from .settings_dialog import SettingsDialog
+        if self.worker is not None and self.worker.busy():
+            QMessageBox.information(self, 'Settings', 'the painter is working — stop it (Ctrl+.) or wait '
+                                                     'for the turn to end, then change the settings')
+            return
         dlg = SettingsDialog(self.settings, self)
-        if dlg.exec():
+        try:
+            if not dlg.exec():
+                return
             dlg.apply_to(self.settings)
+        finally:
+            dlg.deleteLater()
+        try:
             self.settings.save()
-            self.log.add('system', 'settings saved')
-            self._restart_backend()
+        except Exception as e:               # a read-only repo must not cost the user the session
+            self.log.add('error', f'cannot write {config.CONFIG_PATH}: {e}')
+        else:
+            self.log.add('system', f'settings saved to {config.CONFIG_PATH}')
+        self._restart_backend()
 
     # ------------------------------------------------------------------ close
 
     def closeEvent(self, ev):
+        """Stop the painter politely and take down llama-server; never leave an orphan on the port."""
+        self._tick.stop()
         if self.worker is not None:
             self.worker.stop()
-        self.server.stop()
+            thread = getattr(self.worker, '_thread', None)
+            if thread is not None:
+                thread.join(timeout=5.0)       # the engine is not thread-safe: let the stroke finish
+        ev.accept()                            # a child `llama-server` must not be able to veto this
+        self.server.shutdown()
         super().closeEvent(ev)
 
 

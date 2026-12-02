@@ -57,5 +57,14 @@ fi
 # ---------------------------------------------------------------- go
 export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
 export QT_AUTO_SCREEN_SCALE_FACTOR=1
-say "starting PaintBench"
+# Nothing here uses the desktop portal; asking for it only produces two lines of DBus noise per start.
+export QT_LOGGING_RULES="${QT_LOGGING_RULES:-qt.qpa.theme.gnome.debug=false}"
+
+# A Qt crash leaves a signal number and nothing else. Keep the last run's stderr next to the venv so
+# there is something to read after the window disappears — `faulthandler` in bench/__main__ writes a
+# traceback of every thread into it.
+LOG="$HERE/.venv/paintbench-last-run.log"
+say "starting PaintBench (stderr goes to $LOG)"
+exec 3>&2                      # keep the real stderr, or tee would write into its own pipe
+exec 2> >(tee "$LOG" >&3)
 exec "$PY" -m bench "$@"

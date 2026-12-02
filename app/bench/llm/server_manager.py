@@ -33,6 +33,15 @@ class ServerManager:
         self.on_log = on_log or (lambda line: None)
         self._threads: list[threading.Thread] = []
         self._log_lines: list[str] = []
+        self._cancel = threading.Event()
+
+    def cancel(self) -> None:
+        """Ask a `start()` that is still waiting for /health to give up (the window called this a thread)."""
+        self._cancel.set()
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancel.is_set()
 
     # ------------------------------------------------------------------ state
 
@@ -50,7 +59,11 @@ class ServerManager:
     # ------------------------------------------------------------------ start
 
     def start(self, settings: Settings, wait: float = 300.0) -> dict:
-        """Launch the server for these settings. Returns the plan and whether it came up."""
+        """Launch the server for these settings. Returns the plan and whether it came up.
+
+        Clears a pending `cancel()`: each start is a fresh intent, and the caller relies on that when
+        it supersedes a start that was still waiting for `/health`.
+        """
         if settings.backend == 'mock':
             return {'ok': True, 'mock': True, 'notes': ['mock backend: no llama.cpp is started']}
         if not settings.llama_dir:
@@ -69,6 +82,7 @@ class ServerManager:
                                          ctx=settings.ctx or None, extra=settings.extra_args)
         if self.running:
             self.stop()
+        self._cancel.clear()
         env = dict(os.environ)
         env.update(self.plan.get('env', {}))
         env.setdefault('LLAMA_ARG_HOST', settings.host)
@@ -85,22 +99,38 @@ class ServerManager:
         pump.start()
         self._threads = [pump]
         server = self.client(settings)
-        ok = server.wait_ready(wait, on_tick=lambda s: self.on_log(f'  … loading, {s:.0f} s'))
+        # stop waiting the moment the process is gone: a server that died while loading will never
+        # answer /health, and sitting out a 300 s timeout for it wastes the user's patience
+        ok = server.wait_ready(wait, on_tick=lambda s: self.on_log(f'  … loading, {s:.0f} s'),
+                               should_stop=lambda: self._cancel.is_set() or not self.running)
         if not ok:
-            self.on_log('the server did not answer /health in time — see the log above')
-        return {'ok': ok, 'plan': self.plan, 'url': settings.base_url,
-                'why': '' if ok else 'the server did not become ready'}
+            tail = [line for line in self._log_lines if line.strip()][-6:]
+            why = ('llama-server exited while loading' if not self.running else
+                   'the server did not answer /health in time')
+            self.on_log(f'{why} — see its log above')
+            return {'ok': False, 'plan': self.plan, 'url': settings.base_url,
+                    'why': why + (': ' + ' | '.join(tail) if tail else '')}
+        return {'ok': True, 'plan': self.plan, 'url': settings.base_url, 'why': ''}
 
     def _pump(self) -> None:
         proc = self.proc
         if proc is None or proc.stdout is None:
             return
-        for line in proc.stdout:
-            line = line.rstrip('\n')
-            self._log_lines.append(line)
-            if len(self._log_lines) > 4000:
-                del self._log_lines[:1000]
-            self.on_log(line)
+        stream = proc.stdout
+        try:
+            for line in stream:
+                line = line.rstrip('\n')
+                self._log_lines.append(line)
+                if len(self._log_lines) > 4000:
+                    del self._log_lines[:1000]
+                self.on_log(line)
+        except (ValueError, OSError):              # the pipe was closed under us on shutdown
+            pass
+        finally:
+            try:
+                stream.close()
+            except OSError:
+                pass
         self.on_log(f'[llama-server exited: {proc.poll()}]')
 
     # ------------------------------------------------------------------ stop
@@ -121,6 +151,11 @@ class ServerManager:
             except (ProcessLookupError, PermissionError):
                 proc.kill()
             proc.wait(timeout=5)
+        if proc.stdout is not None:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
 
     def __enter__(self):
         return self

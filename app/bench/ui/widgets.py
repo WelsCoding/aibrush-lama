@@ -111,19 +111,33 @@ class CanvasView(QGraphicsView):
         self.setFrameShape(QFrame.NoFrame)
 
     def set_picture(self, array: np.ndarray) -> None:
+        """Show this picture. The pixmap is swapped into the existing item — never re-added — because
+        a refresh runs while the model paints: a redraw must not fight the user's pan and zoom."""
         self._pix = qpixmap(array)
         if self._item is None:
             self._item = self._scene.addPixmap(self._pix)
+            self._scene.setSceneRect(self._item.boundingRect())
         else:
             self._item.setPixmap(self._pix)
-        self._scene.setSceneRect(self._item.boundingRect())
         if self._fit:
             self.fit()
+
+    @property
+    def picture(self):
+        """The pixmap being shown, for the window to hand off to a save dialog."""
+        return self._pix
 
     def fit(self) -> None:
         self._fit = True
         if self._item is not None:
             self.fitInView(self._item, Qt.KeepAspectRatio)
+
+    def showEvent(self, ev):
+        # a view that has never been laid out reports a 0×0 viewport; fitting then leaves the sheet
+        # at whatever scale `fitInView` clamps to. Fit again the first time the view has a size.
+        super().showEvent(ev)
+        if self._fit:
+            self.fit()
 
     def zoom(self, factor: float) -> None:
         self._fit = False

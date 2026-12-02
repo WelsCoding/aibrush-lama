@@ -16,6 +16,54 @@ from . import config
 from .settings import Settings
 
 
+def doctor(settings: Settings) -> int:
+    """Everything that has to be true before the window can paint — checked without opening it."""
+    import os
+
+    from .llm import gguf as gguf_mod
+    problems = 0
+    print(f'settings file: {config.CONFIG_PATH}')
+    for label, value in (('llama.cpp build/bin', settings.llama_dir), ('model', settings.model),
+                         ('mmproj', settings.mmproj), ('draft model', settings.draft_model)):
+        if not value:
+            mark = '·' if label != 'model' or settings.backend == 'mock' else '!'
+            print(f'  {mark} {label}: not set')
+            problems += label in ('model',) and settings.backend != 'mock'
+            continue
+        exists = os.path.exists(value)
+        print(f'  {"✓" if exists else "!"} {label}: {value}')
+        problems += not exists
+    if settings.llama_dir:
+        for name, path in sorted(gguf_mod.find_binaries(settings.llama_dir).items()):
+            print(f'  {"✓" if path else "!"} {name}')
+            problems += not path and name == 'llama-server'
+    if settings.model and os.path.exists(settings.model):
+        try:
+            facts = gguf_mod.read_gguf(settings.model)
+            d = facts.as_dict()
+            print(f'  ✓ GGUF: {d["arch"]} · {d["layers"]} layers · {d["file_type"]} · {d["size_gb"]} GB · '
+                  f'ctx {d["ctx_train"]} · experts {d["experts"] or "none"} · '
+                  f'vision {"yes" if d["vision"] else "needs an mmproj"}')
+            plan = gguf_mod.plan_launch(facts, settings.llama_dir, settings.mmproj or None,
+                                        budget_vram_gb=settings.vram_gb, budget_ram_gb=settings.ram_gb,
+                                        host=settings.host, port=settings.port, parallel=settings.parallel,
+                                        api_key=settings.api_key, draft_model=settings.draft_model or None,
+                                        ctx=settings.ctx or None, extra=settings.extra_args)
+            print('  · the command it would run:')
+            print('    ' + ' '.join(plan['argv']))
+        except Exception as e:
+            print(f'  ! cannot read the GGUF: {e}')
+            problems += 1
+    try:
+        import PySide6                                        # noqa: F401
+        print('  ✓ PySide6')
+    except ImportError:
+        print('  ! PySide6 is missing — the window cannot open (start.sh installs it)')
+        problems += 1
+    print('backend:', settings.backend)
+    return 0 if problems == 0 else 1
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog='paintbench', description='PaintBench — paint with a local LLM')
     ap.add_argument('--config', default='', help='the settings file (default paintbench.json in the repo)')
@@ -26,18 +74,35 @@ def main(argv=None) -> int:
     ap.add_argument('--out', default='', help='the project folder to write')
     ap.add_argument('--steps', type=int, default=0, help='max steps of this turn')
     ap.add_argument('--benchmark', default='', help='a JSON list of {name, prompt, reference, steps}')
+    ap.add_argument('--set', action='append', default=[], metavar='KEY=VALUE',
+                    help='write a setting before starting, e.g. --set llama_dir=/home/me/llama.cpp/build/bin '
+                         '(repeatable; saved to the settings file)')
+    ap.add_argument('--print-config', action='store_true', help='show the settings file and exit')
+    ap.add_argument('--doctor', action='store_true',
+                    help='check the settings, the llama.cpp binaries and the model file, then exit')
     args = ap.parse_args(argv)
 
     if args.config:
         from pathlib import Path
         config.CONFIG_PATH = Path(args.config)
     settings = Settings.load()
+    if args.set:
+        problems = Settings.set_many(settings, args.set)
+        for problem in problems:
+            print(f'  ! {problem}', file=sys.stderr)
+        settings.save()
+        print(f'settings written to {config.CONFIG_PATH}')
     if args.mock:
         settings.backend = 'mock'
     if args.steps:
         settings.max_steps = args.steps
     if args.reference:
         settings.reference = args.reference
+    if args.print_config:
+        print(json.dumps(settings.as_dict(), indent=2, ensure_ascii=False))
+        return 0
+    if args.doctor:
+        return doctor(settings)
 
     if args.benchmark:
         from .benchmark import run_benchmark
@@ -45,6 +110,11 @@ def main(argv=None) -> int:
     if args.headless:
         from .headless import run_once
         return run_once(settings, prompt=args.prompt or 'Paint the sheet.', out=args.out or None)
+
+    # A hard crash in Qt leaves nothing behind but a signal number. `faulthandler` turns it into a
+    # Python traceback of every thread on stderr — the difference between "segfault" and a fix.
+    import faulthandler
+    faulthandler.enable()
 
     from PySide6.QtWidgets import QApplication
     from .ui.window import MainWindow

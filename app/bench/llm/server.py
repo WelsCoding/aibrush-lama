@@ -66,10 +66,17 @@ class LlamaServer:
         except LLMError:
             return False
 
-    def wait_ready(self, seconds: float = 180.0, on_tick: Callable[[float], None] | None = None) -> bool:
-        """llama.cpp answers 503 while the model is loading; poll until it is up."""
+    def wait_ready(self, seconds: float = 180.0, on_tick: Callable[[float], None] | None = None,
+                   should_stop: Callable[[], bool] | None = None) -> bool:
+        """llama.cpp answers 503 while the model is loading; poll until it is up.
+
+        `should_stop` lets the caller give up early: the window calls this from a worker thread and
+        sets it when the user closes the window, so a 300 s wait cannot outlive the app.
+        """
         t0 = time.time()
         while time.time() - t0 < seconds:
+            if should_stop is not None and should_stop():
+                return False
             try:
                 with self._request('GET', '/health') as r:
                     if r.status == 200:

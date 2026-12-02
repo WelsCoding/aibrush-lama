@@ -68,6 +68,26 @@ from the GGUF's own metadata, not from a table of model names:
 The server is started and stopped by the app; its log is in **Settings → Show the server log**. It
 listens on `127.0.0.1` only and accepts CORS from `localhost` only.
 
+Loading is done on a background thread — the window stays usable while llama.cpp reads the weights,
+and the backend line at the bottom right of the painter pane counts up (`loading, 23 s`). If the
+server dies while loading, its last lines of log are quoted in the message instead of a bare timeout.
+
+### When the window is not the way in
+
+Everything the dialog edits can also be set without it — useful on a first run, on a headless box,
+or when the window cannot start at all:
+
+```bash
+./start.sh --set llama_dir=/home/me/llama.cpp/build/bin \
+           --set model=/home/me/models/qwen2.5-vl-7b-q4_k_m.gguf \
+           --set mmproj=/home/me/models/mmproj-f16.gguf
+./start.sh --print-config      # what the settings file holds now
+./start.sh --doctor            # check the paths, the binaries, the GGUF and PySide6, then exit
+```
+
+Settings live in `paintbench.json` at the repository root (or `$PAINTBENCH_CONFIG`). `--doctor` exits
+non-zero when something needed is missing, so it can be used in a script.
+
 ## How the model is kept from copying the reference
 
 This is the rule the whole tool layer is built around (*“it is not allowed to take any pixels
@@ -130,15 +150,29 @@ cd app
 PYTHONPATH=.:tests python -m unittest discover -s tests
 ```
 
-33 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
+52 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
 stop, project round-trip), GGUF→flags (dense, MoE, KV cache, localhost-only), the HTTP client against
-a fake llama-server, and the window's wiring against a stub Qt (`tests/stubqt.py` — Qt itself needs a
-display and a GL stack, which CI and containers do not have).
+a fake llama-server, `ServerManager` against a fake `llama-server` binary on disk (comes up, dies
+while loading, goes away), the backend thread (a slow load never blocks the window; a second start
+supersedes the first), and the window's wiring against a stub Qt (`tests/stubqt.py` — Qt itself needs
+a display and a GL stack, which CI and containers do not have).
+
+Two of those exist because of bugs that only show on a real desktop:
+
+* the canvas used to be re-rendered from scratch every 400 ms whether or not the model had painted —
+  a 900×640 render on the GUI thread, four times a second, which reads as a dead window. It now
+  redraws only when the painting's revision counter moved, and the sheet is rendered under the same
+  lock the painter holds, so a stroke in progress cannot be read half-written.
+* the backend used to be started from the Settings slot, on the GUI thread, waiting up to 300 s for
+  `/health`. It now starts on its own thread and reports through a signal.
 
 ## Limits, honestly
 
 * The Qt window could not be run where it was written (no display, no libGL in the container): its
-  wiring is tested against a stub, but the first real launch may want small layout fixes.
+  wiring is tested against a stub, and the first real launches found the freeze and the crash this
+  README describes — but a desktop can still hold layout or theme differences a stub cannot show.
+* If the window ever disappears again, the traceback of every thread is in
+  `app/.venv/paintbench-last-run.log` (`start.sh` keeps the last run's stderr; `faulthandler` is on).
 * `llama-server` could not be started with a real model here either; the client, the flag planning
   and the process supervision are tested against fakes.
 * `wash` is deliberately simple (parallel strokes, jittered ends) — it is a block-in, not a fill.

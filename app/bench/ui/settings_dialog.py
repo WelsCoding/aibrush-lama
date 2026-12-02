@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtCore import QTimer, Qt
+from PySide6.QtGui import QCursor
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+                               QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+                               QPushButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from ..llm import gguf as gguf_mod
 from ..settings import Settings
@@ -63,7 +65,14 @@ class SettingsDialog(QDialog):
         self.model_facts.setWordWrap(True)
         self.model_facts.setStyleSheet('color:#8a8d93;')
         form.addRow('What the file says:', self.model_facts)
-        self.model_edit.textChanged.connect(self._describe_model)
+        # reading a GGUF costs a full read of its header blocks (hundreds of MB for a big model),
+        # and `textChanged` fires on every keystroke: debounce, and keep the cache warm in between.
+        self._facts_timer = QTimer(self)
+        self._facts_timer.setSingleShot(True)
+        self._facts_timer.setInterval(400)
+        self._facts_timer.timeout.connect(self._describe_model)
+        self.model_edit.textChanged.connect(lambda *_: self._facts_timer.start())
+        self.dir_edit.textChanged.connect(lambda *_: self._facts_timer.start())
 
         row = QHBoxLayout()
         self.draft_edit = QLineEdit(self.settings.draft_model)
@@ -118,8 +127,9 @@ class SettingsDialog(QDialog):
 
         self.extra_edit = QLineEdit(' '.join(self.settings.extra_args))
         form.addRow('Extra llama-server flags:', self.extra_edit)
-        self.preview = QLabel('')
-        self.preview.setWordWrap(True)
+        self.preview = QPlainTextEdit('')
+        self.preview.setReadOnly(True)
+        self.preview.setMinimumHeight(90)
         self.preview.setStyleSheet('color:#7fa8d4; font-family:monospace; font-size:8pt;')
         form.addRow('The command it will run:', self.preview)
         b = QPushButton('Show the command')
@@ -216,12 +226,25 @@ class SettingsDialog(QDialog):
         if path:
             edit.setText(path)
 
+    def _facts(self, path: str):
+        """The GGUF's facts, read once per file. `read_gguf` re-reads the whole metadata block; doing
+        that in a `textChanged` slot is what made the dialog feel dead while a path was pasted in."""
+        if not hasattr(self, '_facts_cache'):
+            self._facts_cache: dict[str, object] = {}
+        if path not in self._facts_cache:
+            self._facts_cache[path] = gguf_mod.read_gguf(path)
+        return self._facts_cache[path]
+
     def _describe_model(self) -> None:
         path = self.model_edit.text().strip()
         if not path or not os.path.exists(path):
             self.model_facts.setText('no model chosen')
             return
-        facts = gguf_mod.read_gguf(path)
+        try:
+            facts = self._facts(path)
+        except Exception as e:
+            self.model_facts.setText(f'cannot read {os.path.basename(path)}: {e}')
+            return
         d = facts.as_dict()
         bins = gguf_mod.find_binaries(self.dir_edit.text().strip())
         self.model_facts.setText(
@@ -233,17 +256,26 @@ class SettingsDialog(QDialog):
     def _preview_command(self) -> None:
         path = self.model_edit.text().strip()
         if not path or not os.path.exists(path):
-            self.preview.setText('choose a model first')
+            self.preview.setPlainText('choose a model first')
             return
-        facts = gguf_mod.read_gguf(path)
-        plan = gguf_mod.plan_launch(facts, self.dir_edit.text().strip(), self.mmproj_edit.text().strip() or None,
-                                    budget_vram_gb=self.vram_spin.value(), budget_ram_gb=self.ram_spin.value(),
-                                    host=self.host_edit.text(), port=self.port_spin.value(),
-                                    parallel=self.parallel_spin.value(), api_key=self.api_edit.text(),
-                                    draft_model=self.draft_edit.text().strip() or None,
-                                    ctx=self.ctx_spin.value() or None,
-                                    extra=self.extra_edit.text().split())
-        self.preview.setText(' '.join(plan['argv']) + '\n\n· ' + '\n· '.join(plan['notes']))
+        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
+        try:
+            facts = self._facts(path)
+            plan = gguf_mod.plan_launch(facts, self.dir_edit.text().strip(),
+                                        self.mmproj_edit.text().strip() or None,
+                                        budget_vram_gb=self.vram_spin.value(),
+                                        budget_ram_gb=self.ram_spin.value(),
+                                        host=self.host_edit.text(), port=self.port_spin.value(),
+                                        parallel=self.parallel_spin.value(), api_key=self.api_edit.text(),
+                                        draft_model=self.draft_edit.text().strip() or None,
+                                        ctx=self.ctx_spin.value() or None,
+                                        extra=self.extra_edit.text().split())
+        except Exception as e:
+            self.preview.setPlainText(f'cannot plan the command: {e}')
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.preview.setPlainText(' '.join(plan['argv']) + '\n\n· ' + '\n· '.join(plan['notes']))
 
     def apply_to(self, settings: Settings) -> None:
         settings.llama_dir = self.dir_edit.text().strip()

@@ -78,6 +78,7 @@ class Qt:
     ScrollHandDrag = 5
     LeftButton = 1
     NoFrame = 0
+    WaitCursor = 1
 
 
 class QKeySequence:
@@ -101,7 +102,7 @@ class QWidget(_Anything):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._layout = None
-        self._text = str(a[0]) if a and isinstance(a[0], str) else ''
+        self._text = a[0] if a and isinstance(a[0], str) else ''
 
     def setLayout(self, l):
         self._layout = l
@@ -207,10 +208,20 @@ class QWidget(_Anything):
 
     def setText(self, *a):
         if a:
-            self._text = str(a[0])
+            if isinstance(self, QPlainTextEdit):
+                self._plain_text = str(a[0])
+            else:
+                self._text = str(a[0])
 
     def text(self):
         return getattr(self, '_text', '')
+
+    def setPlainText(self, *a):
+        if a:
+            self._plain_text = str(a[0])
+
+    def toPlainText(self):
+        return getattr(self, '_plain_text', '')
 
     def value(self):
         return getattr(self, '_value', 0.0)
@@ -254,9 +265,6 @@ class QWidget(_Anything):
         return self
 
     def setShortcut(self, *a):
-        pass
-
-    def setText(self, *a):
         pass
 
     def addWidget(self, *a, **kw):
@@ -314,20 +322,87 @@ class QWidget(_Anything):
         pass
 
 
+class QTimer(_Anything):
+    """Enough of a timer for the debounce: records its interval, fires on demand in tests."""
+
+    def __init__(self, *a, **kw):
+        _Anything.__init__(self, *a, **kw)
+        self._interval = 0
+        self._running = False
+        self.timeout = _Signal()
+
+    def setInterval(self, ms):
+        self._interval = int(ms)
+
+    def interval(self):
+        return self._interval
+
+    def setSingleShot(self, on):
+        self._single = bool(on)
+
+    def start(self, *a):
+        self._running = True
+        if a:
+            self._interval = int(a[0])
+
+    def stop(self):
+        self._running = False
+
+    def isActive(self):
+        return self._running
+
+    def fire(self):
+        """Test hook: run what the timeout is connected to."""
+        self._running = False
+        list(self.timeout._slots)
+
+
+class QPlainTextEdit(QWidget):
+    pass
+
+
+class QMessageBox(QWidget):
+    """Records instead of showing: a test cannot dismiss a modal box."""
+
+    shown: list = []
+
+    @classmethod
+    def _record(cls, kind, a):
+        # the app calls these as (parent, title, text)
+        cls.shown.append({'kind': kind, 'title': a[1] if len(a) > 2 else '',
+                          'text': str(a[-1]) if a else ''})
+
+    @classmethod
+    def information(cls, *a):
+        cls._record('information', a)
+
+    @classmethod
+    def warning(cls, *a):
+        cls._record('warning', a)
+
+    @classmethod
+    def critical(cls, *a):
+        cls._record('critical', a)
+
+
 class QMainWindow(QWidget):
     def menuBar(self):
         return _Anything()
+
+    def closeEvent(self, ev):
+        pass
 
 
 def _install() -> None:
     """Put the stub in sys.modules under the PySide6 names the app imports."""
     core = types.ModuleType('PySide6.QtCore')
-    core.Qt, core.Signal, core.QTimer, core.QObject, core.QPoint = Qt, _Signal, QWidget, QWidget, QWidget
+    core.Qt, core.Signal, core.QTimer, core.QObject, core.QPoint = Qt, _Signal, QTimer, QWidget, QWidget
     core.QSize = QWidget
     gui = types.ModuleType('PySide6.QtGui')
     for name in ('QImage', 'QPainter', 'QPixmap', 'QColor', 'QFont', 'QAction', 'QKeySequence'):
         setattr(gui, name, QWidget)
     gui.QKeySequence = QKeySequence
+    gui.QCursor = QWidget
     widgets = types.ModuleType('PySide6.QtWidgets')
     for name in ('QApplication', 'QCheckBox', 'QComboBox', 'QDialog', 'QDialogButtonBox', 'QDoubleSpinBox',
                  'QFileDialog', 'QFormLayout', 'QFrame', 'QGraphicsScene', 'QGraphicsView', 'QGroupBox',
@@ -335,8 +410,26 @@ def _install() -> None:
                  'QScrollArea', 'QSizePolicy', 'QSplitter', 'QStatusBar', 'QTabWidget', 'QTextBrowser',
                  'QVBoxLayout', 'QWidget', 'QSpinBox', 'QTextEdit', 'QTabWidget', 'QLayout', 'QGridLayout',
                  'QProgressBar', 'QToolButton', 'QPlainTextEdit', 'QLCDNumber', 'QListWidget', 'QSlider'):
-        setattr(widgets, name, QMainWindow if name == 'QMainWindow' else QWidget)
+        if name == 'QMainWindow':
+            setattr(widgets, name, QMainWindow)
+        elif name == 'QMessageBox':
+            setattr(widgets, name, QMessageBox)
+        elif name == 'QPlainTextEdit':
+            setattr(widgets, name, QPlainTextEdit)
+        else:
+            setattr(widgets, name, QWidget)
     widgets.QMainWindow = QMainWindow
+
+    class QApplication(QWidget):
+        @staticmethod
+        def setOverrideCursor(*a):
+            pass
+
+        @staticmethod
+        def restoreOverrideCursor(*a):
+            pass
+
+    widgets.QApplication = QApplication
     pyside = types.ModuleType('PySide6')
     pyside.QtCore, pyside.QtGui, pyside.QtWidgets = core, gui, widgets
     sys.modules.update({'PySide6': pyside, 'PySide6.QtCore': core, 'PySide6.QtGui': gui,

@@ -77,5 +77,164 @@ class TestWindow(unittest.TestCase):
         self.assertEqual(w.settings.temperature, 0.5)
 
 
+
+class TestTheWindowStaysResponsive(unittest.TestCase):
+    """The failures a user actually hits: a frozen canvas, a dialog that blocks, a crash on close.
+
+    None of these can be seen from "the window builds"; they need the timer path exercised and the
+    dialog poked the way a person pokes it before pressing OK.
+    """
+
+    def a_window(self, **kw):
+        return MainWindow(Settings(backend='mock', canvas_width=280, canvas_height=200, **kw))
+
+    def test_the_canvas_is_redrawn_only_when_the_sheet_changed(self):
+        """A 400 ms timer that re-renders an untouched 900×640 sheet is what reads as a freeze."""
+        w = self.a_window()
+        w._refresh_canvas(force=True)
+        calls = []
+        w.canvas_view.set_picture = lambda array: calls.append(array.shape)
+        w._refresh_canvas()                       # nothing painted since: no render at all
+        self.assertEqual(calls, [])
+        w.painting.lay([[10.0, 10.0], [120.0, 90.0]], [200, 40, 40], brush='round', width=12.0)
+        w._refresh_canvas()                       # one stroke: exactly one render
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(w.painting.revision, 1)
+
+    def test_the_view_is_handed_the_sheet_at_its_own_size(self):
+        w = self.a_window()
+        drawn = []
+        w.canvas_view.set_picture = lambda array: drawn.append(array.shape)
+        w._refresh_canvas(force=True)
+        self.assertEqual(drawn, [(200, 280, 3)])
+
+    def test_saving_writes_the_sheet_at_its_real_size(self):
+        import numpy as np
+        from PIL import Image
+        w = self.a_window()
+        w.painting.lay([[10.0, 10.0], [200.0, 150.0]], [10, 60, 160], brush='round', width=14.0)
+        out = os.path.join(tempfile.mkdtemp(), 'sheet')
+        path = w._save_canvas_png(out)            # no suffix: it adds .png
+        self.assertTrue(path.endswith('.png'))
+        saved = np.asarray(Image.open(path))
+        self.assertEqual(saved.shape[:2], (200, 280))
+        self.assertGreater(int(saved[..., 2].astype(int).max()), 40)   # the blue stroke is in the file
+
+    def test_the_settings_dialog_can_be_poked_before_it_is_applied(self):
+        """Typing a model path used to run `read_gguf` on every keystroke; the buttons below do the same
+        work, and each must leave the dialog usable."""
+        from bench.ui.settings_dialog import SettingsDialog
+        dlg = SettingsDialog(self.a_window().settings)
+        dlg.model_edit.setText('/nonexistent/model.gguf')
+        dlg.dir_edit.setText('/nonexistent/build/bin')
+        self.assertEqual(dlg.model_facts.text(), 'no model chosen')
+        for _ in range(3):
+            dlg._describe_model()                 # the debounced slot, fired by hand
+            dlg._preview_command()
+        self.assertIn('choose a model first', dlg.preview.toPlainText())
+        self.assertEqual(dlg._facts_timer.interval(), 400)
+
+    def test_the_gguf_is_read_once_however_often_the_label_is_refreshed(self):
+        """`read_gguf` costs a pass over the header blocks — it must not run per keystroke, per redraw."""
+        import struct
+        from bench.llm import gguf as gguf_mod
+        from bench.ui.settings_dialog import SettingsDialog
+
+        path = os.path.join(tempfile.mkdtemp(), 'tiny.gguf')
+        with open(path, 'wb') as f:
+            f.write(b'GGUF')
+            f.write(struct.pack('<I', 3))
+            f.write(struct.pack('<Q', 0))                     # no tensors
+            f.write(struct.pack('<Q', 2))                     # two metadata pairs
+            def kv_str(k, v):
+                f.write(struct.pack('<Q', len(k))); f.write(k.encode()); f.write(struct.pack('<I', 8))
+                f.write(struct.pack('<Q', len(v))); f.write(v.encode())
+            def kv_u32(k, v):
+                f.write(struct.pack('<Q', len(k))); f.write(k.encode()); f.write(struct.pack('<I', 4))
+                f.write(struct.pack('<I', v))
+            kv_str('general.architecture', 'llama')
+            kv_u32('llama.block_count', 32)
+
+        reads, real = [], gguf_mod.read_gguf
+        gguf_mod.read_gguf = lambda p: (reads.append(p), real(p))[1]
+        try:
+            dlg = SettingsDialog(self.a_window().settings)
+            dlg.model_edit.setText(path)
+            for _ in range(4):
+                dlg._describe_model()
+        finally:
+            gguf_mod.read_gguf = real
+        self.assertEqual(reads, [path])
+        self.assertIn('32 layers', dlg.model_facts.text())
+
+    def test_settings_are_written_before_the_backend_is_restarted(self):
+        from bench.ui import settings_dialog
+        path = os.path.join(tempfile.mkdtemp(), 'paintbench.json')
+        w = MainWindow(Settings(backend='mock'))
+        order = []
+        w.settings.save = lambda *a, **kw: order.append('save')
+
+        class FakeDialog:
+            def __init__(self, settings, parent=None):
+                self.settings = settings
+
+            def exec(self):
+                self.settings.temperature = 0.33
+                return 1
+
+            def apply_to(self, settings):
+                order.append('apply')
+
+            def deleteLater(self):
+                order.append('delete')
+
+        real = settings_dialog.SettingsDialog
+        settings_dialog.SettingsDialog = FakeDialog
+        w._restart_backend = lambda: order.append('restart')
+        try:
+            w._open_settings()
+        finally:
+            settings_dialog.SettingsDialog = real
+        self.assertEqual(order, ['apply', 'delete', 'save', 'restart'])
+        self.assertEqual(w.settings.temperature, 0.33)
+
+    def test_settings_are_refused_while_the_painter_works(self):
+        w = self.a_window()
+        w._submit('paint')
+        for _ in range(200):
+            if w.worker.busy():
+                break
+            time.sleep(0.02)
+        opened = []
+        from bench.ui import settings_dialog
+        real = settings_dialog.SettingsDialog
+        settings_dialog.SettingsDialog = lambda *a, **kw: opened.append(1)
+        try:
+            w._open_settings()
+        finally:
+            settings_dialog.SettingsDialog = real
+            w.worker.stop()
+        self.assertEqual(opened, [])
+
+    def test_closing_during_a_turn_does_not_leave_the_thread_running(self):
+        w = self.a_window()
+        w._submit('paint a field')
+        for _ in range(200):
+            if w.worker.busy():
+                break
+            time.sleep(0.02)
+        w.closeEvent(_AnythingEvent())
+        thread = w.worker._thread
+        self.assertFalse(thread.is_alive())
+
+
+class _AnythingEvent:
+    def accept(self):
+        pass
+
+    def ignore(self):
+        pass
+
+
 if __name__ == '__main__':
     unittest.main()

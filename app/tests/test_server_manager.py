@@ -1,0 +1,140 @@
+"""`ServerManager` end to end, against a fake `llama-server` on disk.
+
+The real thing cannot be run in CI (no binary, no GGUF, no GPU), but everything around it can: the
+command line it builds, that it polls `/health` on a thread instead of blocking, that it notices a
+server which dies while loading, and that it kills what it started.
+"""
+import json
+import os
+import socket
+import stat
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(__file__))
+
+from bench.llm.server_manager import ServerManager     # noqa: E402
+from bench.settings import Settings                    # noqa: E402
+
+FAKE_SERVER = r'''#!/usr/bin/env python3
+"""A stand-in for llama-server: /health 503 twice, then 200; /v1/models answers an alias."""
+import json, sys, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+PORT = int(sys.argv[sys.argv.index('--port') + 1]) if '--port' in sys.argv else 8912
+STATE = {'n': 0}
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        sys.stderr.write('fake llama-server: %s\n' % (a[0] % a[1:]))
+
+    def do_GET(self):
+        if self.path == '/health':
+            STATE['n'] += 1
+            code = 503 if STATE['n'] <= 2 else 200
+            self.send_response(code); self.end_headers()
+            self.wfile.write(json.dumps({'status': 'ok' if code == 200 else 'loading'}).encode())
+        elif self.path == '/v1/models':
+            body = json.dumps({'data': [{'id': 'fake-gguf'}]}).encode()
+            self.send_response(200); self.end_headers(); self.wfile.write(body)
+        else:
+            self.send_response(404); self.end_headers()
+
+print('loading model', flush=True)
+print('server is listening on 127.0.0.1:%d' % PORT, flush=True)
+ThreadingHTTPServer(('127.0.0.1', PORT), H).serve_forever()
+'''
+
+DIES_SERVER = r'''#!/usr/bin/env python3
+import sys
+sys.stderr.write('error loading model: bad magic\n')
+sys.stderr.flush()
+sys.exit(2)
+'''
+
+
+def free_port() -> int:
+    s = socket.socket()
+    s.bind(('127.0.0.1', 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def write_bin(folder: str, name: str, body: str) -> str:
+    path = os.path.join(folder, name)
+    with open(path, 'w') as f:
+        f.write(body)
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return path
+
+
+class TestServerManager(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.bin = os.path.join(self.tmp, 'bin')
+        os.makedirs(self.bin)
+        self.model = os.path.join(self.tmp, 'model.gguf')
+        with open(self.model, 'wb') as f:
+            f.write(b'GGUF')                       # read_gguf learns the rest from the fixture in test_llm
+
+    def settings(self, **kw) -> Settings:
+        s = Settings(llama_dir=self.bin, model=self.model, port=free_port(), backend='server')
+        for k, v in kw.items():
+            setattr(s, k, v)
+        return s
+
+    def test_a_server_that_comes_up_is_reported_ready(self):
+        write_bin(self.bin, 'llama-server', FAKE_SERVER)
+        mgr = ServerManager()
+        settings = self.settings()
+        # the minimal GGUF header above is not enough for the flag planner: give it a real one
+        from tests.fixture_gguf import write_tiny_gguf
+        write_tiny_gguf(self.model)
+        report = mgr.start(settings, wait=20)
+        try:
+            self.assertTrue(report['ok'], report.get('why'))
+            self.assertTrue(mgr.running)
+            self.assertEqual(mgr.client(settings).model_alias(), 'fake-gguf')
+            self.assertTrue(any('loading model' in line for line in mgr.log))
+        finally:
+            mgr.stop()
+        self.assertFalse(mgr.running)
+
+    def test_a_server_that_dies_while_loading_says_why(self):
+        write_bin(self.bin, 'llama-server', DIES_SERVER)
+        from tests.fixture_gguf import write_tiny_gguf
+        write_tiny_gguf(self.model)
+        mgr = ServerManager()
+        t0 = time.time()
+        report = mgr.start(self.settings(), wait=10)
+        self.assertLess(time.time() - t0, 4.0)          # noticed the exit, did not sit out the timeout
+        self.assertFalse(report['ok'])
+        self.assertIn('exited while loading', report['why'])
+        self.assertIn('bad magic', report['why'])
+
+    def test_a_missing_binary_is_a_clear_message_not_a_traceback(self):
+        mgr = ServerManager()
+        report = mgr.start(self.settings())
+        self.assertFalse(report['ok'])
+        self.assertIn('llama-server is not in', report['why'])
+
+    def test_cancel_drops_out_of_the_health_wait(self):
+        write_bin(self.bin, 'llama-server', FAKE_SERVER)
+        from tests.fixture_gguf import write_tiny_gguf
+        write_tiny_gguf(self.model)
+        mgr = ServerManager()
+        threading.Timer(0.4, mgr.cancel).start()
+        t0 = time.time()
+        report = mgr.start(self.settings(), wait=30)
+        self.assertFalse(report['ok'])
+        self.assertLess(time.time() - t0, 5.0)
+        mgr.stop()
+
+
+if __name__ == '__main__':
+    unittest.main()
