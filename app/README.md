@@ -7,7 +7,12 @@ thinking, and steer it with a sentence at the bottom of the window.
 The engine is unchanged: the app is a driver, a tool layer and a window. If the model paints badly,
 the sheet is still a real painting, not a filter.
 
-![the window](../GUI.png)
+![the window](doc/window.png)
+
+*The window: the reference on the left, the model's own canvas in the middle with its layers
+underneath, and on the right what the painter says and does — tool calls, its reasoning, your
+steering. The picture is a mock-up of the layout, drawn without a display; the two paintings in it
+come from `./start.sh --mock`.*
 
 ## What is in the app
 
