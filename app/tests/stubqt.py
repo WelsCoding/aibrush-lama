@@ -144,8 +144,11 @@ class QWidget(_Anything):
     def setCurrentText(self, *a):
         pass
 
-    def setEnabled(self, *a):
-        pass
+    def setEnabled(self, on=True):
+        self._enabled = bool(on)          # real Qt remembers this; a test must be able to see it
+
+    def isEnabled(self):
+        return getattr(self, '_enabled', True)
 
     def setToolTip(self, *a):
         pass
@@ -366,6 +369,30 @@ class QMessageBox(QWidget):
     """Records instead of showing: a test cannot dismiss a modal box."""
 
     shown: list = []
+
+    AcceptRole = RejectRole = 0
+
+    def __init__(self, *a, **kw):
+        QWidget.__init__(self, *a, **kw)
+        self._buttons = []
+        self._clicked = None
+
+    def setWindowTitle(self, *a):
+        pass
+
+    def setText(self, *a):
+        self._box_text = a[0] if a else ''
+
+    def addButton(self, text, role=0):
+        self._buttons.append(text)
+        return text
+
+    def exec(self):
+        self._clicked = None            # tests click nothing: the dialog just closes
+        return 0
+
+    def clickedButton(self):
+        return self._clicked
 
     @classmethod
     def _record(cls, kind, a):

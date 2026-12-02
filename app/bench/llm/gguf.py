@@ -180,8 +180,8 @@ def plan_launch(facts: GGUFFacts, binary_dir: str, mmproj: str | None = None, bu
                      'some builds — Settings → The painter → "Reuse the prompt cache" can be turned off')
     if extra:
         args += [str(a) for a in extra]
-    notes.append('if llama-server logs "exiting due to HTTP server error" on every answer, it is usually '
-                 'the compatibility shim: build llama.cpp from source (cmake) instead of a package')
+    notes.append('"exiting due to HTTP server error" in the server log means its HTTP server could not '
+                 'start: the port is taken or the model did not load — not a problem with the build')
     return {'argv': common + args, 'cwd': binary_dir or '.', 'ctx': n_ctx, 'notes': notes,
             'env': {'LLAMA_ARG_CORS_ORIGINS': 'localhost'},
             'facts': facts.as_dict()}

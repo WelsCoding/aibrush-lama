@@ -276,8 +276,9 @@ class TestTheServerLogSurface(unittest.TestCase):
         for _ in range(3):
             w._on_server_log('0.00.052.152 E srv  server_run_i: exiting due to HTTP server error')
         text = w.log.toPlainText()
-        self.assertEqual(text.count('exiting due to HTTP server error'), 1)   # not three times
-        self.assertIn('Build llama.cpp from source', text)
+        self.assertEqual(text.count('could not start its HTTP server'), 1)   # explained once
+        self.assertIn('already taken by another process', text)               # and correctly
+        self.assertIn('not from this app', text)
 
     def test_template_warnings_from_the_server_are_mirrored(self):
         w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
@@ -306,3 +307,35 @@ class TestAnAnswerThatIsOnlyACall(unittest.TestCase):
         w._on_event('delta', {'text': 'A low sun, long shadows.'})
         w._on_event('text', {'text': 'A low sun, long shadows.'})
         self.assertIn('A low sun, long shadows.', w.log.toPlainText())
+
+
+class TestNoPaintingAgainstAStranger(unittest.TestCase):
+    """When our llama-server did not start, whatever answers on that port is not ours."""
+
+    def a_window(self):
+        return MainWindow(Settings(backend='server', canvas_width=240, canvas_height=180))
+
+    def test_a_failed_backend_disables_sending_and_says_why(self):
+        w = self.a_window()
+        w.server.started.emit({'ok': False, 'why': 'port 8912 is already in use (a llama-server is '
+                                                   "running there: 'someone-elses-model')",
+                               'free_port': 8913, 'busy_port': True})
+        self.assertEqual(w.model_status.text(), 'backend: not running')
+        self.assertFalse(w.send.isEnabled())
+        self.assertIn('already in use', w.log.toPlainText())
+
+    def test_starting_a_turn_without_our_backend_is_refused_not_sent(self):
+        w = self.a_window()
+        w.server.started.emit({'ok': False, 'why': 'the llama-server started from /x exited immediately'})
+        before = len(w.agent.messages)
+        w._submit('Paint the sheet.')
+        self.assertEqual(len(w.agent.messages), before)          # nothing was sent to the stranger
+        self.assertTrue(any('no llama-server of our own' in line for line in w.log.toPlainText().splitlines()))
+
+    def test_a_good_backend_reenables_sending(self):
+        w = self.a_window()
+        w.server.started.emit({'ok': False, 'why': 'nope'})
+        w.server.started.emit({'ok': True, 'alias': 'qwen3.8', 'seconds': 12.5,
+                               'plan': {'notes': ['-ngl all']}})
+        self.assertTrue(w.send.isEnabled())
+        self.assertIn('qwen3.8', w.model_status.text())

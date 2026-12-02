@@ -54,6 +54,7 @@ def doctor(settings: Settings) -> int:
         except Exception as e:
             print(f'  ! cannot read the GGUF: {e}')
             problems += 1
+    problems += _check_the_port(settings)
     problems += _check_the_server(settings)
     try:
         import PySide6                                        # noqa: F401
@@ -63,6 +64,20 @@ def doctor(settings: Settings) -> int:
         problems += 1
     print('backend:', settings.backend)
     return 0 if problems == 0 else 1
+
+
+def _check_the_port(settings: Settings) -> int:
+    """Is anything already holding the port this app would use?"""
+    from .llm.server_manager import port_is_free, port_pid, next_free_port
+    if port_is_free(settings.host, settings.port):
+        print(f'  ✓ port {settings.port} is free for llama-server')
+        return 0
+    holder = port_pid(settings.port)
+    free = next_free_port(settings.host, settings.port)
+    print(f'  ! port {settings.port} is already in use' + (f' by pid {holder}' if holder else ''))
+    print(f'    the app will refuse to start its own server there — stop that process, or set '
+          f'`--set port={free}`')
+    return 1
 
 
 def _check_the_server(settings: Settings) -> int:

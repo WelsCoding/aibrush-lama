@@ -62,6 +62,7 @@ class MainWindow(QMainWindow):
         self.server.started.connect(self._on_backend_started)
         self._log_lines: list[str] = []
         self._drawn_revision = -1          # the sheet revision last handed to the view
+        self._backend_ok = None            # False once a start failed: do not paint against a stranger
 
         self.setWindowTitle('PaintBench — aibrush')
         self.resize(1600, 1000)
@@ -255,6 +256,8 @@ class MainWindow(QMainWindow):
         self.server.start(self.settings)
 
     def _on_backend_started(self, report: dict) -> None:
+        self._backend_ok = bool(report.get('ok'))
+        self.send.setEnabled(self._backend_ok)
         if report.get('ok'):
             alias = report.get('alias') or 'model'
             self.model_status.setText(f'backend: llama-server at {self.settings.base_url} · {alias} · '
@@ -262,12 +265,34 @@ class MainWindow(QMainWindow):
             self.log.add('system', f'llama.cpp is up in {report.get("seconds", 0)} s — the painter may start')
             for note in (report.get('plan') or {}).get('notes', []):
                 self.log.add('note', '  · ' + note)
-            self.send.setEnabled(True)
             return
         self.model_status.setText('backend: not running')
-        self.log.add('error', report.get('why') or 'the backend did not start')
-        QMessageBox.warning(self, 'llama.cpp', (report.get('why') or 'the backend did not start') +
-                            '\n\nSettings → Model & llama.cpp…\n(Server log: Settings → Show the server log)')
+        why = report.get('why') or 'the backend did not start'
+        self.log.add('error', why)
+        for line in (report.get('log') or [])[-8:]:
+            self.log.add('note', '  llama-server: ' + line[:300])
+        free = report.get('free_port')
+        hint = f'\n\nSettings → Model & llama.cpp…\n(Server log: Settings → Show the server log)'
+        box = QMessageBox(self)
+        box.setWindowTitle('llama.cpp')
+        box.setText(why + hint)
+        use_free = False
+        if free:
+            b = box.addButton(f'Use port {free}', QMessageBox.AcceptRole)
+            box.addButton('Close', QMessageBox.RejectRole)
+            box.exec()
+            use_free = box.clickedButton() is b
+            box.deleteLater()
+        else:
+            QMessageBox.warning(self, 'llama.cpp', why + hint)
+        if use_free and free:
+            self.settings.port = int(free)
+            try:
+                self.settings.save()
+            except OSError:
+                pass
+            self.log.add('system', f'port changed to {free}')
+            self._restart_backend()
 
     def _restart_backend(self) -> None:
         """After Settings: point the painter at a new backend, then (re)start it — never on the GUI thread."""
@@ -288,16 +313,17 @@ class MainWindow(QMainWindow):
         if not noisy and any(k in low for k in self.SERVER_KEYWORDS):
             self.log.add('note', line[:400])
         if 'exiting due to http server error' in low:
-            # this one repeats on every streamed answer and is not fatal — but it has causes worth
-            # naming once, and the user has no other way to know them
+            # in llama.cpp this message has exactly one meaning: the HTTP server could not start —
+            # almost always because the port is taken — or the model failed to load. It is printed
+            # once, at startup, which is why the timestamp is always ~0.05 s.
             if not getattr(self, '_http_error_explained', False):
                 self._http_error_explained = True
-                self.log.add('error', 'llama-server reports "exiting due to HTTP server error" — the '
-                                      'answer still came through, but each streamed reply is dropped '
-                                      'by the server. Usual causes: a llama.cpp from a distro package '
-                                      'or a stale `llama-server` on the port, or a draft model with '
-                                      'prompt caching. Build llama.cpp from source and restart it '
-                                      '(Settings → Restart the backend).')
+                self.log.add('error', 'llama-server could not start its HTTP server: the port is '
+                                      'already taken by another process, or the model did not load. '
+                                      'If the answers still arrive, they are coming from whatever '
+                                      'else is listening on that port — not from this app\'s server. '
+                                      'Settings → Restart the backend shows the port it uses; '
+                                      '`./start.sh --doctor` names the process holding it.')
 
     def _show_server_log(self) -> None:
         """The last 200 lines of llama-server, selectable and copyable."""
@@ -401,6 +427,11 @@ class MainWindow(QMainWindow):
     def _submit(self, text: str) -> None:
         text = (text or '').strip()
         if self.worker is None:
+            return
+        if (self.settings.backend != 'mock' and not getattr(self, '_backend_ok', False)
+                and not self.worker.busy()):
+            self.log.add('error', 'there is no llama-server of our own to paint with — see the error above. '
+                                  'Starting now would answer from whatever else is on that port.')
             return
         if self.worker.busy():
             mode = 'cut' if self.mode.currentIndex() == 1 else 'queue'

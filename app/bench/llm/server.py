@@ -76,25 +76,32 @@ class LlamaServer:
             return False
 
     def wait_ready(self, seconds: float = 180.0, on_tick: Callable[[float], None] | None = None,
-                   should_stop: Callable[[], bool] | None = None) -> bool:
+                   should_stop: Callable[[], bool] | None = None,
+                   confirm: float = 1.5) -> bool:
         """llama.cpp answers 503 while the model is loading; poll until it is up.
 
-        `should_stop` lets the caller give up early: the window calls this from a worker thread and
-        sets it when the user closes the window, so a 300 s wait cannot outlive the app.
+        `should_stop` lets the caller give up early, and it is asked *after* every probe: a 200 from
+        something else on the port must not count as "our server is up". The first 200 is therefore
+        not returned at once — the loop keeps watching for `confirm` seconds and only then says yes,
+        which is what closes the window in which our own process is still dying from a failed bind.
         """
         t0 = time.time()
+        first_ok = 0.0
         while time.time() - t0 < seconds:
             if should_stop is not None and should_stop():
                 return False
             try:
                 with self._request('GET', '/health') as r:
                     if r.status == 200:
-                        return True
+                        if not first_ok:
+                            first_ok = time.time()
+                        elif time.time() - first_ok >= confirm:
+                            return True
             except LLMError:
                 pass
             if on_tick:
                 on_tick(time.time() - t0)
-            time.sleep(0.5)
+            time.sleep(0.2)
         return False
 
     def props(self) -> dict:

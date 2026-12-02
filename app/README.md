@@ -88,6 +88,29 @@ or when the window cannot start at all:
 Settings live in `paintbench.json` at the repository root (or `$PAINTBENCH_CONFIG`). `--doctor` exits
 non-zero when something needed is missing, so it can be used in a script.
 
+## "exiting due to HTTP server error"
+
+In llama.cpp at the pinned commit that line has exactly two sources, and both are at startup:
+`ctx_http.start()` failed — the port is already bound — or the model/mmproj did not load. It is
+printed once, with a timestamp near `0.00.05`, not on every answer.
+
+That matters because a server *already listening* on that port answers `/health` and `/v1/models`
+perfectly well. Earlier versions of this app would take that answer as "my server is up" and paint
+against a model from another program entirely, which is exactly how a painting session ends up with a
+model that answers about the wrong thing. Now:
+
+* the port is checked **before** anything is spawned: `port 8912 is already in use (a llama-server is
+  running there: 'qwen3.8-27b') — stop it, or set another port (e.g. 8913) in Settings`, and the app
+  offers a **Use port 8913** button;
+* after a healthy answer, the child process is checked to still be alive — the first `/health` 200 is
+  held for 1.5 s before it is believed, because our own process may still be dying from a failed bind;
+* a failed backend disables **Send**: a turn is refused rather than sent to a stranger;
+* `./start.sh --doctor` names the process holding the port (`ss`), so the first question is answered
+  without starting anything.
+
+If your other apps use their own llama-server on the same port, either stop it while painting, or give
+PaintBench a port of its own — the server it starts is private to the app anyway.
+
 ## When the painter only talks
 
 The commonest failure with a real local model is not bad painting, it is no painting: the model answers
@@ -182,14 +205,17 @@ cd app
 PYTHONPATH=.:tests python -m unittest discover -s tests
 ```
 
-77 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
+82 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
 stop, project round-trip), GGUF→flags (dense, MoE, KV cache, localhost-only), the HTTP client against
 a fake llama-server, `ServerManager` against a fake `llama-server` binary on disk (comes up, dies
 while loading, goes away), the backend thread (a slow load never blocks the window; a second start
 supersedes the first), and the window's wiring against a stub Qt (`tests/stubqt.py` — Qt itself needs
 a display and a GL stack, which CI and containers do not have).
 
-The loop is covered from the failure side, over real HTTP where it matters: a fake llama-server whose
+The backend is covered for the failure that started all of this: a foreign llama-server on the port
+(refused before spawning), our child dying after the port looked free (not mistaken for ours), and a
+failed backend (Send disabled, turn refused). The loop is covered from the failure side, over real HTTP
+where it matters: a fake llama-server whose
 template ignores `tools` and answers in prose until it is told the catalogue (then it paints), the same
 server with native-only mode (it fails loudly), and the bug that made all of this invisible for a
 release — the client yields the assembled tool calls *after* the chunk carrying `finish_reason`, so an

@@ -10,8 +10,10 @@ way a local-LLM tool makes itself unstartable.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -22,6 +24,36 @@ from .. import config
 from . import gguf as gguf_mod
 from .server import LlamaServer
 from ..settings import Settings
+
+
+def port_is_free(host: str, port: int) -> bool:
+    """Can something be *bound* here? A listening socket says the port is taken."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((host, int(port)))
+            return True
+        except OSError:
+            return False
+
+
+def port_pid(port: int) -> str:
+    """Who holds the port, if the system will say — for the message the user reads."""
+    try:
+        out = subprocess.run(['ss', '-ltnpH', f'sport = :{int(port)}'], capture_output=True, text=True,
+                             timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    m = re.search(r'users:\(\(\(?([^"()]+)"?,pid=(\d+)', out or '')
+    return f'{m.group(2)} ({m.group(1)})' if m else ''
+
+
+def next_free_port(host: str, port: int, tries: int = 20) -> int:
+    """The first free port at or after `port`."""
+    for candidate in range(int(port) + 1, int(port) + 1 + tries):
+        if port_is_free(host, candidate):
+            return candidate
+    return int(port) + 1
 
 
 class ServerManager:
@@ -84,6 +116,17 @@ class ServerManager:
         if self.running:
             self.stop()
         self._cancel.clear()
+        if not port_is_free(settings.host, settings.port):
+            holder = port_pid(settings.port)
+            free = next_free_port(settings.host, settings.port)
+            client = self.client(settings)
+            alias = client.model_alias() if client.alive() else ''
+            why = (f'port {settings.port} is already in use' + (f' by pid {holder}' if holder else '')
+                   + (f' (a llama-server is running there: {alias!r})' if alias else '')
+                   + f' — stop it, or set another port (e.g. {free}) in Settings')
+            self.on_log(why)
+            return {'ok': False, 'why': why, 'plan': self.plan, 'busy_port': True,
+                    'free_port': free, 'alias': alias}
         env = dict(os.environ)
         env.update(self.plan.get('env', {}))
         env.setdefault('LLAMA_ARG_HOST', settings.host)
@@ -100,18 +143,45 @@ class ServerManager:
         pump.start()
         self._threads = [pump]
         server = self.client(settings)
-        # stop waiting the moment the process is gone: a server that died while loading will never
-        # answer /health, and sitting out a 300 s timeout for it wastes the user's patience
+        # Stop waiting when *this* process is gone — but only once it has really stayed gone. Checking
+        # `poll()` on the first tick raced the exec: the fork returns before the child has even started,
+        # and a healthy answer from a stranger on the port then looked like our own server coming up.
         ok = server.wait_ready(wait, on_tick=lambda s: self.on_log(f'  … loading, {s:.0f} s'),
-                               should_stop=lambda: self._cancel.is_set() or not self.running)
+                               should_stop=lambda: self._cancel.is_set() or self._died())
         if not ok:
             tail = [line for line in self._log_lines if line.strip()][-6:]
             why = ('llama-server exited while loading' if not self.running else
                    'the server did not answer /health in time')
             self.on_log(f'{why} — see its log above')
             return {'ok': False, 'plan': self.plan, 'url': settings.base_url,
-                    'why': why + (': ' + ' | '.join(tail) if tail else '')}
+                    'why': why + (': ' + ' | '.join(tail) if tail else ''),
+                    'exit_code': self.proc.poll() if self.proc is not None else None,
+                    'log': tail}
+        # …and the server that answered must be *ours*. If the child is gone, whatever is listening on
+        # that port is someone else's — a llama-server from another app, or an autostart. Painting
+        # against a stranger's model is exactly how a turn ends up answering about nothing.
+        if self._died():
+            code = self.proc.poll() if self.proc is not None else None
+            holder = port_pid(settings.port)
+            why = (f'the llama-server started from {settings.llama_dir} exited immediately (code {code}), '
+                   f'so the server answering on port {settings.port} is not ours')
+            if holder:
+                why += f' — the port is held by pid {holder}'
+            tail = [line for line in self._log_lines if line.strip()][-8:]
+            self.on_log(why)
+            return {'ok': False, 'plan': self.plan, 'url': settings.base_url, 'why': why,
+                    'exit_code': code, 'log': tail, 'foreign': True,
+                    'free_port': next_free_port(settings.host, settings.port)}
         return {'ok': True, 'plan': self.plan, 'url': settings.base_url, 'why': ''}
+
+    def _died(self) -> bool:
+        """Has the child exited, and stayed exited for a moment?"""
+        if self.proc is None:
+            return True
+        if self.proc.poll() is None:
+            return False
+        time.sleep(0.15)                      # a second look: a fast crash is not a race
+        return self.proc.poll() is not None
 
     def _pump(self) -> None:
         proc = self.proc

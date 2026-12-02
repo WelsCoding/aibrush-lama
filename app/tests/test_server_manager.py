@@ -138,3 +138,72 @@ class TestServerManager(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestAPortAlreadyInUse(unittest.TestCase):
+    """The failure behind "exiting due to HTTP server error".
+
+    That line has one source in llama.cpp: `ctx_http.start()` failed — the port was taken — or the
+    model did not load. And a server that is *already* on that port answers /health perfectly well,
+    so without these checks the app painted against a stranger's model and said nothing.
+    """
+
+    def setUp(self):
+        import json
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        class Foreign(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if self.path == '/health':
+                    self.send_response(200); self.end_headers(); self.wfile.write(b'{"status":"ok"}')
+                elif self.path == '/v1/models':
+                    self.send_response(200); self.end_headers()
+                    self.wfile.write(json.dumps({'data': [{'id': 'someone-elses-model'}]}).encode())
+                else:
+                    self.send_response(404); self.end_headers()
+
+        self.foreign = ThreadingHTTPServer(('127.0.0.1', 0), Foreign)
+        self.port = self.foreign.server_address[1]
+        threading.Thread(target=self.foreign.serve_forever, daemon=True).start()
+        self.tmp = tempfile.mkdtemp()
+        self.bin = os.path.join(self.tmp, 'bin')
+        os.makedirs(self.bin)
+        open(os.path.join(self.bin, 'llama-server'), 'w').close()
+        os.chmod(os.path.join(self.bin, 'llama-server'), 0o755)
+        from tests.fixture_gguf import write_tiny_gguf
+        self.model = write_tiny_gguf(os.path.join(self.tmp, 'm.gguf'))
+
+    def tearDown(self):
+        self.foreign.shutdown()
+
+    def settings(self):
+        return Settings(llama_dir=self.bin, model=self.model, port=self.port)
+
+    def test_a_busy_port_is_refused_before_anything_is_spawned(self):
+        mgr = ServerManager()
+        r = mgr.start(self.settings(), wait=5)
+        self.assertFalse(r['ok'])
+        self.assertTrue(r['busy_port'])
+        self.assertIn('already in use', r['why'])
+        self.assertIn('someone-elses-model', r['why'])
+        self.assertGreater(r['free_port'], self.port)
+        self.assertIsNone(mgr.proc)                       # nothing was even started
+
+    def test_a_child_that_dies_on_a_taken_port_is_not_mistaken_for_ours(self):
+        """The race: the port looked free, then the child failed to bind, and a stranger answered."""
+        from bench.llm import server_manager as M
+        write_bin(self.bin, 'llama-server', DIES_SERVER)
+        real = M.port_is_free
+        M.port_is_free = lambda host, port: True           # pretend the pre-flight check passed
+        try:
+            r = ServerManager().start(self.settings(), wait=5)
+        finally:
+            M.port_is_free = real
+        # the old code said ok=True here, painted against the stranger, and told nobody
+        self.assertFalse(r['ok'])
+        self.assertEqual(r.get('exit_code'), 2)
+        self.assertIn('exited while loading', r['why'])
+        self.assertIn('bad magic', ' '.join(r.get('log') or []))
