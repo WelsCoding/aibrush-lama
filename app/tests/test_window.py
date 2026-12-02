@@ -14,6 +14,7 @@ import stubqt                                # noqa: E402
 
 stubqt._install()
 
+from bench import tools as toolbox            # noqa: E402
 from bench.settings import Settings           # noqa: E402
 from bench.ui.window import MainWindow        # noqa: E402
 
@@ -544,3 +545,111 @@ class TestOneAnswerIsWrittenOnce(unittest.TestCase):
         text = w.log.toPlainText()
         self.assertEqual(text.count('I will block in the sky.'), 1)
         self.assertEqual(text.count('the sky is a pale ochre'), 1)
+
+
+class TestTheCanvasSettingActuallyMakesTheCanvas(unittest.TestCase):
+    """The report: the canvas was set to 768×768 and the painting stayed 900×640.
+
+    The dialog wrote the setting, the backend was restarted, and the sheet on screen — built when the
+    window opened — was never rebuilt. A size, a ground and a px/mm are what a sheet is *made* of, so
+    the only honest answer is a new sheet, and whether that is safe depends on what is on it.
+    """
+
+    def a_window(self, **kw):
+        return MainWindow(Settings(backend='mock', canvas_width=280, canvas_height=200, **kw))
+
+    def a_painted_window(self):
+        w = self.a_window()
+        toolbox.call(w.painting, 'wash', '{"region": [0, 0, 280, 120], "color": [120, 150, 190]}')
+        self.assertGreater(len(w.painting.strokes), 0)
+        return w
+
+    def test_a_blank_sheet_is_replaced_at_once(self):
+        w = self.a_window()
+        before = w._sheet_spec()
+        w.settings.canvas_width, w.settings.canvas_height = 320, 320
+        w._resheet(before)
+        self.assertEqual((w.painting.width, w.painting.height), (320, 320))
+        self.assertIn('320×320', w.log.toPlainText())
+        self.assertIn('new sheet', w.log.toPlainText())
+
+    def test_the_agent_paints_on_the_new_sheet_not_the_old_one(self):
+        w = self.a_window()
+        before = w._sheet_spec()
+        w.settings.canvas_width, w.settings.canvas_height = 300, 240
+        w._resheet(before)
+        self.assertIs(w.agent.painting, w.painting)
+        self.assertEqual((w.agent.painting.width, w.agent.painting.height), (300, 240))
+
+    def test_a_new_ground_is_a_new_sheet_too(self):
+        w = self.a_window()
+        before = w._sheet_spec()
+        w.settings.ground = [20, 30, 40]
+        w._resheet(before)
+        self.assertEqual(tuple(int(v) for v in w.painting.canvas.ground_srgb), (20, 30, 40))
+
+    def test_a_painting_with_strokes_is_not_thrown_away_by_a_setting(self):
+        """Nothing is clicked (the stub box closes): the painting stays, and the log says when."""
+        w = self.a_painted_window()
+        strokes = len(w.painting.strokes)
+        before = w._sheet_spec()
+        w.settings.canvas_width, w.settings.canvas_height = 640, 480
+        w._resheet(before)
+        self.assertEqual((w.painting.width, w.painting.height), (280, 200))
+        self.assertEqual(len(w.painting.strokes), strokes)
+        text = w.log.toPlainText()
+        self.assertIn('640×480', text)
+        self.assertIn('next new sheet', text)
+
+    def test_and_the_box_says_what_will_happen(self):
+        w = self.a_painted_window()
+        stubqt.QMessageBox.shown = []
+        before = w._sheet_spec()
+        w.settings.canvas_width, w.settings.canvas_height = 640, 480
+        w._resheet(before)
+        box = stubqt.QMessageBox.shown[-1]
+        self.assertIn('640×480', box['text'])
+        self.assertIn('Save project', box['text'])
+        self.assertEqual(box['buttons'], ['Start a new sheet', 'Keep this painting'])
+
+    def test_saying_yes_does_start_the_new_sheet(self):
+        w = self.a_painted_window()
+        stubqt.QMessageBox.answer = 'Start a new sheet'
+        try:
+            before = w._sheet_spec()
+            w.settings.canvas_width, w.settings.canvas_height = 640, 480
+            w._resheet(before)
+        finally:
+            stubqt.QMessageBox.answer = None
+        self.assertEqual((w.painting.width, w.painting.height), (640, 480))
+        self.assertEqual(len(w.painting.strokes), 0)
+        self.assertIn('new sheet for the new canvas setting', w.log.toPlainText())
+
+    def test_the_settings_dialog_path_actually_reaches_the_new_sheet(self):
+        """The report, end to end: change the canvas in Settings → the canvas changes."""
+        from bench.ui import settings_dialog
+        w = self.a_window()
+        w.settings.save = lambda *a, **kw: ''
+        w._restart_backend = lambda *a, **kw: None
+
+        class FakeDialog:
+            def __init__(self, settings, parent=None):
+                self.settings = settings
+
+            def exec(self):
+                return 1
+
+            def apply_to(self, settings):
+                settings.canvas_width = settings.canvas_height = 512
+
+            def deleteLater(self):
+                pass
+
+        real = settings_dialog.SettingsDialog
+        settings_dialog.SettingsDialog = FakeDialog
+        try:
+            w._open_settings()
+        finally:
+            settings_dialog.SettingsDialog = real
+        self.assertEqual((w.painting.width, w.painting.height), (512, 512))
+        self.assertIn('512×512', w.log.toPlainText())

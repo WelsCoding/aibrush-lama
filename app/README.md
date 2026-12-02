@@ -284,6 +284,30 @@ The prompt box at the bottom works both ways:
 * **cut in now** — generation is stopped at the next streamed chunk and the sentence becomes the last
   thing the model reads, so “but add more clouds to the sky” lands before it finishes the sky.
 
+## The sheet: canvas, ground, px/mm
+
+Settings → *Session*:
+
+* **Canvas, px** — the size of the sheet, in pixels (900×640 by default). It is what the model is told
+  (`w`, `h` in its instructions, and `measure_canvas` answers in these coordinates), so a change means
+  a new conversation too.
+* **Ground (r, g, b)** — the colour of the bare sheet. A painter primes a canvas before starting; this
+  is that priming, and the model is told it in its instructions (*“primed in rgb(150, 141, 126)”*). Nothing that has been painted shows it, so it is the colour of the paper the
+  painting begins as: the tone that shows through a dry brush, the gaps the summary counts (*“share of
+  bare ground”*), and what “unpainted” means to the model when it looks at its own canvas. The default
+  `150, 141, 126` is a warm grey linen; `[240, 240, 235]` would be a bright primed white, `[60, 55, 50]`
+  a dark toned ground that makes a light passage do the work.
+* **px per mm** — the scale a brush width is measured against: with a bigger sheet, or fewer px/mm, the
+  same brush covers a larger part of the picture.
+
+The three are part of what a sheet *is* — the buffer, its priming and its scale are fixed when the
+painting starts. Until recently changing them in Settings did nothing at all: the dialog wrote the file,
+the backend restarted, and the sheet on screen (built when the window opened) was never rebuilt, so the
+canvas stayed 900×640. Now a change to any of them is followed by the sheet it implies: a **blank**
+sheet is replaced at once, and one **with paint on it** asks first — *start a new sheet* (the painting
+is not kept unless you save it) or *keep this painting*, in which case the log says the new setting
+applies from the next new sheet (Ctrl+N).
+
 ## Saving
 
 * **Save canvas image** — a PNG of the sheet.
@@ -313,7 +337,7 @@ cd app
 PYTHONPATH=.:tests python -m unittest discover -s tests
 ```
 
-133 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
+142 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
 stop, project round-trip), GGUF→flags (dense, MoE, KV cache, localhost-only), the HTTP client against
 a fake llama-server, `ServerManager` against a fake `llama-server` binary on disk (comes up, dies
 while loading, goes away), the backend thread (a slow load never blocks the window; a second start
@@ -328,6 +352,10 @@ template ignores `tools` and answers in prose until it is told the catalogue (th
 server with native-only mode (it fails loudly), and the bug that made all of this invisible for a
 release — the client yields the assembled tool calls *after* the chunk carrying `finish_reason`, so an
 agent that breaks on the first `done` drops every call and paints nothing while every unit test passes.
+The window's settings path is covered for the bug that made the canvas setting do nothing: a dialog
+that changes the canvas size really rebuilds the sheet, a blank one at once, one with strokes only after
+being asked, and a new ground or px/mm counts as a new sheet too.
+
 Also: a model that answers in prose and never calls a
 tool, a server that rejects `tool_choice: "required"`, calls written into the text, a `Stop` pressed
 between turns, and the ways a turn can end (`finished`, `no tools`, `paused`, `no room`,

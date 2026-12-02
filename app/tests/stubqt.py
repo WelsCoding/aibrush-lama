@@ -366,9 +366,14 @@ class QPlainTextEdit(QWidget):
 
 
 class QMessageBox(QWidget):
-    """Records instead of showing: a test cannot dismiss a modal box."""
+    """Records instead of showing: a test cannot dismiss a modal box.
+
+    `shown` gets one entry per box; `answer` is the button label a test wants "clicked" (None — the
+    dialog just closes and nothing is chosen, which is also the interesting case: a refusal).
+    """
 
     shown: list = []
+    answer: str | None = None
 
     AcceptRole = RejectRole = 0
 
@@ -376,9 +381,11 @@ class QMessageBox(QWidget):
         QWidget.__init__(self, *a, **kw)
         self._buttons = []
         self._clicked = None
+        self._box_text = ''
+        self._box_title = ''
 
     def setWindowTitle(self, *a):
-        pass
+        self._box_title = a[0] if a else ''
 
     def setText(self, *a):
         self._box_text = a[0] if a else ''
@@ -388,7 +395,10 @@ class QMessageBox(QWidget):
         return text
 
     def exec(self):
-        self._clicked = None            # tests click nothing: the dialog just closes
+        self._clicked = type(self).answer          # tests click nothing by default
+        if self._box_text:
+            type(self).shown.append({'kind': 'custom', 'title': self._box_title,
+                                     'text': str(self._box_text), 'buttons': list(self._buttons)})
         return 0
 
     def clickedButton(self):

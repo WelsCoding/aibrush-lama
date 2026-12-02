@@ -719,3 +719,24 @@ class TestAnAnswerThatOnlyAnnouncesTheNextStroke(unittest.TestCase):
         notes = [d['text'] for k, d in seen if k == 'note']
         self.assertTrue(any('press Continue' in n for n in notes))
         self.assertGreater(len(p.strokes), 0)                     # what was painted stays
+
+
+class TestTheModelIsToldWhatTheSheetIs(unittest.TestCase):
+    """The ground is a setting — the model should know it, since it is the tone it starts from."""
+
+    def test_the_ground_colour_reaches_the_instructions(self):
+        import tempfile
+        p = Painting(320, 240, ground=(20, 30, 40), journal=os.path.join(tempfile.mkdtemp(), 'j.jsonl'))
+        a = Agent(p, ScriptedServer([Chunk(text='done', done=True)]))
+        system = a.messages[0]['content']
+        self.assertIn('320×240', system)
+        self.assertIn('primed in rgb(20, 30, 40)', system)
+
+    def test_a_new_ground_means_a_new_system_message(self):
+        """`_init_messages` is what the window calls for a new sheet — it must not keep the old ground."""
+        import tempfile
+        tmp = tempfile.mkdtemp()
+        a = Agent(Painting(300, 220, ground=(150, 141, 126), journal=os.path.join(tmp, 'j.jsonl')))
+        a.painting = Painting(320, 240, ground=(10, 200, 30), journal=os.path.join(tmp, 'k.jsonl'))
+        a._init_messages()
+        self.assertIn('primed in rgb(10, 200, 30)', a.messages[0]['content'])

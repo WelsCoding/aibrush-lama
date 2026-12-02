@@ -238,6 +238,16 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ session
 
+    def _sheet_spec(self) -> tuple:
+        """What the sheet is made of — size, ground, px/mm.
+
+        A canvas is not a property of a painting that can be changed under it: these three decide the
+        buffer, its priming and the physical width of a brush. Changing them means a *new* sheet.
+        """
+        s = self.settings
+        return (int(s.canvas_width), int(s.canvas_height), tuple(int(v) for v in s.ground),
+                float(s.px_on_mm))
+
     def _new_session(self) -> None:
         s = self.settings
         self.painting = Painting(s.canvas_width, s.canvas_height, ground=tuple(s.ground),
@@ -610,6 +620,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, 'Settings', 'the painter is working — stop it (Ctrl+.) or wait '
                                                      'for the turn to end, then change the settings')
             return
+        before = self._sheet_spec()          # size, ground and px/mm are fixed when a sheet is made
         dlg = SettingsDialog(self.settings, self)
         try:
             if not dlg.exec():
@@ -623,7 +634,45 @@ class MainWindow(QMainWindow):
             self.log.add('error', f'cannot write {config.CONFIG_PATH}: {e}')
         else:
             self.log.add('system', f'settings saved to {config.CONFIG_PATH}')
+        if self._sheet_spec() != before:
+            self._resheet(before)
         self._restart_backend()
+
+    def _resheet(self, before: tuple) -> None:
+        """The canvas settings changed: this painting is already made, so a new sheet is the only way.
+
+        The report: the canvas was set to 768×768 and the painting stayed 900×640. The dialog wrote
+        the setting, the backend was restarted, and the sheet on screen — built when the window
+        opened — was never rebuilt, so nothing appeared to happen. A blank sheet is simply replaced.
+        One with paint on it asks first: a painting is not thrown away on a settings change, and if it
+        is kept, the log says when the new size will apply.
+        """
+        w, h, ground, _px = self._sheet_spec()
+        was = f'{before[0]}×{before[1]}, ground {before[2]}'
+        now = f'{w}×{h}, ground {ground}'
+        strokes = len(self.painting.strokes)
+        if not strokes:                      # nothing to lose: a blank sheet is simply replaced
+            self._new_session()
+            self.log.add('note', f'the canvas setting changed ({was} → {now}) — a new sheet, because '
+                                 f'the size and the ground of a sheet cannot be changed under it')
+            return
+        plural = 's' if strokes != 1 else ''
+        box = QMessageBox(self)
+        box.setWindowTitle('A different sheet')
+        box.setText(f'The canvas setting changed ({was} → {now}), but this sheet already has '
+                    f'{strokes} stroke{plural} on it.\n\n'
+                    f'The size and ground of a sheet are fixed when it is made, so the new setting '
+                    f'needs a new sheet. The painting on screen is not kept unless you save it first '
+                    f'(File → Save project).')
+        make = box.addButton('Start a new sheet', QMessageBox.AcceptRole)
+        box.addButton('Keep this painting', QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() == make:      # the same button object in Qt; the label in a stub
+            self._new_session()
+            self.log.add('system', f'a new sheet for the new canvas setting: {now}')
+        else:
+            self.log.add('note', f'the new canvas setting ({now}) applies to the next new sheet '
+                                 f'(Ctrl+N) — this painting stays {was}')
 
     # ------------------------------------------------------------------ close
 

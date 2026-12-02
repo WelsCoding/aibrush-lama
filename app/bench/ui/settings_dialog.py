@@ -204,9 +204,23 @@ class SettingsDialog(QDialog):
         self.px_spin = QDoubleSpinBox()
         self.px_spin.setRange(2.0, 24.0)
         self.px_spin.setValue(self.settings.px_on_mm)
+        self.px_spin.setToolTip('How many pixels are one millimetre of the sheet: the scale a brush '
+                                'width is measured against. Bigger canvas or fewer px/mm means a '
+                                'brush covers a larger part of the picture.')
         form.addRow('px per mm:', self.px_spin)
         self.ground_edit = QLineEdit(', '.join(str(v) for v in self.settings.ground))
+        self.ground_edit.setToolTip('The colour of the bare sheet, as r, g, b (0–255). Everything '
+                                    'that has not been painted yet is this colour — the priming a '
+                                    'painter would tone a canvas with before starting.')
         form.addRow('Ground (r, g, b):', self.ground_edit)
+        hint = QLabel('The sheet is made when a session starts, so its size, its ground and px/mm '
+                      'cannot be changed under a painting: changing them here offers you a new sheet '
+                      '(a blank one is replaced at once, one with paint on it asks first). The ground '
+                      'is the priming colour of the bare sheet — the tone that shows through a dry '
+                      'brush, and what the model sees as "unpainted".')
+        hint.setWordWrap(True)
+        hint.setStyleSheet('color:#8a8d93;')
+        form.addRow('', hint)
         row = QHBoxLayout()
         self.project_edit = QLineEdit(self.settings.project_dir)
         row.addWidget(self.project_edit, 1)

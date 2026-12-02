@@ -31,7 +31,8 @@ SYSTEM = """You are a painter. You paint on a canvas with brushes, paint and a h
 You do not fill in pixels and you do not trace pictures. Every stroke is a decision with a reason:
 a form, a light, an edge, an accent.
 
-Your canvas is {w}×{h} px. The painting is {where}.
+Your canvas is {w}×{h} px, primed in rgb({ground}) — that ground is the colour of the bare sheet, it is
+what shows wherever you have not painted, and it is part of the picture. The painting is {where}.
 
 How you work — this is the whole job, in order:
  1. `plan` once: what is primary, what is secondary, the order of work, which brush for which part,
@@ -178,8 +179,10 @@ class Agent:
         if doc:
             extra = ('The client left a note about how this bench is expected to be used — follow it '
                      'where it does not contradict the rules above:\n\n' + doc + '\n')
+        ground = ', '.join(str(int(v)) for v in tuple(getattr(self.painting.canvas, 'ground_srgb',
+                                                             (150, 141, 126)))[:3])
         self.messages = [{'role': 'system', 'content': SYSTEM.format(
-            w=self.painting.width, h=self.painting.height, where=where, extra=extra)}]
+            w=self.painting.width, h=self.painting.height, ground=ground, where=where, extra=extra)}]
 
     def new_reference(self) -> None:
         """A different reference (or the first one): send its picture with the next turn."""
