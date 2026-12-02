@@ -227,7 +227,9 @@ def hash_():
     from . import canvas
     for f_ in (canvas.Canvas.picture, canvas.Canvas._color, canvas.Canvas.relief, _stroke_t, _measure, _repaint, _measures,
               measure_node, seeds_for):
-        h.update(cal._code_without_words(textwrap.dedent(inspect.getsource(f_)), without_import=True).encode())
+        src = textwrap.dedent(inspect.getsource(f_))
+        src = chr(10).join(ln for ln in src.splitlines() if ln.strip())
+        h.update(cal._code_without_words(src, without_import=True).encode())
     h.update(json.dumps([CANVAS, STROKE_T, SEEDS_ALONG_WIDTH, SEEDS_TONE, SHARE_NOISE, HALF_NOISE, TOPUP, WIDTHS_MM, LOADS, PRESSURES,
                          'the tone at every pressure', COMBINATIONS, LIGHTNESS, REPAINT, BASE, FORCES], ensure_ascii=False).encode())
     return h.hexdigest()[:16]
@@ -270,12 +272,13 @@ def recompute(processes=16, file_name=FILE, print_=print):
 
 
 def part(file_name, r_):
-    """The file of the nodes of a thinner r_: 0 — the main one, `file_name`; the others — `texture_r0.3.json` …: as one file the
+    """The file of the nodes of a thinner r_: 0 — the main one, `file_name`; the others — `texture_r03.json` …: as one file the
     table is more than 5 MB, and such a one does not go into git."""
     if r_ == 0.0:
         return file_name
     root, tail = os.path.splitext(file_name)
-    return f'{root}_r_{r_:g}{tail}'
+    tag = f'{r_:g}'.replace('.', '')
+    return f'{root}_r{tag}{tail}'
 
 
 def _pieces():

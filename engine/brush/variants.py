@@ -294,10 +294,10 @@ def variants(h_, piece, n, region, cores=None, to_folder=None):
     scout = medium.Process(target=_scout_child, args=(h_, piece, n, region, its), daemon=True)
     scout.start()
     its.close()
-    wait, go, ready, error = list(range(n)), {}, {}, None
-    while (wait and error is None) or go:
-        while wait and len(go) < k - (scouting is not None and k >= CEILING) and error is None:   # with the scouting — no more than 16 processes
-            i = wait.pop(0)
+    todo, go, ready, error = list(range(n)), {}, {}, None
+    while (todo and error is None) or go:
+        while todo and len(go) < k - (scouting is not None and k >= CEILING) and error is None:   # with the scouting — no more than 16 processes
+            i = todo.pop(0)
             our, its = medium.Pipe(duplex=False)
             p_ = medium.Process(target=_worker, args=(h_, piece, i, region, its, to_folder is not None), daemon=True)
             p_.start()

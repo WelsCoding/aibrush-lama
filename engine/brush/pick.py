@@ -7,7 +7,7 @@ from .numbers import _VEIN_SPOTS, _HATCHLINE
 from .path import _window
 from .strands import _window_along, _noise
 
-MIXED_IN = 'mixed'     # Nt-5: the layout of the picking — the paints are mixed on the brush before the pass, every hair carries the mixture by shares
+MIXED_IN = 'mixed_in'  # Nt-5: the layout of the picking — the paints are mixed on the brush before the pass, every hair carries the mixture by shares
 
 
 def mix_in(paints):
@@ -48,7 +48,7 @@ def _layout(paints, layout, with_, Nc, ds_k, rng, thick=0.0, width_bands=None):
         return np.zeros((Nc, nr), dtype=np.intp)
     shares = np.array([d_ for _, d_ in paints])
     W = with_.W
-    if layout == 'mixture':
+    if layout == 'mix':
         # the hairs carry a random one of the paints by shares; neighbours more often the same
         indexes = np.empty(nr, dtype=np.intp)
         indexes[0] = rng.choice(n, p=shares)

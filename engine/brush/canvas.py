@@ -1951,7 +1951,7 @@ class Canvas:
                 h *= 1.0 - FILL * with_.coverage[y0:y1, x0:x1]
             h += with_.thickness[y0:y1, x0:x1]
         if grain and getattr(self, '_grain', None) is not None:
-   # item 5b: the grain of the ground under the paint — a thin film goes by the threads, a thick one fills the pits
+        # item 5b: the grain of the ground under the paint — a thin film goes by the threads, a thick one fills the pits
             all_total = sum(with_.thickness[y0:y1, x0:x1] for with_ in self.layers.values()) if self.layers else 0.0
             h += self._grain.filled_area(self._height_grain(y0, y1, x0, x1), all_total)
         return h

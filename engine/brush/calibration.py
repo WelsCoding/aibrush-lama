@@ -264,9 +264,10 @@ def _tasks():
 
 
 def part(file_name, r_):
-    """The file name of the node of the thinner `r_` at the main file of the table."""
+    """The file name of the node of the thinner `r_` at the main file of the table (the files `calibration_r03.json` …)."""
     root, tail = os.path.splitext(file_name)
-    return f'{root}_r_{r_:g}{tail}'
+    tag = f'{r_:g}'.replace('.', '')
+    return f'{root}_r{tag}{tail}'
 
 
 def write_parts(t_, file_name, fields):
@@ -370,7 +371,7 @@ def table(file_name=FILE):
 def _names_presets():
     names = {}
     for preset in WIDTHS_MM:
-        with open(os.path.join(_PRESETS, preset + '.json'), encoding='utf-8') as f:
+        with open(os.path.join(_PRESETS, _PRESET_OF.get(preset, preset) + '.json'), encoding='utf-8') as f:
             names[json.load(f)['name']] = preset
     return names
 
