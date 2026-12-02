@@ -7,7 +7,7 @@ import time
 import unittest
 
 from bench.agent import Agent
-from bench.llm.server import Chunk
+from bench.llm.server import Chunk, LLMError
 from bench.painting import Painting
 
 
@@ -82,7 +82,10 @@ class TestAgent(unittest.TestCase):
                                  Chunk(text='that failed, I will use flat', done=True)])
         a = Agent(p, server, max_steps=4)
         r = a.run('go')
+        # the failed stroke is answered to the model, which then signs off with a sentence — and a
+        # sign-off after a tool call is a finished turn, not a stall
         self.assertEqual(r.steps, 2)
+        self.assertEqual(r.stop_reason, 'finished')
         self.assertIsNotNone(a.log)
         self.assertFalse(a.log[0]['answer']['ok'])
 
@@ -106,3 +109,169 @@ class TestAgent(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TalkativeServer:
+    """A model that answers in prose and never calls a tool — what Qwen3-VL did in the report.
+
+    `eventually` is how many silent answers it gives before it finally calls a tool; None means it
+    never does. It records the `tool_choice` of every request, because the loop escalates that.
+    """
+
+    def __init__(self, eventually=2, answer='I will look at the reference first, then block in the masses.'):
+        self.eventually, self.answer = eventually, answer
+        self.requests = []
+        self.n = 0
+
+    def chat(self, messages, **kw):
+        self.requests.append({'tool_choice': kw.get('tool_choice', 'auto'),
+                              'roles': [m['role'] for m in messages],
+                              'last': messages[-1]['content']})
+        self.n += 1
+        silent = self.eventually is None or self.n <= self.eventually
+        if silent:
+            yield Chunk(text=self.answer, done=True)
+            return
+        yield Chunk(text='blocking in the sky', done=True,
+                    tool_calls=[{'name': 'wash', 'arguments': json.dumps(
+                        {'region': [0, 0, 300, 120], 'color': [120, 150, 190]})}])
+
+
+class FussyServer(TalkativeServer):
+    """Rejects `tool_choice='required'` with the 400 llama-server would give for an unknown value."""
+
+    def chat(self, messages, **kw):
+        if kw.get('tool_choice') == 'required':
+            self.requests.append({'tool_choice': 'required'})
+            raise LLMError('POST /v1/chat/completions: HTTP 400 {"error":"tool_choice requires a single tool"}')
+        yield from super().chat(messages, **kw)
+
+
+class TextCallServer:
+    """A template with no tool channel: the call is written into the prose (Qwen3-VL does this)."""
+
+    def __init__(self, script):
+        self.script = list(script)
+
+    def chat(self, messages, **kw):
+        yield Chunk(text=self.script.pop(0) if self.script else 'finished', done=True)
+
+
+class TestCallsWrittenAsText(unittest.TestCase):
+
+    def test_a_call_in_the_prose_paints_the_stroke(self):
+        p = a_painting()
+        server = TextCallServer([
+            'I will block in the sky. {"name": "wash", "arguments": {"region": [0, 0, 300, 120], '
+            '"color": [120, 150, 190]}}',
+            'A dark mass at the bottom: {"name": "wash", "arguments": {"region": [0, 120, 300, 220], '
+            '"color": [70, 60, 50]}}',
+            'The sheet is done. {"name": "save_project", "arguments": {}}',
+            'Signed off.',
+        ])
+        a = Agent(p, server, max_steps=10)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('Paint the sheet.')
+        self.assertEqual(r.tool_calls, ['wash', 'wash', 'save_project'])
+        self.assertGreater(len(p.strokes), 0)
+        self.assertEqual(r.stop_reason, 'finished')
+        self.assertTrue(any('out of the text' in d.get('text', '') for k, d in seen if k == 'note'))
+
+
+class TestATurnThatWouldStall(unittest.TestCase):
+    """The report from the desktop: the model understood the task and painted nothing, turn after turn.
+
+    A turn is not over because the model wrote a sentence. It is over when the painting is saved, when
+    the model keeps refusing to use the tools, when the budget is gone, or when the human says stop.
+    """
+
+    def test_prose_without_a_tool_call_does_not_end_the_turn(self):
+        p, server = a_painting(), TalkativeServer(eventually=2)
+        a = Agent(p, server, max_steps=10)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('Paint the sheet.')
+        self.assertGreater(len(p.strokes), 0)              # it got to the canvas in the end
+        self.assertGreater(r.steps, 2)                     # …and only after being made to
+        self.assertEqual(r.stop_reason, 'budget')          # the toy server never stops painting
+        self.assertIn('wash', r.tool_calls)
+        nudges = [d for k, d in seen if k == 'nudge']
+        self.assertEqual(len(nudges), 2)
+
+    def test_the_model_is_told_what_a_stall_is(self):
+        p, server = a_painting(), TalkativeServer(eventually=1)
+        Agent(p, server, max_steps=4).run('paint')
+        reminded = [m for m in server.requests[1]['roles'] if m == 'user']
+        self.assertTrue(reminded)
+        from bench.agent import NUDGE
+        self.assertIn('no tool call', server.requests[1]['last'].lower() if isinstance(
+            server.requests[1]['last'], str) else '')
+        self.assertIn('talking about painting does not paint', NUDGE.lower())
+
+    def test_after_a_stall_a_tool_call_is_required_of_the_server(self):
+        p, server = a_painting(), TalkativeServer(eventually=1)
+        Agent(p, server, max_steps=4).run('paint')
+        self.assertEqual([r['tool_choice'] for r in server.requests[:2]], ['auto', 'required'])
+        self.assertEqual(server.requests[3]['tool_choice'], 'auto')   # back to normal once it paints
+
+    def test_a_server_that_rejects_tool_choice_required_falls_back_instead_of_dying(self):
+        p, server = a_painting(), FussyServer(eventually=1)
+        a = Agent(p, server, max_steps=6)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('paint')
+        self.assertGreater(len(p.strokes), 0)
+        self.assertFalse(a._tool_choice)                   # remembered: do not ask again this session
+        self.assertTrue(any('does not accept tool_choice' in d.get('text', '') for k, d in seen if k == 'note'))
+
+    def test_a_model_that_never_paints_ends_with_a_reason_not_a_silent_turn(self):
+        p, server = a_painting(), TalkativeServer(eventually=None)
+        a = Agent(p, server, max_steps=50)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('Paint the sheet.')
+        self.assertEqual(len(p.strokes), 0)
+        self.assertEqual(r.stop_reason, 'no tools')
+        self.assertEqual(r.steps, a.max_silent + 1)        # it tried, it said why, it stopped
+        errors = [d['text'] for k, d in seen if k == 'error']
+        self.assertTrue(errors and 'nothing was painted' in errors[0])
+
+    def test_saving_the_project_and_then_talking_ends_the_turn_cleanly(self):
+        p = a_painting()
+        calls = [call('wash', region=[0, 0, 300, 120], color=[120, 150, 190]),
+                 call('save_project'), Chunk(text='The sheet is finished — a harbour at dusk.', done=True)]
+        server = ScriptedServer(calls)
+        r = Agent(p, server, max_steps=10).run('paint')
+        self.assertEqual(r.stop_reason, 'finished')
+        self.assertEqual(r.steps, 3)
+
+    def test_the_budget_is_a_reason_and_says_how_to_go_on(self):
+        p = a_painting()
+        server = ScriptedServer([call('stroke', points=[[10, 10], [200, 100]], color=[90, 60, 40])] * 20)
+        a = Agent(p, server, max_steps=3)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('paint')
+        self.assertEqual(r.stop_reason, 'budget')
+        self.assertEqual(r.steps, 3)
+        self.assertTrue(any('step budget ran out' in d.get('text', '') for k, d in seen if k == 'note'))
+
+    def test_a_stop_pressed_before_the_turn_does_not_end_it_at_once(self):
+        """Stop is per-turn state: pressing it between turns must not make the next one a no-op."""
+        p = a_painting()
+        server = ScriptedServer([call('wash', region=[0, 0, 300, 120], color=[200, 200, 200])])
+        a = Agent(p, server, max_steps=4)
+        a.stop()
+        a.run('paint')
+        self.assertGreater(len(p.strokes), 0)
+
+    def test_the_turn_end_event_carries_the_reason(self):
+        p = a_painting()
+        seen = []
+        a = Agent(p, ScriptedServer([Chunk(text='done', done=True)]), max_steps=3)
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        a.max_silent = 0
+        a.run('paint')
+        end = [d for k, d in seen if k == 'turn_end'][0]
+        self.assertEqual(end['reason'], 'no tools')

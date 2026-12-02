@@ -88,6 +88,32 @@ or when the window cannot start at all:
 Settings live in `paintbench.json` at the repository root (or `$PAINTBENCH_CONFIG`). `--doctor` exits
 non-zero when something needed is missing, so it can be used in a script.
 
+## When the painter only talks
+
+The commonest failure with a real local model is not bad painting, it is no painting: the model answers
+with a paragraph about what it is going to do, calls no tool, and stops. On a plain chat template that
+reads as "the turn is over", so the window shows `turn ended: 1 steps, 0 strokes` and nothing happens
+however often you press *Start painting*.
+
+The loop does not accept that any more:
+
+* an answer with no tool call **before** anything has been painted is treated as a stall, not as the
+  end of the turn: the model gets a short reminder ("talking about painting does not paint — call the
+  tool you were describing"), and the turn goes on;
+* after the first stall the request itself asks llama-server for `tool_choice: "required"`, so the
+  template has to emit a call. A build that rejects that value is detected once and the loop falls
+  back to asking in words (`agent._tool_choice`);
+* a template that cannot use the tool channel and writes the call into the prose — Qwen3-VL does this
+  in some modes — is read out: `{"name": "wash", "arguments": {…}}` and `<tool_call>…</tool_call>` are
+  parsed, and the stroke goes onto the canvas;
+* an answer with no tool call **after** tools have been used is a sign-off, and ends the turn cleanly.
+  `save_project` followed by a sentence is the normal finish;
+* a model that never calls a tool after six reminders ends the turn with an explanation in the log
+  rather than silently doing nothing.
+
+`app/PAINTBENCH.md` (or `$PAINTBENCH_DOC`) is appended to the model's instructions — the place to say
+what *you* mean by "recreate this as an oil painting". A template is shipped in the repo; edit it.
+
 ## How the model is kept from copying the reference
 
 This is the rule the whole tool layer is built around (*“it is not allowed to take any pixels
@@ -150,12 +176,16 @@ cd app
 PYTHONPATH=.:tests python -m unittest discover -s tests
 ```
 
-52 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
+68 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
 stop, project round-trip), GGUF→flags (dense, MoE, KV cache, localhost-only), the HTTP client against
 a fake llama-server, `ServerManager` against a fake `llama-server` binary on disk (comes up, dies
 while loading, goes away), the backend thread (a slow load never blocks the window; a second start
 supersedes the first), and the window's wiring against a stub Qt (`tests/stubqt.py` — Qt itself needs
 a display and a GL stack, which CI and containers do not have).
+
+The turn loop is covered from the failure side too: a model that answers in prose and never calls a
+tool, a server that rejects `tool_choice: "required"`, calls written into the text, a `Stop` pressed
+between turns, and the three ways a turn can legitimately end (`finished`, `no tools`, `budget`).
 
 Two of those exist because of bugs that only show on a real desktop:
 

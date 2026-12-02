@@ -181,5 +181,52 @@ class TestSettings(unittest.TestCase):
         self.assertEqual(back.base_url, 'http://127.0.0.1:8912')
 
 
+
+class TestToolChoiceAndTextCalls(unittest.TestCase):
+    """Two things that decide whether a model paints at all: the `tool_choice` it is given, and
+    whether a call written into the text is understood."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = ThreadingHTTPServer(('127.0.0.1', 0), FakeLlama)
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+
+    def test_tool_choice_reaches_the_request(self):
+        s = LlamaServer(f'http://127.0.0.1:{self.port}')
+        s.complete([{'role': 'user', 'content': 'go'}], tools=[{'type': 'function'}], tool_choice='required')
+        self.assertEqual(self.httpd.last_request['tool_choice'], 'required')
+        s.complete([{'role': 'user', 'content': 'go'}], tools=[{'type': 'function'}])
+        self.assertEqual(self.httpd.last_request['tool_choice'], 'auto')
+
+    def test_a_call_written_into_the_text_is_read_out(self):
+        from bench.agent import extract_tool_calls
+        got = extract_tool_calls('I will block in the sky first. '
+                                 '{"name": "wash", "arguments": {"region": [0, 0, 300, 120], '
+                                 '"color": [120, 150, 190]}}')
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0]['name'], 'wash')
+        import json
+        self.assertEqual(json.loads(got[0]['arguments'])['color'], [120, 150, 190])
+
+    def test_a_nested_arguments_object_is_not_cut_short(self):
+        from bench.agent import extract_tool_calls
+        got = extract_tool_calls('{"name": "stroke", "arguments": {"points": [[1, 2], [3, 4]], '
+                                 '"color": [9, 9, 9], "brush": "round"}}')
+        import json
+        args = json.loads(got[0]['arguments'])
+        self.assertEqual(args['brush'], 'round')
+        self.assertEqual(len(args['points']), 2)
+
+    def test_an_unknown_tool_in_the_text_is_not_invented(self):
+        from bench.agent import extract_tool_calls
+        self.assertEqual(extract_tool_calls('{"name": "teleport", "arguments": {}}'), [])
+        self.assertEqual(extract_tool_calls('nothing at all'), [])
+
+
 if __name__ == '__main__':
     unittest.main()

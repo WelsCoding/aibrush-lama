@@ -23,7 +23,7 @@ import numpy as np
 from PIL import Image
 
 from . import tools as toolbox
-from .llm.server import Chunk, LlamaServer
+from .llm.server import Chunk, LLMError, LlamaServer
 from .painting import Painting
 
 SYSTEM = """You are a painter. You paint on a canvas with brushes, paint and a hand — the way a painter does.
@@ -32,27 +32,48 @@ a form, a light, an edge, an accent.
 
 Your canvas is {w}×{h} px. The painting is {where}.
 
-How you work:
- 1. Call `plan` once at the start: what is primary, what is secondary, the order of work, which brush
-    for which part, where the paint is thick, where an edge is hard.
- 2. Block in the big masses first with a wide brush and a `wash` or a few long `stroke`s. Then build
-    the middle tones, then the accents with a small brush. Paint from the back to the front.
+How you work — this is the whole job, in order:
+ 1. `plan` once: what is primary, what is secondary, the order of work, which brush for which part,
+    where the paint is thick, where an edge is hard. Then start painting in the same answer.
+ 2. Block in the big masses first with a wide brush and a `wash` or a few long `stroke`s. Then the
+    middle tones, then the accents with a small brush. Back to front.
  3. Call `look` after every few strokes. The canvas is the only judge of what came out. When it is
     wrong, `undo` and do it differently — do not layer corrections on top.
- 4. If a reference image is attached you may `look_reference` now and then and ask
-    `describe_reference` / `sample_reference` for words and numbers about it. You may NEVER copy the
-    reference. Do not sample its pixels into paint; decide what it shows and paint that from your own
-    knowledge. Looking is allowed, tracing is not.
- 5. Wet paint mixes with the next stroke. `dry` a layer before you paint over it cleanly, or paint
+ 4. If a reference is attached you may `look_reference` now and then and ask `describe_reference` /
+    `sample_reference` for words and numbers about it. You may NEVER copy the reference: do not
+    sample its pixels into paint. Decide what it shows and paint that from your own knowledge.
+ 5. Wet paint mixes with the next stroke. `dry` a layer before painting over it cleanly, or paint
     wet-into-wet on purpose.
- 6. Keep the number of strokes honest: a wide brush for masses, a small one for accents.
- 7. When the sheet is done, call `critique` with an honest list of what is weak, then `save_project`.
+ 6. A wide brush for masses, a small one for accents. Paint until the sheet is done.
+ 7. When it is done, `critique` with an honest list of what is weak, then `save_project`.
 
-Answer with tool calls, and with a sentence or two of what you are doing and why. Short sentences.
-"""
+**Every answer that changes the canvas must contain a tool call.** A sentence about what you are
+about to do, without the call, does nothing at all — the client sees an answer with no tool in it and
+asks you again. Say at most one short sentence, then make the call. Do not stop to report progress
+and wait; go on until the painting is finished or the client stops you.
+
+Tools: stroke · wash · look · look_reference · describe_reference · sample_reference · measure_canvas ·
+dry · new_layer · palette · undo · save_project · plan · critique.
+
+{extra}"""
 
 STEER_NOTE = ('The painter interrupted you with a new instruction. Take it as the command of the '
               'client: adjust what you are doing, say in one sentence how, and go on.')
+
+NUDGE = """Nothing happened on the canvas: your last answer contained no tool call, and the sheet only
+changes when a tool is called. Talking about painting does not paint.
+
+Answer in one sentence at most, and then call the tool you were describing. If you wrote that you will
+look at the reference, call `look_reference`. If you described a stroke, call `stroke` (or `wash`) with
+its points, colour, brush and load. If you have no plan yet, call `plan` first.
+
+Do not describe what you are about to do and stop — the call has to be in the answer."""
+
+NUDGE_SEVERE = """Still nothing on the canvas ({n} answers in a row without a tool call). Stop describing the
+painting and start it.
+
+Call one of: stroke, wash, plan, look_reference, dry, palette. Nothing else you write counts until one
+of those has been called."""
 
 
 @dataclass
@@ -63,6 +84,7 @@ class StepReport:
     text: str = ''
     reasoning: str = ''
     stopped: bool = False
+    stop_reason: str = ''                           # 'finished' | 'no tools' | 'budget' | 'stopped'
     seconds: float = 0.0
     tokens: dict = field(default_factory=dict)
 
@@ -86,14 +108,25 @@ class Agent:
         self._stop = threading.Event()
         self._interrupt = threading.Event()
         self.log: list[dict] = []
+        # A model that answers in prose and never calls a tool is the commonest way a local model
+        # fails at this. One sentence of narration is not the end of a turn, it is a stall.
+        self._silent = 0                 # answers in a row with no tool call
+        self.max_silent = 6              # after this many, say what is wrong and end the turn
+        self._tool_choice = True         # whether this llama-server accepts tool_choice='required'
+        self._wrapping_up = False        # `save_project` was called: a plain answer now means finished
         self._init_messages()
 
     # ------------------------------------------------------------------ conversation
 
     def _init_messages(self) -> None:
         where = 'a fresh sheet' if not self.painting.strokes else f'{len(self.painting.strokes)} strokes in'
+        extra = ''
+        doc = _the_doc()
+        if doc:
+            extra = ('The client left a note about how this bench is expected to be used — follow it '
+                     'where it does not contradict the rules above:\n\n' + doc + '\n')
         self.messages = [{'role': 'system', 'content': SYSTEM.format(
-            w=self.painting.width, h=self.painting.height, where=where)}]
+            w=self.painting.width, h=self.painting.height, where=where, extra=extra)}]
 
     def system_note(self, text: str) -> None:
         """Append a note to the system message (a new reference, a change of budget)."""
@@ -115,18 +148,31 @@ class Agent:
     # ------------------------------------------------------------------ one turn
 
     def run(self, prompt: str = '', images: list[bytes] | None = None) -> StepReport:
+        """One turn: ask, run the tools the answer asks for, repeat.
+
+        It ends when the model stops calling tools *after* it has saved the project, when it has
+        answered several times in a row without touching the canvas, when the step budget is gone,
+        or when the human presses Stop — and `stop_reason` says which.
+        """
         report = StepReport()
         t0 = time.time()
+        # a previous Stop must not end this turn before it starts: the flags are per-turn state
+        self._stop.clear()
+        self._interrupt.clear()
+        self._silent = 0
+        self._wrapping_up = False
         if prompt:
             self._send_user(prompt, images or [])
         for step in range(self.max_steps):
             if self._stop.is_set():
                 report.stopped = True
+                report.stop_reason = 'stopped'
                 break
             self._drain_steers()
             try:
                 msg, chunk = self._one_completion()
             except StopIteration:
+                report.stop_reason = 'finished'
                 break
             report.steps += 1
             report.text += chunk.text
@@ -137,9 +183,32 @@ class Agent:
                 self.on_event('reasoning', {'text': chunk.reasoning})
             if not chunk.tool_calls:
                 self.messages.append({'role': 'assistant', 'content': chunk.text or ''})
+                if report.tool_calls:
+                    # it has already touched the canvas this turn: the last answer is a sign-off, not a
+                    # stall. (An answer with no tool call *before* any tool is the stall this guards.)
+                    report.stop_reason = 'finished'
+                    break
                 if self.mock is not None:
-                    continue          # a scripted model narrates between calls: its turn ends on its own word
-                break
+                    continue          # a scripted model narrates between calls: it ends on its own word
+                if self._wrapping_up:
+                    report.stop_reason = 'finished'
+                    break             # it saved the project and is telling us about it
+                self._silent += 1
+                if self._silent > self.max_silent:
+                    report.stop_reason = 'no tools'
+                    self.on_event('error', {
+                        'text': f'nothing was painted: {self._silent} answers in a row, none with a '
+                                f'tool call. The model talks about painting instead of calling the '
+                                f'tools. Check that llama-server was built with tool support (it needs '
+                                f'a recent llama.cpp) and that the model has a tool-calling template — '
+                                f'Qwen2.5/3 instruct, Mistral and most recent models do.'})
+                    break
+                self.on_event('nudge', {'text': f'no tool call in that answer ({self._silent}) — asking it '
+                                                f'to paint rather than describe'})
+                self.messages.append({'role': 'user', 'content': NUDGE if self._silent == 1
+                                      else NUDGE_SEVERE.format(n=self._silent)})
+                continue
+            self._silent = 0
             self.messages.append({'role': 'assistant', 'content': chunk.text or '',
                                  'tool_calls': [{'id': f'call_{step}_{i}', 'type': 'function',
                                                  'function': {'name': c['name'], 'arguments': c['arguments']}}
@@ -149,6 +218,7 @@ class Agent:
                     break
                 got = self._run_tool(call)
                 report.tool_calls.append(got['name'])
+                self._wrapping_up = got['name'] == 'save_project'
                 self.messages.append({'role': 'tool', 'tool_call_id': f'call_{step}_{i}',
                                       'content': json.dumps(got['answer'], ensure_ascii=False)[:4000]})
                 if got.get('picture') is not None:
@@ -156,9 +226,14 @@ class Agent:
                 self.on_event('tool', {'name': got['name'], 'answer': _thin(got['answer']),
                                        'strokes': len(self.painting.strokes)})
             self._drain_steers()
+        else:
+            report.stop_reason = 'budget'
+            self.on_event('note', {'text': f'the step budget ran out ({self.max_steps} steps) — press '
+                                           f'Start painting to go on, or raise it in Settings'})
         report.seconds = time.time() - t0
         self.on_event('turn_end', {'steps': report.steps, 'seconds': round(report.seconds, 1),
-                                   'strokes': len(self.painting.strokes)})
+                                   'strokes': len(self.painting.strokes),
+                                   'reason': report.stop_reason})
         return report
 
     # ------------------------------------------------------------------ internals
@@ -196,17 +271,45 @@ class Agent:
         text, reasoning, calls = [], [], []
         self._interrupt.clear()
         stop = lambda: self._interrupt.is_set() or self._stop.is_set()      # noqa: E731
-        for c in self.server.chat(self.messages, tools=tools, temperature=self.temperature,
-                                  max_tokens=self.max_tokens, thinking=self.thinking, should_stop=stop):
-            if c.text:
-                text.append(c.text)
-                self.on_event('delta', {'text': c.text})
-            if c.reasoning:
-                reasoning.append(c.reasoning)
-                self.on_event('delta_reasoning', {'text': c.reasoning})
-            calls += c.tool_calls
-            if c.done and not (c.text or c.reasoning):
-                break
+        # After a silent answer, ask the server to *require* a tool call: some templates answer prose
+        # forever when the choice is left to them. Not every build accepts 'required', so fall back.
+        choice = 'required' if (self._silent and self._tool_choice) else 'auto'
+        kw = dict(tools=tools, temperature=self.temperature, max_tokens=self.max_tokens,
+                  thinking=self.thinking, should_stop=stop)
+
+        def once(**extra):
+            got = []
+            for c in self.server.chat(self.messages, **kw, **extra):
+                got.append(c)
+                if c.text:
+                    text.append(c.text)
+                    self.on_event('delta', {'text': c.text})
+                if c.reasoning:
+                    reasoning.append(c.reasoning)
+                    self.on_event('delta_reasoning', {'text': c.reasoning})
+                calls.extend(c.tool_calls)
+                if c.done and not (c.text or c.reasoning):
+                    break
+            return got
+
+        try:
+            once(tool_choice=choice)
+        except LLMError as e:
+            if choice == 'auto' or not _rejected_tool_choice(str(e)):
+                raise
+            self._tool_choice = False          # this build does not know tool_choice='required'
+            self.on_event('note', {'text': 'this llama-server does not accept tool_choice="required" '
+                                           '— asking in words instead'})
+            del text[:], reasoning[:], calls[:]
+            once(tool_choice='auto')
+        if not calls:
+            # Some templates cannot use the tool-call channel and write the call into the text
+            # instead ("{"name": "stroke", "arguments": {...}}" — Qwen3-VL does this in some modes).
+            # Reading it out is the difference between a painter and a model that only talks.
+            calls = extract_tool_calls(''.join(text))
+            if calls:
+                self.on_event('note', {'text': f'read {len(calls)} tool call(s) out of the text — this '
+                                               f'template writes calls as text'})
         return self.messages[-1], Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls, done=True)
 
     def _run_tool(self, call: dict) -> dict:
@@ -247,6 +350,81 @@ def _picture_note(name: str, picture: np.ndarray) -> str:
     what = 'the reference' if name == 'look_reference' else 'your canvas'
     return (f'Here is {what} as you asked to see it ({picture.shape[1]}×{picture.shape[0]} px). '
             f'Look at it, then go on painting.')
+
+
+def _the_doc() -> str:
+    """An optional note about this bench, read once: `PAINTBENCH_DOC`, else `app/PAINTBENCH.md`.
+
+    It is how a user explains their own expectations to the model (what "recreate this as an oil
+    painting" means to them) without editing the code.
+    """
+    import os
+
+    from . import config
+    candidates = [os.environ.get('PAINTBENCH_DOC', ''), str(config.APP_DIR / 'PAINTBENCH.md')]
+    for path in candidates:
+        if path and os.path.isfile(path):
+            try:
+                with open(path, encoding='utf-8') as f:
+                    text = f.read().strip()
+                return text[:6000]
+            except OSError:
+                continue
+    return ''
+
+
+def extract_tool_calls(text: str) -> list[dict]:
+    """Find tool calls written into the answer as text, for templates with no tool channel.
+
+    Accepts the shapes models actually produce: a JSON object with "name" and "arguments"
+    (Hermes/Qwen), or the same wrapped in <tool_call>…</tool_call>. Arguments may be a JSON string or
+    an object. A name that is not one of our tools is left alone — the model gets no answer for it,
+    which is exactly what the server would do with a malformed call.
+    """
+    import re
+
+    found: list[dict] = []
+    candidates = re.findall(r'<tool_call>\s*(\{.*?\})\s*</tool_call>', text, re.S)
+    # a bare JSON object in the prose: find each '{' and walk to its matching '}' — a nested
+    # "arguments" object means a non-greedy regex stops in the wrong place
+    for m in re.finditer(r'\{\s*"name"\s*:', text):
+        depth, i = 0, m.start()
+        while i < len(text):
+            if text[i] == '{':
+                depth += 1
+            elif text[i] == '}':
+                depth -= 1
+                if depth == 0:
+                    candidates.append(text[m.start():i + 1])
+                    break
+            i += 1
+    for blob in candidates:
+        try:
+            d = json.loads(blob)
+        except json.JSONDecodeError:
+            continue
+        name = d.get('name')
+        args = d.get('arguments', d.get('parameters', {}))
+        if not isinstance(name, str) or name not in toolbox.ALL:
+            continue
+        if isinstance(args, dict):
+            args = json.dumps(args)
+        if not isinstance(args, str):
+            continue
+        if any(c['name'] == name and c['arguments'] == args for c in found):
+            continue
+        try:
+            json.loads(args or '{}')
+        except json.JSONDecodeError:
+            continue
+        found.append({'name': name, 'arguments': args})
+    return found
+
+
+def _rejected_tool_choice(message: str) -> bool:
+    """Does this error mean the server does not accept `tool_choice='required'`?"""
+    m = message.lower()
+    return 'tool_choice' in m or ('400' in m and 'tool' in m)
 
 
 def _thin(answer: Any) -> Any:

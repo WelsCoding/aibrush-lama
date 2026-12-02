@@ -172,6 +172,33 @@ class LogPane(QTextBrowser):
         """Everything said so far, as text — for logs, reports and tests."""
         return '\n'.join(getattr(self, '_plain', []))
 
+    def stream(self, text: str) -> None:
+        """Append text that arrives token by token, in place, until `end_stream`.
+
+        A local model starts answering within a second and then keeps going: showing that as it comes
+        is the difference between a window that is working and one that looks hung for half a minute.
+        """
+        text = (text or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+        if not getattr(self, '_streaming', False):
+            self.append('')
+            self._streaming = True
+            self._stream_text = ''
+        self._stream_text = getattr(self, '_stream_text', '') + text
+        self.append(f'<span style="color:#e8eaee"><b>painter</b> · {self._stream_text}</span>')
+        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+
+    def end_stream(self, text: str = '') -> None:
+        """Close the streamed answer and keep it as one plain line in the log."""
+        streamed = getattr(self, '_stream_text', '')
+        self._streaming = False
+        self._stream_text = ''
+        if streamed.strip():
+            self._plain.append('painter: ' + streamed)
+            if len(self._plain) > 4000:
+                del self._plain[:1000]
+        if (text or '').strip() and (text or '').strip() != streamed.strip():
+            self.add('text', text)
+
     def add(self, kind: str, text: str) -> None:
         text = (text or '').rstrip()
         if not text:

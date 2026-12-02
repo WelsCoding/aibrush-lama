@@ -290,10 +290,18 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ events from the worker
 
     def _on_event(self, kind: str, data: dict) -> None:
+        if kind == 'delta':
+            self.log.stream(data.get('text', ''))       # token by token, in place
+            return
+        if kind == 'delta_reasoning':
+            return                                      # the finished text arrives as 'reasoning'
         if kind in ('text', 'reasoning', 'steer', 'system'):
-            self.log.add(kind, data.get('text', ''))
-        elif kind == 'delta':
-            pass                      # streamed live into the log by `_on_stream` below
+            if kind == 'text':
+                self.log.end_stream(data.get('text', ''))
+            else:
+                self.log.add(kind, data.get('text', ''))
+        elif kind == 'nudge':
+            self.log.add('note', data.get('text', ''))
         elif kind == 'tool':
             name, answer = data.get('name', ''), data.get('answer', {})
             self.log.add('tool', f'{name} → {json.dumps(answer, ensure_ascii=False)[:300]}')
@@ -302,8 +310,20 @@ class MainWindow(QMainWindow):
         elif kind == 'image':
             pass
         elif kind == 'turn_end':
+            reason = data.get('reason') or ''
             self.log.add('note', f'turn ended: {data.get("steps")} steps, {data.get("seconds")} s, '
-                                 f'{data.get("strokes")} strokes')
+                                 f'{data.get("strokes")} strokes'
+                                 + (f' — {_WHY.get(reason, reason)}' if reason else ''))
+            self._turn_finished(data)
+
+    def _turn_finished(self, data: dict) -> None:
+        """After a turn: enable the box again, and never leave a silent `0 strokes` in the log."""
+        self.send.setEnabled(True)
+        self.stop_btn.setEnabled(False)
+        if (data.get('reason') == 'stopped') and data.get('strokes') == 0:
+            self.log.add('note', 'stopped before anything was painted')
+        if self.prompt.text().strip() == '' and data.get('reason') == 'no tools':
+            self.prompt.setPlaceholderText('the painter is not calling its tools — see the log')
 
     def _on_finished(self, report: dict) -> None:
         self.send.setEnabled(True)
@@ -483,6 +503,12 @@ class MainWindow(QMainWindow):
         ev.accept()                            # a child `llama-server` must not be able to veto this
         self.server.shutdown()
         super().closeEvent(ev)
+
+
+_WHY = {'finished': 'the painting is saved and signed off',
+        'no tools': 'the model kept answering without calling a tool — nothing was painted',
+        'budget': 'the step budget ran out (Settings → Max steps a turn)',
+        'stopped': 'stopped by you'}
 
 
 def _head(text: str) -> QLabel:

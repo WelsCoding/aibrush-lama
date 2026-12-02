@@ -109,6 +109,7 @@ class LlamaServer:
     def chat(self, messages: list[dict], tools: list[dict] | None = None, temperature: float = 0.7,
              top_p: float = 0.95, top_k: int = 40, max_tokens: int = 1024,
              thinking: bool = True, stop: list[str] | None = None,
+             tool_choice: str = 'auto',
              should_stop: Callable[[], bool] | None = None) -> Iterator[Chunk]:
         """Stream one completion. `should_stop` is polled between chunks — that is how the
         "send a prompt while it paints" box interrupts a running generation."""
@@ -117,7 +118,7 @@ class LlamaServer:
                    'cache_prompt': True}
         if tools:
             payload['tools'] = tools
-            payload['tool_choice'] = 'auto'
+            payload['tool_choice'] = tool_choice
         if stop:
             payload['stop'] = list(stop)
         if not thinking:

@@ -228,6 +228,33 @@ class TestTheWindowStaysResponsive(unittest.TestCase):
         self.assertFalse(thread.is_alive())
 
 
+class TestTheLogPane(unittest.TestCase):
+
+    def test_streamed_text_appears_once_and_nest_between_messages(self):
+        from bench.ui.widgets import LogPane
+        log = LogPane()
+        log.add('system', 'a new sheet')
+        for bit in ['I will ', 'block in ', 'the sky.']:
+            log.stream(bit)
+        log.end_stream('I will block in the sky.')       # the finished answer is not added twice
+        text = log.toPlainText()
+        self.assertIn('I will block in the sky.', text)
+        self.assertEqual(text.count('I will block in the sky.'), 1)
+        log.add('tool', 'wash → ok')
+        self.assertIn('tool: wash', log.toPlainText())
+
+    def test_a_turn_that_painted_nothing_says_why_in_the_log(self):
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w.log.clear()
+        w._on_event('nudge', {'text': 'no tool call in that answer (1) — asking it to paint'})
+        w._on_event('error', {'text': 'nothing was painted: 6 answers in a row without a tool call'})
+        w._on_event('turn_end', {'steps': 6, 'seconds': 3.2, 'strokes': 0, 'reason': 'no tools'})
+        text = w.log.toPlainText()
+        self.assertIn('no tool call in that answer', text)
+        self.assertIn('nothing was painted', text)
+        self.assertIn('kept answering without calling a tool', text)
+
+
 class _AnythingEvent:
     def accept(self):
         pass
