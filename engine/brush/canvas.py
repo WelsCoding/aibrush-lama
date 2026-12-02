@@ -1053,7 +1053,7 @@ class Canvas:
                     for l_ in tapes:
                         l_.flowed(to_bands['p_'], to_bands['h'], after, fluidity, pressure, self.px_on_mm)
                 consumption = k_.__dict__.pop('_consumption', None)
-                if consumption is not None:           # Д-1: что осталось после хода — кисти (и той, что задана в мм)
+                if consumption is not None:   # D-1: what is left after the stroke — of the brush (and of the one given in mm)
                     brush._change(brush_load.after(None, *consumption))
                 if meas is not None and fields:
                     from .response import measure_trace
@@ -1063,8 +1063,8 @@ class Canvas:
                         parse(lay, meas, fields, paints, turbidity >= 1.0 and not z_.get('thinner') and z_['opacity'] >= 1.0)
                     from .response import BODY
                     from .under_top import under_top
-                    under_top(self, layer, meas, fields, BODY * meas.__dict__['body'])      # Сл-1: что закрыли слои выше (только чтение)
-                    if '_p_' in z_ and '_trace' in meas.__dict__:      # Св-1: сводка этапа — развёртка следа сразу, тем же счётом; у ответа — по запросу, как была
+                    under_top(self, layer, meas, fields, BODY * meas.__dict__['body'])   # Sl-1: what the layers above have covered (read only)
+                    if '_p_' in z_ and '_trace' in meas.__dict__:   # Sv-1: the summary of the stage — the unfolding of the trace at once, by the same count; at the answer — on demand, as it was
                         from .response import _unfold
                         meas.__dict__['_sv'] = _unfold(meas.__dict__['_trace'])
                     if brush_load is not None:
@@ -1074,13 +1074,13 @@ class Canvas:
                 if k_ is not brush:
                     brush._left = k_._left
                     brush._picked = getattr(k_, '_picked', None)
-                    brush._balance = getattr(k_, '_balance', None)   # 4в-5: баланс краски кисти (`мягкая.Обмен.баланс`) — и у кисти, заданной в мм
+                    brush._balance = getattr(k_, '_balance', None)   # 4v-5: the balance of the paint of the brush (`soft.Exchange.balance`) — and at a brush given in mm
         return meas, k_
 
     def _compute_stroke(self, z_, brush, zh_):
-        """Мазок, принятый `_принять_мазок`, — сразу, в этом процессе."""
+        """A pass accepted by `_accept_stroke` — at once, in this process."""
         scouting = self.__dict__.get('_scouting')
-        if scouting is not None:               # У-2: разведка `варианты` — только рамка мазка против области куска
+        if scouting is not None:   # U-2: the scouting of `variants` — only the frame of the pass against the region of the piece
             return scouting(self, z_, brush)
         why = {} if self.__dict__.get('_only_in') is None else _In_region(self._only_in, self.full_width, self.full_height)
         try:
@@ -1093,19 +1093,19 @@ class Canvas:
         return meas
 
     def _account_empty(self, meas, points, k_, opacity, load, why, level=3, z_=None, at_once=True):
-        """Мазок без следа — в счёт `пустые` и словом `ПустойМазок` на первый каждого вида (v4, 1д). з — запись мазка:
-        с меткой подсказок (`_п`) мазок идёт в их счёт (5б: С5, С6, С8); сразу — мазок досчитан на своём вызове."""
+        """A pass without a trace — into the count of `empty` and with the word `Emptystroke` at the first of every kind (v4, 1d). z — the record of the pass:
+        with the tag of the hints (`_p`) the pass goes into their count (5b: S5, S6, S8); at once — the pass is counted up at its own call."""
         kind = None
         if meas is None and not getattr(self, '_quietly', 0):
             cause = self._why_empty(points, k_, opacity, load, why)
             if cause is not None:
                 kind = cause.split(':')[0].split(' — ')[0]
-                if kind.startswith('нажим до'):
-                    kind = 'нажим ниже порога касания'
+                if kind.startswith('pressure up to'):
+                    kind = 'pressure below the threshold of touch'
                 empty_strokes = self.__dict__.setdefault('empties', {})
                 empty_strokes[kind] = empty_strokes.get(kind, 0) + 1
-                if empty_strokes[kind] == 1:     # v4, 1д: одно слово на вид причины, дальше — счёт (`х.пустые`)
-                    warnings.warn(Emptystroke('мазок не оставил следа: ' + cause + f' (дальше «{kind}» — без слов, счёт — х.пустые)'), stacklevel=level)
+                if empty_strokes[kind] == 1:   # v4, 1d: one word per kind of reason, after that — the count (`h.empty`)
+                    warnings.warn(Emptystroke('the pass has left no trace: ' + cause + f' (then "{kind}" — without words, the count — h.empty)'), stacklevel=level)
         if z_ is not None and '_p_' in z_:
             p_ = self._p_()
             if p_ is not None:
@@ -1113,16 +1113,16 @@ class Canvas:
 
     @property
     def empty_strokes(self):
-        """v4, 1д: сколько мазков этого холста не оставили следа — по виду причины {вид: число}. Слово `ПустойМазок`
-        звучит на первый мазок каждого вида, дальше — только счёт."""
+        """v4, 1d: how many passes of this canvas have left no trace — by the kind of the reason {kind: number}. The word `Emptystroke`
+        sounds at the first pass of every kind, after that — only the count."""
         self._taken('empty_strokes')
         self._border()
         return dict(getattr(self, 'empties', {}))
 
     def seed_stroke(self, points, stage=None, subject=None, take=False):
-        """А-9: сид, который возьмёт `мазок(точки, …)` без своего: из сида листа, этапа и объекта (свои или от последней
-        `пометка`), самих точек и того, который это мазок с такими точками в объекте. От номера мазка он не зависит:
-        мазок, вставленный или убранный в другом месте, сиды прочих не трогает. взять=True — так делает `мазок`."""
+        """A-9: the seed that `stroke(points, …)` will take without its own: from the seed of the sheet, the stage and the subject (its own or from the last
+        `mark`), the points themselves and the one that this pass with such points is in the subject. It does not depend on the number of the pass:
+        a pass inserted or taken away elsewhere does not touch the seeds of the others. take=True — that is what `stroke` does."""
         eh = self._stage if stage is None else stage
         resp_ = self._subject if subject is None else subject
         t_ = np.ascontiguousarray(points, dtype=np.float64)
@@ -1138,34 +1138,34 @@ class Canvas:
                                               digest_size=4).digest(), 'little') & 0x7FFFFFFF
 
     def _why_empty(self, points, k_, opacity, load, why):
-        """Е-7: почему мазок не оставил следа — по тому, где мазок кончился (`почему` от `положить_мазок`), и по вызову.
-        None — молчать: след кисти лёг весь за краем холста, но ход подходил к краю ближе ширины кисти (заход за край —
-        обычное дело, кусок кроют с запасом)."""
+        """E-7: why a pass has left no trace — by where the pass ended (`why` from `put_pass`), and by the call.
+        None — to be silent: the trace of the brush has all landed beyond the edge of the canvas, but the stroke came nearer to the edge than the width of the brush (a going
+        beyond the edge — an ordinary thing, a piece is covered with a margin)."""
         t_ = np.asarray(points, np.float64).reshape(-1, np.shape(points)[-1] if np.ndim(points) == 2 else 2)
         x0, y0, x1, y1 = self.x0, self.y0, self.x0 + self.width, self.y0 + self.height
         W = float(k_.width)
         load_at = k_.load if load is None else load
         what = why.get('what')
         if float(opacity) <= 0.0:
-            return f'непрозрачность {opacity}'
+            return f'opacity {opacity}'
         if not isinstance(load_at, str) and float(load_at) <= 0.0 and what != 'outside':
-            return ('нагрузка 0: на кисти нет своей краски — она только мешает сырую краску под собой (растушёвка), '
-                    'а сырой краски этого слоя под ходом нет')
-        if what == 'нажим 0' or (t_.shape[1] >= 3 and float(t_[:, 2].max()) <= 0.0):
-            return 'нажим 0 по всему ходу: кисть над холстом'
+            return ('load 0: there is no paint of its own on the brush — it only disturbs the wet paint under itself (a blending), '
+                    'and there is no wet paint of this layer under the stroke')
+        if what == 'pressure 0' or (t_.shape[1] >= 3 and float(t_[:, 2].max()) <= 0.0):
+            return 'pressure 0 along the whole stroke: the brush is above the canvas'
         if what == 'outside':
             far = t_[:, 0].max() < x0 - W or t_[:, 0].min() > x1 + W or t_[:, 1].max() < y0 - W or t_[:, 1].min() > y1 + W
             if not far:
                 return None
             sl = why.get('trace')
-            where = (f'след кисти x {sl[0]}…{sl[2]}, y {sl[1]}…{sl[3]}' if sl is not None else
+            where = (f'the trace of the brush x {sl[0]}…{sl[2]}, y {sl[1]}…{sl[3]}' if sl is not None else
                    f'x {t_[:, 0].min():.0f}…{t_[:, 0].max():.0f}, y {t_[:, 1].min():.0f}…{t_[:, 1].max():.0f}')
-            return f'ход вне холста: {where} при холсте x {x0}…{x1}, y {y0}…{y1}'
+            return f'the stroke outside the canvas: {where} at a canvas x {x0}…{x1}, y {y0}…{y1}'
         if what == 'empty':
-            return 'кисть коснулась, но краски не легло: краска на кисти кончилась (запас, сухая кисть; живая краска — `к.осталось`, добор — `набрать`)'
+            return 'the brush has touched but no paint has landed: the paint on the brush has run out (the supply, a dry brush; the live paint — `b.left`, to reload — `load`)'
         if t_.shape[1] >= 3:
-            return f'нажим до {float(t_[:, 2].max()):.3f} — ниже порога касания прядей кисти шириной {W:.1f} px'
-        return 'кисть не коснулась холста (путь короче шага)'
+            return f'pressure up to {float(t_[:, 2].max()):.3f} — below the threshold of touch of the strands of a brush {W:.1f} px wide'
+        return 'the brush has not touched the canvas (the path is shorter than the step)'
 
     # ------------------------------------------------- проба мазка (п. 9)
     def remove(self, points, tool='rag', width=40.0, seed=0, layer=None, stage=None, subject=None, intention=None):

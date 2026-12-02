@@ -2153,7 +2153,7 @@ def put_stroke(layer, points, paints, k_, seed, opacity=1.0, layout='bands', loa
     supply_fields = W * 0.9 + 2 * _FIELD
     if (x.max() < -supply_fields or y.max() < -supply_fields or x.min() > SH_ + supply_fields
             or y.min() > V_ + supply_fields or p.max() <= 0.0):
-        return _empty(why, 'нажим 0' if p.max() <= 0.0 else 'outside')
+        return _empty(why, 'pressure 0' if p.max() <= 0.0 else 'outside')
     palette_knife = k_.shape == 'palette_knife'
     with_ = _composition(k_, rng)
     nr, ns, nm = with_.nr, with_.ns, with_.nm
