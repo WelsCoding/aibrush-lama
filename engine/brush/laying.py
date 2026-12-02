@@ -1869,28 +1869,28 @@ def _settled(V, color, W, zone, one=False):
     u_koma = _mean(com * 1.0, r) > 0.5 / (2 * r + 1) ** 2
     even_const = (v >= K_[7] * body) & ~u_koma & v_pryadi
     count = along_strands(even_const * 1.0)
-    strand = np.where(count > 0, along_strands(v * even_const) / np.maximum(count, 1), body)              # толщина пряди у конца хода без кома: борозда — прядь тоньше, гребень — толще
+    strand = np.where(count > 0, along_strands(v * even_const) / np.maximum(count, 1), body)   # the thickness of a strand at the end of the stroke without a clot: a groove — a strand thinner, a crest — thicker
     base = (K_[6] * np.minimum(strand, body))[p]
-    above = mask & u_koma & (v > base)                                                       # оседает ком и то, что выше базы вплотную к нему
+    above = mask & u_koma & (v > base)   # the clot settles, and what is above the base close to it
     film = np.where(above, base, v)
-    Sl = v - film                                                                          # ком: что выше базы своей пряди
+    Sl = v - film   # the clot: what is above the base of its own strand
     smoothly = _mean(film, r)
-    Me = clamp(np.minimum(K_[0] * body - smoothly - K_[10] * (film - smoothly), K_[1] * smoothly), 0.0, None) * (mask & (v >= K_[7] * body))   # столько вала плёнка здесь держит
-    E, holds, where = along_strands(Sl, above), along_strands(Me), along_strands(Sl * Q, above)             # ком пряди: сколько краски, сколько места, где лежит (с весом краски)
+    Me = clamp(np.minimum(K_[0] * body - smoothly - K_[10] * (film - smoothly), K_[1] * smoothly), 0.0, None) * (mask & (v >= K_[7] * body))   # that much of a roll the film holds here
+    E, holds, where = along_strands(Sl, above), along_strands(Me), along_strands(Sl * Q, above)   # the clot of a strand: how much paint, how much place, where it lies (with the weight of the paint)
     spot = Me > 0.0
-    pm, qm, me = p[spot], Q[spot], Me[spot]                                               # пиксели, куда ляжет вал: прядь, путь, сколько держит
+    pm, qm, me = p[spot], Q[spot], Me[spot]   # the pixels where the roll will lie: the strand, the path, how much it holds
     if c_ is None:
         kr, band = np.zeros((n, 0)), np.zeros(n, dtype=np.intp)
     else:
-        kr = np.stack([along_strands(c_[..., k] * Sl, above) for k in range(3)], axis=1)           # краска кома пряди по каналам
-        tone = np.stack([np.bincount(pm, weights=c_[..., k][spot], minlength=n) for k in range(3)], axis=1) / np.maximum(np.bincount(pm, minlength=n), 1)[:, None]   # цвет плёнки пряди там, куда ляжет вал
-        band = np.cumsum(np.concatenate([[0], np.abs(np.diff(tone, axis=0)).max(axis=1) > K_[11]]))        # полоса набора: соседние пряди одной краски
+        kr = np.stack([along_strands(c_[..., k] * Sl, above) for k in range(3)], axis=1)   # the paint of the clot of a strand by channels
+        tone = np.stack([np.bincount(pm, weights=c_[..., k][spot], minlength=n) for k in range(3)], axis=1) / np.maximum(np.bincount(pm, minlength=n), 1)[:, None]   # the colour of the film of a strand where the roll will lie
+        band = np.cumsum(np.concatenate([[0], np.abs(np.diff(tone, axis=0)).max(axis=1) > K_[11]]))   # the band of the set: neighbouring strands of one paint
 
     def aside(what, receiver, rb):
-        """Краска прядей расходится поровну по прядям своей полосы набора не дальше rb; некуда — остаётся в своей."""
-        rb = min(rb, n - 1)                                                                  # у узкой кисти прядей меньше, чем шагов вбок
+        """The paint of the strands spreads evenly over the strands of its own band of the set, not farther than rb; with nowhere to go — it stays in its own."""
+        rb = min(rb, n - 1)   # at a narrow brush there are fewer strands than steps aside
         how_much, cuts = np.zeros(n), [(slice(max(d, 0), n - max(-d, 0)), slice(max(-d, 0), n - max(d, 0))) for d in range(-rb, rb + 1)]
-        for but_, b_ in cuts:                                                                   # прядь б отдаёт пряди а
+        for but_, b_ in cuts:   # strand b gives to strand a
             how_much[b_] += receiver[but_] & (band[but_] == band[b_])
         result = [q * (how_much == 0.0).reshape((n,) + (1,) * (q.ndim - 1)) for q in what]
         for but_, b_ in cuts:
@@ -1902,22 +1902,22 @@ def _settled(V, color, W, zone, one=False):
     Hm, c = K_[0] * body, K_[13] * body
 
     def wedge(A, from2, top):
-        """Вал пряди: высота спадает от места кома ровным уклоном, подошва скруглена (излома у тела нет), не выше места (`верх`)."""
+        """The roll of a strand: the height falls from the place of the clot in an even slope, the sole is rounded (there is no break at the body), not above the place (`top`)."""
         z = np.maximum(A - from2, 0.0)
         return np.minimum(np.where(z < c, z * z / (2.0 * c), z - 0.5 * c), top)
 
     ridge, ost, rb = np.zeros(len(pm)), E, max(int(round(K_[12] * W)), 1)
     E, goes = np.zeros(n), (ost, where, kr)
     where, kr = np.zeros(n), np.zeros(kr.shape)
-    for circle in range(3):                                                                # вбок: сперва на соседние пряди; чему в них места нет — дальше
+    for circle in range(3):   # sideways: first to the neighbouring strands; what has no place in them — farther
         e2, g2, k2 = aside(goes, holds > E, rb << circle)
         E, where, kr = E + e2, where + g2, kr + k2
         exists = (E > 0.0)[pm]
         pe = pm[exists]
-        from2 = np.abs(qm[exists] - (where / np.maximum(E, 1e-300))[pe]) * (K_[2] * body / W)        # спад вала от места кома
-        top = np.maximum(me[exists] - K_[14] * from2, 0.0)                                         # столько держит место: потолок спадает от места кома
+        from2 = np.abs(qm[exists] - (where / np.maximum(E, 1e-300))[pe]) * (K_[2] * body / W)   # the fall of the roll from the place of the clot
+        top = np.maximum(me[exists] - K_[14] * from2, 0.0)   # that much does the place hold: the ceiling falls from the place of the clot
         lo, hi = np.zeros(n), np.full(n, Hm + c + (from2.max() if len(from2) else 0.0))
-        for _ in range(int(K_[4])):                                                           # высота вала пряди — делением пополам
+        for _ in range(int(K_[4])):   # the height of the roll of a strand — by dividing in half
             A = 0.5 * (lo + hi)
             little = np.bincount(pe, weights=wedge(A[pe], from2, top), minlength=n) < E
             lo, hi = np.where(little, A, lo), np.where(little, hi, A)
@@ -1927,14 +1927,14 @@ def _settled(V, color, W, zone, one=False):
         ost = np.where(E - s > 1e-6 * body, E - s, 0.0)
         if not ost.any() or circle == 2:
             break
-        share = ost / np.maximum(E, 1e-300)                                                                       # лишнее уходит дальше вбок со своей долей краски
+        share = ost / np.maximum(E, 1e-300)   # the excess goes farther sideways with its share of the paint
         goes = (ost, where * share, kr * share[:, None])
         E, where, kr = E - ost, where - goes[1], kr - goes[2]
     lay = np.bincount(pm, weights=ridge, minlength=n)
-    ridge *= (E / np.maximum(lay, 1e-300))[pm]                                                 # ровно объём кома; чему места не нашлось — тем же валом выше
+    ridge *= (E / np.maximum(lay, 1e-300))[pm]   # exactly the volume of the clot; what has not found a place — by the same roll above
     layer = np.zeros((h, w))
     layer[spot] = ridge
-    empty = ((lay <= 0.0) & (E > 0.0))[p] & above                                             # пряди без места вовсе: ком остаётся где лёг
+    empty = ((lay <= 0.0) & (E > 0.0))[p] & above   # strands with no place at all: the clot stays where it has landed
     if empty.any():
         layer[empty] = (Sl * (E / np.maximum(along_strands(Sl, above), 1e-300))[p])[empty]
     touched_map = (layer > 0.0) | above
@@ -1948,18 +1948,18 @@ def _settled(V, color, W, zone, one=False):
 
 
 def _ridge_end(bulge, end_points, with_, s, vd, wid, ds, W):
-    """П. 19: наплыв на остановке читается светом. Краски в наплыве столько же (`_наплыв`), но лежит она не пологой
-    горкой на полширины кисти, а валом поперёк хода у кромки остановки: кисть гнала валик перед собой и оставила его
-    там, где встала. `наплыв` — краска наплыва по выборкам профиля, как она легла бы горкой, (N, nm). У каждого места на
-    кисти вся его краска собирается к кромке пятна касания (`_пятно`: кромка — овал, вал идёт по нему): гребень в
-    `_ВАЛ_КОНЦА[0]` ширины от кромки, наружу — круто (`[2]` этой длины), к телу — полого. Объём по каждому месту на кисти тот же."""
+    """Item 19: the overflow at the stop is read by the light. The paint in the overflow is the same amount (`_bulge`), but it lies not as a gentle
+    hill over half the width of the brush but as a roll across the stroke at the edge of the stop: the brush drove a roll before itself and left it
+    where it stood. `overflow` — the paint of the overflow by the samples of the profile, as it would lie as a hill, (N, nm). At every place on the
+    brush all its paint gathers to the edge of the spot of touch (`_blot`: the edge — an oval, the roll goes by it): the crest at
+    `_RIDGE_END[0]` of the width from the edge, outwards — steeply (`[2]` of this length), to the body — gently. The volume for every place on the brush is the same."""
     end = [q for q in (end_points or []) if q[0] == 1]
     if not end or not bulge.any():
         return bulge
     _, s0, _, along_spot = end[0][:4]
     l = max(CH_._RIDGE_END[0] * W, CH_._RIDGE_END[1])
-    zh_ = np.nonzero(bulge.any(axis=1))[0]                                                    # ряды пути, где наплыв есть
-    d = ((s0 - s[zh_])[:, None] - vd[zh_][:, with_.ridge_center] - along_spot[None, :]) / l - 1.0           # от гребня вала внутрь, в его длинах
+    zh_ = np.nonzero(bulge.any(axis=1))[0]   # the rows of the path where there is an overflow
+    d = ((s0 - s[zh_])[:, None] - vd[zh_][:, with_.ridge_center] - along_spot[None, :]) / l - 1.0   # from the crest of the roll inwards, in its lengths
     weight = np.exp(-(d / np.where(d < 0, CH_._RIDGE_END[2], 1.0)) ** 2) * (bulge[zh_] > 0)
     ridge = np.zeros(bulge.shape)
     ridge[zh_] = weight * (bulge.sum(axis=0) / np.maximum(weight.sum(axis=0), 1e-9))[None, :]
@@ -1967,14 +1967,14 @@ def _ridge_end(bulge, end_points, with_, s, vd, wid, ds, W):
 
 
 def _all(xs, ys, weights, X, Y, D, ii, jj):
-    """Д1б, строка 7: кончик гребня кладёт краску на всём пути, который прошёл за шаг. Отсчёт мазка — точка в конце
-    шага пути; у тела хода шаг 0,5 px, и точки сливаются. Когда кончики догоняют остановленную кисть (`_дошла`,
-    `_встал`), кончик за шаг уходит по холсту на 1–1,6 px, и точки ложились поперечными строками — лесенка у кромок
-    торца. Отсчёт, чей кончик ушёл дальше `_СПЛОШЬ[0]` px от места на прошлом шаге (X, Y — места кончиков (N, nm),
-    D — краска, ii, jj — свои отсчёты), делится поровну на отсчёты через `_СПЛОШЬ[1]` px назад по пройденному отрезку;
-    сам он остаётся на своём месте (len(ii) первых отсчётов — свои, за ними дописанные плёнкой щелей и валом — не трогаются). Новые отсчёты — в конец: где делить нечего,
-    поля складываются в прежнем порядке, бит в бит."""
-    before = np.maximum(ii - 1, 0); walked = (ii > 0) & (D[before, jj] > 0.0)                      # откуда кончик пришёл за шаг
+    """D1b, row 7: the tip of a crest lays paint over the whole path it has gone in a step. A sample of a pass — a point at the end of
+    the step of the path; at the body of a stroke the step is 0.5 px, and the points merge. When the tips catch up with a stopped brush (`_reached`,
+    `_stood`), a tip in a step goes 1–1.6 px over the canvas, and the points lay in cross rows — a ladder at the edges
+    of the end face. A sample whose tip has gone farther than `_SOLID[0]` px from the place at the previous step (X, Y — the places of the tips (N, nm),
+    D — the paint, ii, jj — its own samples) is divided evenly among the samples over `_SOLID[1]` px back along the passed segment;
+    it itself stays in its place (len(ii) of the first samples — its own, the ones written after them with the film of the slits and the roll — are not touched). The new samples — into the end: where there is nothing to divide,
+    the fields are added in the former order, bit for bit."""
+    before = np.maximum(ii - 1, 0); walked = (ii > 0) & (D[before, jj] > 0.0)   # from where the tip has come in a step
     n0, dx, dy = len(ii), np.where(walked, along_counts(X, ii, jj) - X[before, jj], 0.0), np.where(walked, along_counts(Y, ii, jj) - Y[before, jj], 0.0)
     k = np.where(np.hypot(dx, dy) > CH_._ALL[0], np.ceil(np.hypot(dx, dy) / CH_._ALL[1]), 1.0)
     if (k <= 1.0).all():
@@ -1988,8 +1988,8 @@ def _all(xs, ys, weights, X, Y, D, ii, jj):
 
 
 def _empty(why, what, X=None, Y=None):
-    """v4, 1б: где мазок кончился без следа — в словарь `почему` (`положить_мазок`); X, Y — места кончиков: прямоугольник
-    следа кисти. Ответ — None (мазок без следа)."""
+    """v4, 1b: where a pass has ended without a trace — into the dict `why` (`put_stroke`); X, Y — the places of the tips: the rectangle
+    of the trace of the brush. The answer — None (a pass without a trace)."""
     if why is not None:
         why['what'] = what
         if X is not None:
