@@ -678,9 +678,9 @@ def _carries_wetness(h_to, h_after, w, sch, C, A, wiped=False):
 
 
 def _knife(layer, path, k_, W, H, clean, mt, tau, paints, touch, grain, under, take, ho, Ao, wo, conv, Co, local, hol, frame, record, opacity, turbidity, skip, measure, why, X, Y):
-    """«Мастихин»: ход ножа (`нож.ход_ножа`) — в слой. Нож срезает сырое выше кромки, тянет его валом по ходу, кладёт в
-    пустое под кромкой, выдавливает валики за концы кромки и оставляет ком, где оторван; твёрдого (зерно, слои ниже,
-    высохшее своего слоя) не мнёт. Здесь — только запись: покрытие, цвет, толщина, влажность и схват слоя."""
+    """"Palette knife": a stroke of the knife (`knife.stroke_t_knife`) — into the layer. The knife cuts off the wet above the edge, drags it in a roll along the stroke, lays it into
+    the empty under the edge, squeezes rolls past the ends of the edge and leaves a lump where it has torn off; it does not crush the hard (the grain, the layers below,
+    what is dried in its own layer). Here — only the writing: the coverage, the colour, the thickness, the wetness and the grip of the layer."""
     bx0, by0, bw, bh = frame
     low_side = np.zeros((bh, bw))
     if grain is not None:
@@ -693,7 +693,7 @@ def _knife(layer, path, k_, W, H, clean, mt, tau, paints, touch, grain, under, t
     eps = 1e-9
     coverage_from = lambda h: 1.0 - np.exp(-np.maximum(h, 0.0) / tau)   # noqa: E731
     V, c_, h1 = r_['V'], r_['c_'], r_['h']
-    # где сырую плёнку срезали — открывается то, что под ней (как у кисти)
+   # where the wet film has been cut off — what is under it opens (as at the brush)
     A1 = Ao * clamp(coverage_from(h1) / np.maximum(coverage_from(ho), 1e-6), 0.0, 1.0) ** 0.7
     C1 = np.zeros((bh, bw, 3)) if Co is None else Co + (r_['c_meshano'] - Co) * r_['mixed'][..., None]
     alpha = coverage_from(V if turbidity >= 1.0 else _covers(V, tau, turbidity)) * opacity
@@ -714,21 +714,21 @@ def _knife(layer, path, k_, W, H, clean, mt, tau, paints, touch, grain, under, t
     return record
 
 
-# ------------------------------------------------------------------------- мазок
+   # pass
 def _narrow(W):
-    """П. 10: во сколько раз кисть уже 16 px (`_ОСТРАЯ[0]`) (1 — не уже): на столько мельче её кромка по сырому — иначе
-    кисть 3–6 px вся «кромка» и своей краски по сырому не даёт."""
+    """Item 10: how many times the brush is narrower than 16 px (`_SHARP[0]`) (1 — not narrower): by so much finer is its edge over the wet — otherwise
+    a brush of 3–6 px is all "edge" and gives no paint of its own over the wet."""
     return min(W / CH_._SHARP[0], 1.0)
 
 
 def _noise_field(rng, a, b, step):
-    """Н-2: гладкое поле (len(a), len(b)) на плоскости (a, b) — узлы через ~`шаг` тех же единиц на решётке, повёрнутой
-    на случайный угол (без осей: края пятен не ложатся прямой ни вдоль хода, ни поперёк), среднее 0, разброс ~1."""
+    """N-2: a smooth field (len(a), len(b)) on the plane (a, b) — nodes about `step` of the same units apart on a lattice rotated
+    by a random angle (without axes: the edges of the spots lie on no straight line either along the stroke or across it), the mean 0, the spread ~1."""
     step = max(float(step), 1e-3)
     f_ = rng.uniform(0.0, np.pi)
     A, B = np.asarray(a, float)[:, None], np.asarray(b, float)[None, :]
     if not A.size or not B.size:
-        return np.zeros((A.shape[0], B.shape[1]))             # кисть в один гребень: поля между гребнями нет (ведущих 0)
+        return np.zeros((A.shape[0], B.shape[1]))   # a brush in one crest: there is no field between the crests (the leading ones are 0)
     u = (A * np.cos(f_) - B * np.sin(f_)) / step
     v = (A * np.sin(f_) + B * np.cos(f_)) / step
     u, v = u - u.min() + rng.random(), v - v.min() + rng.random()
@@ -741,32 +741,32 @@ def _noise_field(rng, a, b, step):
 
 
 def _threshold_tuft(with_, k_, path, W, sharp, ss):
-    """Н-2: порог касания гребней (N, nr) круглой кисти, поставленной на месте. Пучок в сечении — круг волосков: по ходу
-    отпечатка (`путь._отпечаток_пучка`, нажим на нём тот, что дала рука) идут не одни и те же волоски, а ряды пучка.
-    Волосок касается, если достаёт до холста на своём расстоянии ρ от оси пучка в круге (порог `_А_НАЖИМ`·ρ^1,15, как у
-    гребня поперёк), и если он в пучке: за круг раскрытого пучка выходят только кончики — у каждого своя длина.
-    Длины — поле по кругу (прядь — пятно, волосок — зерно), а не по гребню на весь отпечаток: у хода прядь одна и та же
-    по всей длине, у тычка прямой полосой она легла бы гранью и щелью. Случай — свой поток от сида: прежние не сдвигаются."""
+    """N-2: the threshold of the touch of the crests (N, nr) of a round brush set on a place. A tuft in a section is a circle of hairs: along
+    the imprint (`path._imprint_tuft`, the pressure on it is the one the hand has given) go not the same hairs but the rows of the tuft.
+    A hair is touching if it reaches the canvas at its distance ρ from the axis of the tuft in the circle (the threshold `_A_PRESSURE`·ρ^1.15, as at a
+    crest across), and if it is in the tuft: beyond the circle of the opened tuft only the tips go — each with its own length.
+    The lengths — a field over the circle (a strand — a spot, a hair — the grain), and not along a crest over the whole imprint: along a stroke the strand is the same one
+    over the whole length, at a jab in a straight band it would lie as a facet and a slit. The chance — its own stream from the seed: the former ones are not shifted."""
     from scipy.special import ndtr
     rng = np.random.default_rng(np.random.SeedSequence(ss.entropy, spawn_key=tuple(ss.spawn_key) + (0x4E2,)))
     resp_ = _pointed(W, sharp)
     A_ = _A_PRESSURE * (1.0 - CH_._SHARP[5] * resp_)
     pressure = float(path['p'].max())
     reaches = min(max((pressure - 0.04) / A_, 0.0) ** (1.0 / 1.15), 1.0)
-    L = max(float(path['L']), 1e-6) / supply_fringe(W)   # длина круга пучка (`путь._отпечаток_пучка`: путь с запасом на бахрому)
-    along = path['s'] - 0.5 * float(path['L'])                                         # px от середины отпечатка
-    d = along / (0.5 * L) * reaches                                     # в радиусах пучка
+    L = max(float(path['L']), 1e-6) / supply_fringe(W)   # the length of the circle of the tuft (`path._imprint_tuft`: the path with a margin for the fringe)
+    along = path['s'] - 0.5 * float(path['L'])   # px from the middle of the imprint
+    d = along / (0.5 * L) * reaches   # in the radii of the tuft
     ρ = np.sqrt(d[:, None] ** 2 + with_.dist[None, :] ** 2)
     step = max(float(np.median(2.0 * with_.halfwidth)), 1.0)
     width_strands = max(5.0 * CH_._MM, W * (0.30 - 0.12 * k_.clumps))
-    along_stroke = along * (0.5 * W) / (0.5 * L) * max(reaches, 1e-3)    # ряды пучка — в px его сечения, как гребни поперёк
+    along_stroke = along * (0.5 * W) / (0.5 * L) * max(reaches, 1e-3)   # the rows of the tuft — in px of its section, as the crests across
     strand = ndtr(_noise_field(rng, along_stroke, with_.center, _JAB_TUFT[0] * width_strands))
     hair_single = ndtr(_noise_field(rng, along_stroke, with_.center, _JAB_TUFT[1] * step))
     force = k_.clumps
     threshold = A_ * ρ ** 1.15 + k_.spread_lengths * (_JAB_TUFT[4] * (strand ** 1.2) * (0.25 + 0.75 * force) + 0.14 * hair_single ** 1.5)
     threshold = threshold - threshold.min() + 0.04
-    # где кончается пучок: у каждого волоска свой кончик — бахрома. Гребень касается, если внутренний его край в пучке;
-    # выборки профиля за кругом краски не кладут (`маска`): иначе крайний гребень клал прямую грань длиной √(R·ширина гребня)
+   # where the tuft ends: every hair has its own tip — the fringe. A crest touches if its inner edge is in the tuft;
+   # the samples of the profile beyond the circle lay no paint (`mask`): otherwise the outermost crest laid a straight facet √(R·the width of the crest) long
     tips = _noise_field(rng, along_stroke, with_.u, step)
     krai_m = 1.0 + _JAB_TUFT[2] * tips                         # (N, nm)
     r_vn = clamp((np.abs(with_.center) - with_.halfwidth) / (0.5 * W), 0.0, None)
@@ -774,27 +774,27 @@ def _threshold_tuft(with_, k_, path, W, sharp, ss):
     krai_g = np.stack([krai_m[:, with_.ridge_center == q].min(axis=1) for q in range(with_.nr)], axis=1)
     threshold = threshold + 4.0 * clamp((_vn - krai_g) / 0.04, 0.0, 1.0)
     rho_m = np.sqrt(d[:, None] ** 2 + (with_.u / (0.5 * W))[None, :] ** 2)
-    # борозда волоска — чёрточка: по ходу отпечатка идут разные волоски, у каждого кончик давит по-своему (N, nv)
+   # the groove of a hair — a dash: along the imprint go different hairs, every tip presses in its own way (N, nv)
     leading = (with_.center[1:] + with_.center[:-1]) * 0.5
     dashes = clamp(0.5 + _noise_field(rng, along_stroke, leading, _JAB_TUFT[3] * step), 0.0, 1.0)
-    # ноша волосков: у хода прядь несёт одно и то же весь ход (`пряди._состав`, `нагр`), у тычка ряды пучка — разные
-    # волоски: ноша идёт полем по кругу с тем же разбросом (прядь, волосок), иначе гребни ложатся полосами через пятно
+   # the burden of the hairs: along a stroke a strand carries the same over the whole stroke (`strands._composition`, `burden`), at a jab the rows of the tuft are different
+   # hairs: the burden goes as a field over the circle with the same spread (a strand, a hair), otherwise the crests lie in bands across the spot
     burden = np.exp(0.30 * force * _noise_field(rng, along_stroke, with_.u, _JAB_TUFT[0] * width_strands) + 0.14 * _noise_field(rng, along_stroke, with_.u, step))
     return threshold, _Tuft(clamp((krai_m - rho_m) / 0.03 + 0.5, 0.0, 1.0), dashes, burden / burden.mean())
 
 
 class _Withoutlayer:
-    """К-14б: слой для сухого счёта линий (`линии_хода`): сырого нет, холст без краёв."""
+    """K-14b: a layer for the dry count of the lines (`stroke_lines`): there is no wet, the canvas has no edges."""
     _wet = False
 
 
 def linii_hoda(points, k_, seed, load=None, touch=None, hand=False):
-    """К-14б: линии, которыми ляжет ход кистью из пучков (`Кисть.просветы` > 0), — по одной на пучок, что коснётся
-    холста: [длина касания px, ширина пучка px, нажим пучка сверх его порога касания (средний по линии)]. Тот же счёт
-    пути, состава кисти и касания, что у `положить_мазок` с этими точками, кистью (в px холста) и сидом, до первого
-    чтения холста: ничего не кладёт и не меняет. Сколько краски хватит пучку, здесь не видно: линия — где он касается.
-    У кисти со сплошным ворсом — пустой список. Журнал пишет их в строку хода полем "lines", их читает зеркало
-    однообразия (`однообразие.py`)."""
+    """K-14b: the lines by which a stroke of a tuft brush will lie (`Brush.gaps` > 0) — one per tuft that will touch the
+    canvas: [the length of the touch px, the width of the tuft px, the pressure of the tuft above its threshold of touch (the mean along the line)]. The same count
+    of the path, of the composition of the brush and of the touch as at `put_stroke` with these points, this brush (in px of the canvas) and this seed, up to the first
+    reading of the canvas: it lays and changes nothing. How much paint will be enough for a tuft is not visible here: the line — where it touches.
+    At a brush with a solid pile — an empty list. The journal writes them into the row of the stroke by the field "lines", they are read by the mirror of
+    sameness (`sameness.py`)."""
     if getattr(k_, 'tufts', 0.0) <= 0 or k_.shape == 'palette_knife':
         return []
     response = []
@@ -803,7 +803,7 @@ def linii_hoda(points, k_, seed, load=None, touch=None, hand=False):
 
 
 def _lines_tufts(lines, with_, touch_map, reserve, ds):
-    """К-14б: линии хода по пучкам (`линии_хода`): пучок касается, где касается хоть один его гребень."""
+    """K-14b: the lines of a stroke by the tufts (`stroke_lines`): a tuft touches where at least one of its crests touches."""
     for j in range(with_.ns):
         g_ = np.nonzero((with_.strand == j) & (with_.exists > 0))[0]
         if not len(g_):
@@ -817,13 +817,13 @@ def _lines_tufts(lines, with_, touch_map, reserve, ds):
 
 
 def _imprint_tufts(with_, path, reserve, T_, ss):
-    """К-14б: тычок кистью из пучков (`пряди._пучки`) — каждый пучок кладёт свой отпечаток, а не все разом полосу в длину
-    пути. Путь тычка — толщина отпечатка `Т` (`толщина_тычка`) и расход кончиков под нажимом (`путь._отпечаток_пучка`).
-    К-14б-2: пучок, что коснулся холста, ложится всей своей толщиной `Т`, как ложится плоская (клок — пятно, а не
-    крапина: до К-14б-2 толщина в длину отпечатка не шла); сверх неё — расход кончиков этого пучка: чем больше у него
-    нажима сверх порога касания (длинный пучок, середина веера), тем сильнее его согнуло и тем длиннее он лёг. У веера
-    в один ряд толщины нет — чёрточка из одного расхода, как была. Место отпечатка в толщину кисти — своё: пучки торчат
-    вперёд и назад вразнобой (свой поток случая). Ответ — множитель касания (N, nr)."""
+    """K-14b: a jab with a brush of tufts (`strands._tufts`) — every tuft lays its own imprint, and not all at once a band along the
+    path. The path of a jab — the thickness of the imprint `T` (`thickness_jab`) and the spending of the tips under the pressure (`path._imprint_tuft`).
+    K-14b-2: a tuft that has touched the canvas lies with all its thickness `T`, as a flat one lies (a clump — a spot, and not a
+    speck: before K-14b-2 the thickness did not go along the length of the imprint); above it — the spending of the tips of this tuft: the more it has
+    of pressure above the threshold of touch (a long tuft, the middle of a fan), the more it has bent and the longer it has lain. A fan
+    in one row has no thickness — a dash of one spending, as it was. The place of the imprint within the thickness of the brush — its own: the tufts stick out
+    forward and back at random (its own stream of the chance). The answer — the multiplier of the touch (N, nr)."""
     rng = np.random.default_rng(np.random.SeedSequence(ss.entropy, spawn_key=tuple(ss.spawn_key) + (7714,)))
     s, L = path['s'], path['L']
     weight = np.maximum(with_.exists, 1e-9)
@@ -842,17 +842,17 @@ _NO_HAIR = 1e3     # К-14б: порог касания гребня в прос
 
 
 def _from_lower(threshold, with_):
-    """Пороги касания гребней (N, nr) — от самого низкого на этом шаге пути (он касается при нажиме 0,04). К-14б: в
-    просвете между пучками волоса нет — холста там ничто не касается, каким бы ни был нажим."""
+    """The thresholds of the touch of the crests (N, nr) — from the lowest one at this step of the path (it touches at a pressure of 0.04). K-14b: in
+    the gap between the tufts there is no hair — nothing touches the canvas there, whatever the pressure."""
     if with_.exists is not None:
         threshold = threshold + _NO_HAIR * (1.0 - with_.exists)[None, :]
     return threshold - threshold.min(axis=1, keepdims=True) + 0.04
 
 
 def _touch_ridges(threshold, with_, k_, path, p, p_r, flat, lies, ss):
-    """Касание гребней (N, nr) и их запас — нажим гребня сверх порога касания. На кончике кисть касается по порогам
-    `порог` и нажиму `p_р`; плашмя (`лежит` — где рука держит её всей шириной) место пряди порога не даёт, а разница
-    длин сказывается только у самого холста. К-14б-2: тычок кистью из пучков — отпечатки пучков (`_отпечаток_пучков`)."""
+    """The touch of the crests (N, nr) and their reserve — the pressure of a crest above the threshold of touch. At the tip the brush touches by the thresholds
+    `threshold` and the pressure `p_r`; flat (`lies` — where the hand holds it with the whole width) the place of a strand gives no threshold, and the difference
+    of the lengths shows only at the canvas itself. K-14b-2: a jab with a brush of tufts — the imprints of the tufts (`_imprint_tufts`)."""
     touch_map = clamp((reserve := p_r[:, None] - threshold) / _SOFTNESS, 0.0, 1.0)
     touch_map = touch_map * touch_map * (3.0 - 2.0 * touch_map)
     if flat > 0:
@@ -866,23 +866,23 @@ def _touch_ridges(threshold, with_, k_, path, p, p_r, flat, lies, ss):
 
 
 class _Tuft:
-    """Н-2: круглая кисть, поставленная на месте (`_порог_пучка`), — что её круг пучка меняет в укладке мазка."""
+    """N-2: a round brush set on a place (`_threshold_tuft`) — what its circle of the tuft changes in the laying of a pass."""
 
     def __init__(self, tuft_ridges, dashes, burden):
         self.tuft_ridges, self._dashes, self.burden = tuft_ridges, dashes, burden
 
     @staticmethod
     def for_(threshold, with_, k_, path, W, sharp, ss):
-        """Порог касания и пучок тычка круглой; у хода и у плоской — порог как был и None."""
+        """The threshold of the touch and the tuft of a jab of a round one; at a stroke and at a flat one — the threshold as it was and None."""
         return _threshold_tuft(with_, k_, path, W, sharp, ss) if path['on_spot'] and k_.shape == 'round_' else (threshold, None)
 
     @staticmethod
     def open_(sticky, leaving):
-        """Пучок, придавленный на месте, раскрыт — пряди к осям не собираются, вбок не уходят, бок не поджат."""
+        """A tuft pressed on a place is opened — the strands do not gather to the axes, do not go aside, the side is not pressed in."""
         return np.ones_like(sticky), np.zeros_like(leaving), None
 
     def dashes(self, bor):
-        """У тычка борозда — чёрточка своего волоска, а не линия через всё пятно."""
+        """At a jab the groove — a dash of its own hair, and not a line across the whole spot."""
         if bor is None:
             return bor
         deeper = bor[0] * self._dashes
@@ -891,42 +891,42 @@ class _Tuft:
 
     @staticmethod
     def even_map(uneven):
-        """Долг-ф: запас гребня вдоль хода (`борозда.неровный_запас`) — свойство пряди, что идёт по холсту весь ход; у тычка
-        по отпечатку идут ряды пучка — разные волоски, и их неровная ноша уже полем по кругу (`ноша`). Запас гребня тычку
-        не нужен: бедный гребень клал щель через всю точку (узкая круглая 5–6 px — кольцо или «буква» с дыркой до грунта)."""
+        """Debt f: the reserve of a crest along the stroke (`groove.uneven_supply`) — a property of the strand that goes over the canvas for the whole stroke; at a jab
+        the rows of the tuft go along the imprint — different hairs, and their uneven burden is already a field over the circle (`burden`). The reserve of a crest a jab
+        does not need: a poor crest laid a slit across the whole point (a narrow round of 5–6 px — a ring or a "letter" with a hole down to the ground)."""
         return np.ones_like(uneven)
 
     def mask(self, mask):
-        """За кругом пучка волосков нет; ноша — полем по кругу."""
+        """Beyond the circle of the tuft there are no hairs; the burden — a field over the circle."""
         return mask * self.tuft_ridges * self.burden
 
 
 def _leaving_short(leaving, path, p, W):
-    """Н-2: короткий ход — кисть поставили и потянули: вбок прядь уводит трение, пока её тащат, а не с первого
-    касания (иначе соседние пряди вставали врозь на полпикселя-пиксель, и по ходу в ширину шла щель до грунта,
-    3 из 30); от `_КОРОТКИЙ[0]` ширин — как было, бит в бит."""
+    """N-2: a short stroke — the brush was set and pulled: the friction takes a strand aside while it is dragged, and not from the first
+    touch (otherwise the neighbouring strands stood apart by half a pixel or a pixel, and along the stroke there went a slit to the ground,
+    3 out of 30); from `_SHORT[0]` widths — as it was, bit for bit."""
     if (shorter := _short_stroke_t(path, W)) > 0:
         leaving = leaving * (1.0 - shorter * np.exp(-np.maximum(path['s'] - path['s'][int(np.argmax(p > 0.02))], 0.0) / W))[:, None]
     return leaving
 
 
 def _short_stroke_t(path, W):
-    """Н-2: насколько ход короткий (`путь._короткий`): 1 — не длиннее `_КОРОТКИЙ[1]` ширин, 0 — от `_КОРОТКИЙ[0]`
-    (там всё как было, бит в бит); тычок — не ход (0)."""
+    """N-2: how short the stroke is (`path._short`): 1 — not longer than `_SHORT[1]` widths, 0 — from `_SHORT[0]`
+    (there everything is as it was, bit for bit); a jab — not a stroke (0)."""
     if path['on_spot']:
         return 0.0
     return float(clamp((CH_._SHORT[0] * W - path['L']) / ((CH_._SHORT[0] - CH_._SHORT[1]) * W), 0.0, 1.0))
 
 
 def _pointed(W, sharp=1.0):
-    """П. 10: насколько кисть — узкая с острым кончиком: 1 до 12 px, к 16 px сходит на нет (шире — как было).
-    П. 12: `остр` — свойство кисти `Кисть.остриё`: 0 — щетина в обойме, и узкая лежит плашмя всей шириной."""
+    """Item 10: how far the brush is a narrow one with a sharp tip: 1 up to 12 px, by 16 px it dies away (wider — as it was).
+    Item 12: `sharp` — the property of the brush `Brush.sharp`: 0 — bristle in the ferrule, and a narrow one lies flat with the whole width."""
     return float(clamp((CH_._SHARP[0] - W) / CH_._SHARP[1], 0.0, 1.0)) * sharp
 
 
 def _belly(W, round_, p_r=None):
-    """П. 10: нажим, с которого след узкой кисти в одну краску идёт во всю ширину. Плоская и круглая до 6 px —
-    `_ДРОЖЬ[4]`; пучок круглой кисти толще раскрывается до брюшка раньше (к 9 px — при `_КРУГЛАЯ[0]`), дальше его
+    """Item 10: the pressure from which the trace of a narrow brush in one paint goes with the whole width. A flat and a round one up to 6 px —
+    `_TREMOR[4]`; the tuft of a round brush opens to the belly earlier, the thicker it is (by 9 px — at `_ROUND[0]`), further its
     держит обойма: след круглой 9–12 px при нажиме листа выходит названной ширины, а не в две трети.
     С `p_р` — ответ другой: нажим (N,), по которому расходится ворс (у круглой — в счёте раннего брюшка, не выше 0,85)."""
     full_coef = CH_._TREMOR[4] - (CH_._TREMOR[4] - CH_._ROUND[0]) * float(clamp((W - CH_._ROUND[1]) / CH_._ROUND[2], 0.0, 1.0)) * bool(round_)
