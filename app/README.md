@@ -91,28 +91,34 @@ non-zero when something needed is missing, so it can be used in a script.
 ## When the painter only talks
 
 The commonest failure with a real local model is not bad painting, it is no painting: the model answers
-with a paragraph about what it is going to do, calls no tool, and stops. On a plain chat template that
-reads as "the turn is over", so the window shows `turn ended: 1 steps, 0 strokes` and nothing happens
-however often you press *Start painting*.
+with a paragraph about what it is going to do, calls no tool, and stops.
 
-The loop does not accept that any more:
+There are two separate causes, and both are worked around:
 
-* an answer with no tool call **before** anything has been painted is treated as a stall, not as the
-  end of the turn: the model gets a short reminder ("talking about painting does not paint — call the
-  tool you were describing"), and the turn goes on;
-* after the first stall the request itself asks llama-server for `tool_choice: "required"`, so the
-  template has to emit a call. A build that rejects that value is detected once and the loop falls
-  back to asking in words (`agent._tool_choice`);
-* a template that cannot use the tool channel and writes the call into the prose — Qwen3-VL does this
-  in some modes — is read out: `{"name": "wash", "arguments": {…}}` and `<tool_call>…</tool_call>` are
-  parsed, and the stroke goes onto the canvas;
-* an answer with no tool call **after** tools have been used is a sign-off, and ends the turn cleanly.
-  `save_project` followed by a sentence is the normal finish;
-* a model that never calls a tool after six reminders ends the turn with an explanation in the log
-  rather than silently doing nothing.
+**1. The template never emits a call.** With the Qwen3.5 / 3.6 / 3.8 templates llama-server neither
+enforces `tool_choice` nor limits the prose before a call — its grammar allows an unbounded preamble
+(upstream: `ggml-org/llama.cpp#33134`, `#32348`). A model can spend its whole token budget describing
+the plan and call nothing, which is exactly what happened in testing. So the tools are offered **in the
+system message, as a written catalogue**, and the model is asked for **one JSON call per answer**;
+native calls are still understood if a template emits them. This is the default
+(Settings → The painter → *Tools are offered as*).
 
-`app/PAINTBENCH.md` (or `$PAINTBENCH_DOC`) is appended to the model's instructions — the place to say
-what *you* mean by "recreate this as an oil painting". A template is shipped in the repo; edit it.
+**2. The loop used to end the turn.** An answer with no tool call read as "the model is finished". It
+no longer is: before anything has been painted it is a stall, the model gets a short reminder naming
+the tools, and the turn goes on. After the first stall the request also asks for
+`tool_choice: "required"` (a build that rejects it is detected once and remembered). A call written
+into the prose — `{"name": "wash", "arguments": {…}}`, `<tool_call>…</tool_call>`, or Qwen's
+`<function=name><parameter=…>` — is read out of the text and run. An answer with no tool call *after*
+tools have been used is a sign-off, and ends the turn cleanly; so does `save_project` followed by a
+sentence.
+
+Prompt-cache reuse is **off** by default: with `tool_choice: "required"` it degenerates into the same
+prose preamble (`#32348`), and an external draft model can stall generation outright.
+
+`./start.sh --doctor` asks a running llama-server to call one trivial tool and tells you which of the
+two causes you have — before you start a painting. `app/PAINTBENCH.md` (or `$PAINTBENCH_DOC`) is
+appended to the model's instructions: the place to say what *you* mean by "recreate this as an oil
+painting".
 
 ## How the model is kept from copying the reference
 
@@ -176,14 +182,19 @@ cd app
 PYTHONPATH=.:tests python -m unittest discover -s tests
 ```
 
-68 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
+77 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
 stop, project round-trip), GGUF→flags (dense, MoE, KV cache, localhost-only), the HTTP client against
 a fake llama-server, `ServerManager` against a fake `llama-server` binary on disk (comes up, dies
 while loading, goes away), the backend thread (a slow load never blocks the window; a second start
 supersedes the first), and the window's wiring against a stub Qt (`tests/stubqt.py` — Qt itself needs
 a display and a GL stack, which CI and containers do not have).
 
-The turn loop is covered from the failure side too: a model that answers in prose and never calls a
+The loop is covered from the failure side, over real HTTP where it matters: a fake llama-server whose
+template ignores `tools` and answers in prose until it is told the catalogue (then it paints), the same
+server with native-only mode (it fails loudly), and the bug that made all of this invisible for a
+release — the client yields the assembled tool calls *after* the chunk carrying `finish_reason`, so an
+agent that breaks on the first `done` drops every call and paints nothing while every unit test passes.
+Also: a model that answers in prose and never calls a
 tool, a server that rejects `tool_choice: "required"`, calls written into the text, a `Stop` pressed
 between turns, and the three ways a turn can legitimately end (`finished`, `no tools`, `budget`).
 

@@ -24,11 +24,13 @@ def make_agent(painting: Painting, settings: Settings, server: ServerManager | N
     if settings.backend == 'mock':
         return Agent(painting, None, max_steps=settings.max_steps, temperature=settings.temperature,
                      max_tokens=settings.max_tokens, thinking=settings.thinking,
+                     tool_mode=getattr(settings, 'tool_mode', 'auto'),
                      mock=MockModel(painting.width, painting.height), on_event=on_event)
     server = server or ServerManager()
     return Agent(painting, server.client(settings), max_steps=settings.max_steps,
                  temperature=settings.temperature, max_tokens=settings.max_tokens,
-                 thinking=settings.thinking, on_event=on_event)
+                 thinking=settings.thinking, tool_mode=getattr(settings, 'tool_mode', 'auto'),
+                 on_event=on_event)
 
 
 def run_once(settings: Settings, prompt: str = 'Paint the sheet.', out: str | None = None,

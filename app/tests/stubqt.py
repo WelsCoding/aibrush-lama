@@ -138,7 +138,8 @@ class QWidget(_Anything):
         pass
 
     def setCurrentIndex(self, *a):
-        pass
+        if a:
+            self._index = int(a[0])          # real QComboBox remembers it; so must the stub
 
     def setCurrentText(self, *a):
         pass
@@ -170,11 +171,11 @@ class QWidget(_Anything):
     def setSingleStep(self, *a):
         pass
 
-    def setChecked(self, *a):
-        pass
+    def setChecked(self, on=True):
+        self._checked = bool(on)
 
     def isChecked(self):
-        return True
+        return getattr(self, '_checked', True)
 
     def setWordWrap(self, *a):
         pass
@@ -313,7 +314,7 @@ class QWidget(_Anything):
         pass
 
     def currentIndex(self):
-        return 0
+        return getattr(self, '_index', 0)
 
     def currentText(self):
         return ''

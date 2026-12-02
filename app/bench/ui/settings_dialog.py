@@ -170,6 +170,22 @@ class SettingsDialog(QDialog):
         self.steer_combo.addItems(['queue the message', 'cut in immediately'])
         self.steer_combo.setCurrentIndex(0 if self.settings.steer_mode == 'queue' else 1)
         form.addRow('A prompt while painting:', self.steer_combo)
+
+        self.tool_combo = QComboBox()
+        self.tool_combo.addItems(['auto (native calls, then a written catalogue)',
+                                  'native tool calls only', 'written catalogue only'])
+        self.tool_combo.setCurrentIndex({'auto': 0, 'native': 1, 'prompt': 2}.get(
+            getattr(self.settings, 'tool_mode', 'auto'), 0))
+        self.tool_combo.setToolTip('How the model is told about the tools. If it talks instead of '
+                                   'painting, "written catalogue" asks it for one JSON call per answer '
+                                   'in the prompt itself — works with templates that never emit calls.')
+        form.addRow('Tools are offered as:', self.tool_combo)
+
+        self.cache_check = QCheckBox('reuse the prompt cache between steps (llama.cpp cache_prompt)')
+        self.cache_check.setChecked(getattr(self.settings, 'cache_prompt', True))
+        self.cache_check.setToolTip('Cheap and worth it — but with an external --spec-draft-model some '
+                                    'builds stall after a few tokens. Turn it off to test that.')
+        form.addRow('', self.cache_check)
         note = QLabel('The steer box at the bottom can interrupt a running generation: the model is '
                       'stopped and your sentence becomes the last thing it reads.')
         note.setWordWrap(True)
@@ -298,6 +314,8 @@ class SettingsDialog(QDialog):
         settings.max_steps = self.steps_spin.value()
         settings.thinking = self.think_check.isChecked()
         settings.steer_mode = 'queue' if self.steer_combo.currentIndex() == 0 else 'cut'
+        settings.tool_mode = ('auto', 'native', 'prompt')[self.tool_combo.currentIndex()]
+        settings.cache_prompt = self.cache_check.isChecked()
         settings.canvas_width = self.w_spin.value()
         settings.canvas_height = self.h_spin.value()
         settings.px_on_mm = self.px_spin.value()

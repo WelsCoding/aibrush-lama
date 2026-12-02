@@ -16,9 +16,9 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
-                               QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSplitter, QStatusBar,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
+                               QLineEdit, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy,
+                               QSplitter, QStatusBar, QVBoxLayout, QWidget)
 
 from .. import config
 from ..agent import Agent
@@ -237,7 +237,7 @@ class MainWindow(QMainWindow):
         self.agent = Agent(self.painting, self.server.manager.client(self.settings) if mock is None else None,
                            max_steps=self.settings.max_steps, temperature=self.settings.temperature,
                            max_tokens=self.settings.max_tokens, thinking=self.settings.thinking,
-                           mock=mock)
+                           tool_mode=getattr(self.settings, 'tool_mode', 'auto'), mock=mock)
         self.worker = PaintWorker(self.agent, self)
         self.worker.event.connect(self._on_event)
         self.worker.finished.connect(self._on_finished)
@@ -275,17 +275,47 @@ class MainWindow(QMainWindow):
         self._wire_agent()                    # a new backend means a new client — and a new server URL
         self._start_backend()
 
+    SERVER_KEYWORDS = ('error', 'failed', 'cannot', 'loading model', 'listening', 'model loaded',
+                       'server is listening', 'exiting', 'tool', 'jinja', 'template', 'slot')
+
     def _on_server_log(self, line: str) -> None:
         self._log_lines.append(line)
         if len(self._log_lines) > 4000:
             del self._log_lines[:1000]
         # the load is the only progress there is; mirror the interesting lines into the painter pane
-        if any(k in line.lower() for k in ('error', 'failed', 'cannot', 'loading model', 'listening',
-                                           'model loaded', 'server is listening')):
+        low = line.lower()
+        noisy = 'exiting due to http server error' in low      # explained once, below
+        if not noisy and any(k in low for k in self.SERVER_KEYWORDS):
             self.log.add('note', line[:400])
+        if 'exiting due to http server error' in low:
+            # this one repeats on every streamed answer and is not fatal — but it has causes worth
+            # naming once, and the user has no other way to know them
+            if not getattr(self, '_http_error_explained', False):
+                self._http_error_explained = True
+                self.log.add('error', 'llama-server reports "exiting due to HTTP server error" — the '
+                                      'answer still came through, but each streamed reply is dropped '
+                                      'by the server. Usual causes: a llama.cpp from a distro package '
+                                      'or a stale `llama-server` on the port, or a draft model with '
+                                      'prompt caching. Build llama.cpp from source and restart it '
+                                      '(Settings → Restart the backend).')
 
     def _show_server_log(self) -> None:
-        QMessageBox.information(self, 'llama-server', '\n'.join(self._log_lines[-80:]) or 'nothing yet')
+        """The last 200 lines of llama-server, selectable and copyable."""
+        from PySide6.QtWidgets import QPlainTextEdit
+        dlg = QDialog(self)
+        dlg.setWindowTitle('llama-server — the log')
+        dlg.resize(900, 600)
+        box = QPlainTextEdit(dlg)
+        box.setReadOnly(True)
+        box.setPlainText('\n'.join(self._log_lines[-200:]) or 'nothing yet — the backend has not been started')
+        box.setStyleSheet('font-family:monospace; font-size:9pt;')
+        copy = QPushButton('Copy all', dlg)
+        copy.clicked.connect(lambda: QApplication.clipboard().setText(box.toPlainText()))
+        lay = QVBoxLayout(dlg)
+        lay.addWidget(box, 1)
+        lay.addWidget(copy)
+        dlg.exec()
+        dlg.deleteLater()
 
     # ------------------------------------------------------------------ events from the worker
 
@@ -297,7 +327,7 @@ class MainWindow(QMainWindow):
             return                                      # the finished text arrives as 'reasoning'
         if kind in ('text', 'reasoning', 'steer', 'system'):
             if kind == 'text':
-                self.log.end_stream(data.get('text', ''))
+                self.log.end_stream(data.get('text', ''), speak=not _is_a_bare_call(data.get('text', '')))
             else:
                 self.log.add(kind, data.get('text', ''))
         elif kind == 'nudge':
@@ -322,8 +352,11 @@ class MainWindow(QMainWindow):
         self.stop_btn.setEnabled(False)
         if (data.get('reason') == 'stopped') and data.get('strokes') == 0:
             self.log.add('note', 'stopped before anything was painted')
-        if self.prompt.text().strip() == '' and data.get('reason') == 'no tools':
-            self.prompt.setPlaceholderText('the painter is not calling its tools — see the log')
+        if data.get('reason') == 'no tools':
+            self.log.add('note', 'that is not a problem with this painting: the model never called a '
+                                 'tool. Settings → The painter → "Tools are offered as: written '
+                                 'catalogue" asks for one JSON call per answer in the prompt, which '
+                                 'works with templates that do not emit calls at all.')
 
     def _on_finished(self, report: dict) -> None:
         self.send.setEnabled(True)
@@ -503,6 +536,12 @@ class MainWindow(QMainWindow):
         ev.accept()                            # a child `llama-server` must not be able to veto this
         self.server.shutdown()
         super().closeEvent(ev)
+
+
+def _is_a_bare_call(text: str) -> bool:
+    """An answer that is only a tool call, written as JSON — no prose to show."""
+    t = (text or '').strip()
+    return t.startswith('{') and '"name"' in t and len(t) < 1200
 
 
 _WHY = {'finished': 'the painting is saved and signed off',

@@ -265,3 +265,44 @@ class _AnythingEvent:
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestTheServerLogSurface(unittest.TestCase):
+    """`exiting due to HTTP server error` is the only clue a llama.cpp problem gives the user."""
+
+    def test_the_http_server_error_is_explained_once(self):
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w.log.clear()
+        for _ in range(3):
+            w._on_server_log('0.00.052.152 E srv  server_run_i: exiting due to HTTP server error')
+        text = w.log.toPlainText()
+        self.assertEqual(text.count('exiting due to HTTP server error'), 1)   # not three times
+        self.assertIn('Build llama.cpp from source', text)
+
+    def test_template_warnings_from_the_server_are_mirrored(self):
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w.log.clear()
+        w._on_server_log('chat template does not support tools — tools disabled')
+        self.assertIn('does not support tools', w.log.toPlainText())
+
+
+class TestAnAnswerThatIsOnlyACall(unittest.TestCase):
+
+    def test_a_json_call_is_not_echoed_as_prose(self):
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w.log.clear()
+        call_text = '{"name": "wash", "arguments": {"region": [0, 0, 240, 120], "color": [120, 150, 190]}}'
+        w._on_event('delta', {'text': call_text[:20]})
+        w._on_event('delta', {'text': call_text[20:]})
+        w._on_event('text', {'text': call_text})
+        w._on_event('tool', {'name': 'wash', 'answer': {'ok': True}})
+        text = w.log.toPlainText()
+        self.assertNotIn('painter: {"name"', text)     # the call is not the painter's words
+        self.assertIn('tool: wash', text)              # but the result is there
+
+    def test_real_prose_is_kept(self):
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w.log.clear()
+        w._on_event('delta', {'text': 'A low sun, long shadows.'})
+        w._on_event('text', {'text': 'A low sun, long shadows.'})
+        self.assertIn('A low sun, long shadows.', w.log.toPlainText())

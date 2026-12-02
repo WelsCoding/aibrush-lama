@@ -173,26 +173,33 @@ class LogPane(QTextBrowser):
         return '\n'.join(getattr(self, '_plain', []))
 
     def stream(self, text: str) -> None:
-        """Append text that arrives token by token, in place, until `end_stream`.
+        """Accumulate one streamed answer; show it as it arrives, one block per answer.
 
-        A local model starts answering within a second and then keeps going: showing that as it comes
-        is the difference between a window that is working and one that looks hung for half a minute.
+        A local model starts answering within a second and keeps going: showing that as it comes is
+        the difference between a window that is working and one that looks hung for half a minute.
+        The block replaces itself on every token instead of being appended to, so the log does not
+        grow a line per token.
         """
-        text = (text or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+        clean = (text or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
         if not getattr(self, '_streaming', False):
             self.append('')
             self._streaming = True
             self._stream_text = ''
-        self._stream_text = getattr(self, '_stream_text', '') + text
+            self._stream_mark = len(self._plain)
+        self._stream_text = getattr(self, '_stream_text', '') + clean
         self.append(f'<span style="color:#e8eaee"><b>painter</b> · {self._stream_text}</span>')
         self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
-    def end_stream(self, text: str = '') -> None:
-        """Close the streamed answer and keep it as one plain line in the log."""
+    def end_stream(self, text: str = '', speak: bool = True) -> None:
+        """Close the streamed answer and keep it as one plain line in the log.
+
+        `speak=False` for an answer that was nothing but a tool call written as JSON: the call itself
+        is already shown by its result, and echoing it in the painter's pane buries what it said.
+        """
         streamed = getattr(self, '_stream_text', '')
         self._streaming = False
         self._stream_text = ''
-        if streamed.strip():
+        if streamed.strip() and speak:
             self._plain.append('painter: ' + streamed)
             if len(self._plain) > 4000:
                 del self._plain[:1000]

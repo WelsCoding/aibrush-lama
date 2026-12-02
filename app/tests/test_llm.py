@@ -182,6 +182,57 @@ class TestSettings(unittest.TestCase):
 
 
 
+class TestTheAgentOverRealHTTP(unittest.TestCase):
+    """The whole path — socket, SSE, assembled tool calls, the agent's step loop — not a scripted stub.
+
+    This is what a mocked `chat()` cannot catch: the client yields the assembled tool calls *after*
+    the chunk that carries `finish_reason`, so a loop that breaks on the first `done` throws away
+    every call the model made and paints nothing, while every unit test passes.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = ThreadingHTTPServer(('127.0.0.1', 0), FakeLlama)
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+
+    def test_a_stroke_reaches_the_canvas_through_a_streamed_answer(self):
+        import tempfile
+        from bench.agent import Agent
+        from bench.painting import Painting
+        p = Painting(300, 220, journal=os.path.join(tempfile.mkdtemp(), 'j.jsonl'))
+        server = LlamaServer(f'http://127.0.0.1:{self.port}')
+        a = Agent(p, server, max_steps=2)
+        r = a.run('go')
+        self.assertIn('stroke', r.tool_calls)
+        self.assertGreater(len(p.strokes), 0)
+
+    def test_the_stream_is_closed_politely(self):
+        """`Connection: close` keeps llama-server from logging "exiting due to HTTP server error"."""
+        seen = {}
+        real = LlamaServer._request
+
+        def spy(self, method, path, payload=None, stream=False, headers=None):
+            seen['close'] = True
+            return real(self, method, path, payload, stream, headers)
+
+        LlamaServer._request = spy
+        try:
+            LlamaServer(f'http://127.0.0.1:{self.port}').complete([{'role': 'user', 'content': 'go'}])
+        finally:
+            LlamaServer._request = real
+        self.assertTrue(seen.get('close'))
+
+    def test_cache_prompt_can_be_turned_off_for_speculative_decoding(self):
+        s = LlamaServer(f'http://127.0.0.1:{self.port}', reuse_prompt=False)
+        s.complete([{'role': 'user', 'content': 'go'}])
+        self.assertIs(self.httpd.last_request.get('cache_prompt'), False)
+
+
 class TestToolChoiceAndTextCalls(unittest.TestCase):
     """Two things that decide whether a model paints at all: the `tool_choice` it is given, and
     whether a call written into the text is understood."""
@@ -226,6 +277,86 @@ class TestToolChoiceAndTextCalls(unittest.TestCase):
         from bench.agent import extract_tool_calls
         self.assertEqual(extract_tool_calls('{"name": "teleport", "arguments": {}}'), [])
         self.assertEqual(extract_tool_calls('nothing at all'), [])
+
+
+
+class FakeTemplateWithoutTools(BaseHTTPRequestHandler):
+    """A server whose template has no tool channel: it ignores `tools` and answers in prose, until
+    the system message carries the written catalogue — then it answers with one JSON call per turn.
+
+    This is the failing case from the desktop, reproduced: same model behaviour, same HTTP.
+    """
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.path == '/health':
+            self.send_response(200); self.end_headers(); self.wfile.write(b'{"status":"ok"}')
+        else:
+            self.send_response(404); self.end_headers()
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get('content-length', 0))))
+        told = 'one line of JSON' in body['messages'][0]['content']
+        if not told:
+            answer = 'I will start by planning the composition and brushwork for this painting.'
+        else:
+            answers = [json.dumps({'name': 'wash',
+                                   'arguments': {'region': [0, 0, 300, 120], 'color': [120, 150, 190]}}),
+                       json.dumps({'name': 'stroke',
+                                   'arguments': {'points': [[20, 150], [280, 170]], 'color': [198, 152, 78],
+                                                 'brush': 'round', 'width': 12}}),
+                       json.dumps({'name': 'save_project', 'arguments': {}}),
+                       'The sheet is saved. It is a quiet harbour at dusk.']
+            done = sum(1 for m in body['messages'] if m['role'] in ('tool', 'user')) - 2
+            answer = answers[min(max(done, 0), len(answers) - 1)]
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream')
+        self.end_headers()
+        self.wfile.write(b'data: ' + json.dumps({'choices': [{'delta': {'content': answer}}]}).encode() + b'\n\n')
+        self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
+        self.wfile.write(b'data: [DONE]\n\n')
+        self.wfile.flush()
+
+
+class TestTheFailingCaseEndToEnd(unittest.TestCase):
+    """Prose forever with native tools; paints once it is told, in the prompt, how to call."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = ThreadingHTTPServer(('127.0.0.1', 0), FakeTemplateWithoutTools)
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+
+    def test_auto_mode_switches_to_the_written_catalogue_and_paints(self):
+        import tempfile
+        from bench.agent import Agent
+        from bench.painting import Painting
+        p = Painting(300, 220, journal=os.path.join(tempfile.mkdtemp(), 'j.jsonl'))
+        a = Agent(p, LlamaServer(f'http://127.0.0.1:{self.port}'), max_steps=8, tool_mode='auto')
+        notes = []
+        a.on_event = lambda k, d: notes.append((k, d.get('text', '')))
+        r = a.run('Paint the sheet.')
+        self.assertGreater(len(p.strokes), 0)               # it painted
+        self.assertIn('wash', r.tool_calls)
+        self.assertIn('save_project', r.tool_calls)
+        self.assertTrue(any(k == 'nudge' for k, _ in notes))  # it stalled once, and was pushed
+        self.assertEqual(r.stop_reason, 'finished')          # save_project, then a sentence
+
+    def test_native_only_still_fails_loudly_rather_than_silently(self):
+        import tempfile
+        from bench.agent import Agent
+        from bench.painting import Painting
+        p = Painting(300, 220, journal=os.path.join(tempfile.mkdtemp(), 'j.jsonl'))
+        a = Agent(p, LlamaServer(f'http://127.0.0.1:{self.port}'), max_steps=20, tool_mode='native')
+        r = a.run('Paint the sheet.')
+        self.assertEqual(len(p.strokes), 0)
+        self.assertEqual(r.stop_reason, 'no tools')          # and the window says why
 
 
 if __name__ == '__main__':

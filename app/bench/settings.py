@@ -40,6 +40,14 @@ class Settings:
     thinking: bool = True
     max_steps: int = 200
     steer_mode: str = 'queue'           # 'queue' | 'cut'
+    # The written catalogue is the default on purpose: with Qwen3.5/3.6/3.8 templates llama-server
+    # does not enforce `tool_choice` at all and the grammar allows an unbounded prose preamble
+    # (ggml-org/llama.cpp#33134, #32348), so a model can talk for its whole token budget and never
+    # call. A model that emits a native call anyway is still understood — nothing is lost.
+    tool_mode: str = 'prompt'           # 'prompt' | 'native' | 'auto'
+    # With prompt-cache reuse, `tool_choice: required` degenerates into exactly that prose preamble
+    # (#32348), and an external draft model can stall generation outright. Off by default.
+    cache_prompt: bool = False
 
     # the session
     canvas_width: int = 900

@@ -37,17 +37,26 @@ class Chunk:
 class LlamaServer:
     """A running llama-server, addressed over HTTP."""
 
-    def __init__(self, base_url: str = 'http://127.0.0.1:8912', api_key: str = '', timeout: float = 600.0):
+    def __init__(self, base_url: str = 'http://127.0.0.1:8912', api_key: str = '', timeout: float = 600.0,
+                 reuse_prompt: bool = True):
         self.base_url = base_url.rstrip('/')
         self.api_key = api_key
         self.timeout = float(timeout)
+        self.reuse_prompt = bool(reuse_prompt)
 
     # ------------------------------------------------------------------ transport
 
-    def _request(self, method: str, path: str, payload: dict | None = None, stream: bool = False):
+    def _request(self, method: str, path: str, payload: dict | None = None, stream: bool = False,
+                 headers: dict | None = None):
         data = json.dumps(payload).encode() if payload is not None else None
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
         req.add_header('Content-Type', 'application/json')
+        # `Connection: close`: a streamed answer left on a keep-alive socket makes llama-server log
+        # "exiting due to HTTP server error" and drop the connection. Closing each stream politely
+        # costs one TCP handshake per step and keeps the server's log clean.
+        req.add_header('Connection', 'close')
+        for k, v in (headers or {}).items():
+            req.add_header(k, v)
         if self.api_key:
             req.add_header('Authorization', f'Bearer {self.api_key}')
         try:
@@ -109,13 +118,26 @@ class LlamaServer:
     def chat(self, messages: list[dict], tools: list[dict] | None = None, temperature: float = 0.7,
              top_p: float = 0.95, top_k: int = 40, max_tokens: int = 1024,
              thinking: bool = True, stop: list[str] | None = None,
-             tool_choice: str = 'auto',
+             tool_choice: str = 'auto', mode: str = 'native',
              should_stop: Callable[[], bool] | None = None) -> Iterator[Chunk]:
         """Stream one completion. `should_stop` is polled between chunks — that is how the
-        "send a prompt while it paints" box interrupts a running generation."""
+        "send a prompt while painter" box interrupts a running generation.
+
+        `mode` decides how the model is *told* about the tools, which is not a detail for a local
+        model: 'native' offers the ordinary `tools` array; 'prompt' puts the catalogue into the
+        system message and asks for one call per answer as JSON, for templates that ignore, or are
+        not allowed, a tool call. 'off' says nothing about tools (vision croppings).
+        """
+        mode = (mode or 'native').lower()
+        if mode != 'prompt':
+            tools = tools or None
         payload = {'messages': messages, 'stream': True, 'temperature': float(temperature),
-                   'top_p': float(top_p), 'top_k': int(top_k), 'max_tokens': int(max_tokens),
-                   'cache_prompt': True}
+                   'top_p': float(top_p), 'top_k': int(top_k), 'max_tokens': int(max_tokens)}
+        # `cache_prompt` (llama.cpp's KV reuse across requests) and drafts from an external
+        # `--spec-draft-model` disagree in the same slots: with both on, a chat stops cold after a
+        # handful of tokens. The planner warns; this is the last line of defence.
+        if not self.reuse_prompt:
+            payload['cache_prompt'] = False
         if tools:
             payload['tools'] = tools
             payload['tool_choice'] = tool_choice

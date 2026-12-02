@@ -75,6 +75,19 @@ painting and start it.
 Call one of: stroke, wash, plan, look_reference, dry, palette. Nothing else you write counts until one
 of those has been called."""
 
+PROMPT_RULES = """How to call a tool in this session — read this twice, it is the only way anything happens:
+
+* Every answer is **one tool call**, written as one line of JSON:
+  {{"name": "stroke", "arguments": {{"points": [[100, 200], [400, 260]], "color": [90, 60, 40],
+  "brush": "flat", "width": 60, "layer": "sky"}}}}
+* Write nothing else in the same answer. No plan in prose, no "I will now…", no commentary after the
+  JSON. The client reads the line, runs it, answers with the result, and asks you again.
+* Do not wrap the JSON in a code fence and do not put words before it.
+* If you want to say something, use the sentence in the call itself: a `plan` or a `critique` call.
+
+The tools:
+{catalogue}"""
+
 
 @dataclass
 class StepReport:
@@ -94,6 +107,7 @@ class Agent:
 
     def __init__(self, painting: Painting, server: LlamaServer | None = None, *, max_steps: int = 200,
                  temperature: float = 0.7, max_tokens: int = 900, thinking: bool = True,
+                 tool_mode: str = 'auto',
                  on_event: Callable[[str, dict], None] | None = None, mock=None):
         self.painting = painting
         self.server = server
@@ -113,6 +127,9 @@ class Agent:
         self._silent = 0                 # answers in a row with no tool call
         self.max_silent = 6              # after this many, say what is wrong and end the turn
         self._tool_choice = True         # whether this llama-server accepts tool_choice='required'
+        self.mode = tool_mode if tool_mode in ('native', 'prompt') else 'auto'
+        self._chosen_mode = ''           # the mode that actually worked, once one has
+        self._mode_used = ''             # how the last answer was asked for
         self._wrapping_up = False        # `save_project` was called: a plain answer now means finished
         self._init_messages()
 
@@ -146,6 +163,27 @@ class Agent:
         self._interrupt.set()
 
     # ------------------------------------------------------------------ one turn
+
+    def _with_contract(self, messages: list[dict], mode: str) -> list[dict]:
+        """The messages to send. In prompt mode the tool contract is appended to the system message."""
+        if mode != 'prompt':
+            return messages
+        out = list(messages)
+        out[0] = dict(out[0])
+        out[0]['content'] = out[0]['content'] + '\n\n' + PROMPT_RULES.format(catalogue=toolbox.catalogue())
+        # A model that answered with a tool call as text must not see that JSON echoed back as its own
+        # turn: it would copy the shape, and the conversation would fill with fake calls.
+        shaped = []
+        for m in out:
+            if m.get('role') == 'assistant' and not m.get('tool_calls') and _looks_like_a_call(m.get('content')):
+                shaped.append({'role': 'assistant', 'content': '…'})
+                continue
+            if m.get('role') == 'tool' and isinstance(m.get('content'), str):
+                shaped.append({'role': 'user',
+                               'content': 'The tool answered:\n' + m['content'] + '\n\nNext call?'})
+                continue
+            shaped.append(m)
+        return shaped
 
     def run(self, prompt: str = '', images: list[bytes] | None = None) -> StepReport:
         """One turn: ask, run the tools the answer asks for, repeat.
@@ -209,6 +247,11 @@ class Agent:
                                       else NUDGE_SEVERE.format(n=self._silent)})
                 continue
             self._silent = 0
+            if self._wrapping_up and not (set(c['name'] for c in chunk.tool_calls) - _AFTER_SAVE):
+                # it saved the project and is now only admiring it — `critique`, `look`, another
+                # `save_project`: that is the end of a turn, not a reason to keep it running
+                report.stop_reason = 'finished'
+                break
             self.messages.append({'role': 'assistant', 'content': chunk.text or '',
                                  'tool_calls': [{'id': f'call_{step}_{i}', 'type': 'function',
                                                  'function': {'name': c['name'], 'arguments': c['arguments']}}
@@ -273,13 +316,16 @@ class Agent:
         stop = lambda: self._interrupt.is_set() or self._stop.is_set()      # noqa: E731
         # After a silent answer, ask the server to *require* a tool call: some templates answer prose
         # forever when the choice is left to them. Not every build accepts 'required', so fall back.
+        mode = self._mode_used = self._mode_for_this_answer()
+        # In prompt mode the answer is *only* a call, so the model may keep native tools too — a
+        # template that can emit them will, and nothing is lost if it does not.
         choice = 'required' if (self._silent and self._tool_choice) else 'auto'
         kw = dict(tools=tools, temperature=self.temperature, max_tokens=self.max_tokens,
-                  thinking=self.thinking, should_stop=stop)
+                  thinking=self.thinking, mode=mode, should_stop=stop)
 
         def once(**extra):
             got = []
-            for c in self.server.chat(self.messages, **kw, **extra):
+            for c in self.server.chat(self._with_contract(self.messages, mode), **kw, **extra):
                 got.append(c)
                 if c.text:
                     text.append(c.text)
@@ -288,7 +334,10 @@ class Agent:
                     reasoning.append(c.reasoning)
                     self.on_event('delta_reasoning', {'text': c.reasoning})
                 calls.extend(c.tool_calls)
-                if c.done and not (c.text or c.reasoning):
+                # NOT `break` on the finish_reason chunk: the assembled tool calls are yielded after
+                # the stream ends, so breaking on the first `done` throws the calls away. That was a
+                # real bug — a model that called `wash` perfectly produced `0 strokes` every turn.
+                if c.done and c.tool_calls:
                     break
             return got
 
@@ -310,7 +359,26 @@ class Agent:
             if calls:
                 self.on_event('note', {'text': f'read {len(calls)} tool call(s) out of the text — this '
                                                f'template writes calls as text'})
+        self._note_mode_result(bool(calls))
         return self.messages[-1], Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls, done=True)
+
+    def _mode_for_this_answer(self) -> str:
+        """Which way to offer the tools this time.
+
+        'auto' starts with the native `tools` array and, after one stall there, switches to the
+        catalogue in the system message. A real model that answers with a paragraph is not shy — its
+        template is not emitting calls at all, and asking again in the same form does not fix that.
+        """
+        if self.mode in ('native', 'prompt'):
+            return self.mode
+        if self._chosen_mode:
+            return self._chosen_mode
+        return 'prompt' if self._silent >= 1 else 'native'
+
+    def _note_mode_result(self, got_calls: bool) -> None:
+        """Remember the way of asking that produced a call, so later steps do not re-learn it."""
+        if got_calls and self._mode_used in ('native', 'prompt'):
+            self._chosen_mode = self._mode_used
 
     def _run_tool(self, call: dict) -> dict:
         name = call.get('name', '')
@@ -373,6 +441,38 @@ def _the_doc() -> str:
     return ''
 
 
+_AFTER_SAVE = {'save_project', 'critique', 'look', 'measure_canvas'}
+
+
+def _xml_tool_calls(text: str) -> list[dict]:
+    """Qwen's native dialect, when the template leaks a call into the content.
+
+    `<tool_call><function=wash><parameter=region>[0,0,300,120]</parameter>...` — values are JSON
+    when they are lists, numbers or objects, and bare strings otherwise.
+    """
+    import re
+    out = []
+    for m in re.finditer(r'<function=([a-zA-Z_][\w]*)>(.*?)(?:</function>|<\|tool_call>)', text, re.S):
+        name, body = m.group(1), m.group(2)
+        if name not in toolbox.ALL:
+            continue
+        args = {}
+        for pm in re.finditer(r'<parameter=([a-zA-Z_][\w]*)>(.*?)(?:</parameter>|<\|)', body, re.S):
+            key, raw = pm.group(1), pm.group(2).strip()
+            try:
+                args[key] = json.loads(raw)
+            except json.JSONDecodeError:
+                args[key] = raw
+        out.append({'name': name, 'arguments': json.dumps(args)})
+    return out
+
+
+def _looks_like_a_call(content) -> bool:
+    """Did this assistant turn consist of a tool call written as text?"""
+    return isinstance(content, str) and bool(content.strip().startswith('{')) and \
+        bool(extract_tool_calls(content))
+
+
 def extract_tool_calls(text: str) -> list[dict]:
     """Find tool calls written into the answer as text, for templates with no tool channel.
 
@@ -384,6 +484,7 @@ def extract_tool_calls(text: str) -> list[dict]:
     import re
 
     found: list[dict] = []
+    found += _xml_tool_calls(text)
     candidates = re.findall(r'<tool_call>\s*(\{.*?\})\s*</tool_call>', text, re.S)
     # a bare JSON object in the prose: find each '{' and walk to its matching '}' — a nested
     # "arguments" object means a non-greedy regex stops in the wrong place

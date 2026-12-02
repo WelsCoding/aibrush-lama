@@ -176,8 +176,12 @@ def plan_launch(facts: GGUFFacts, binary_dir: str, mmproj: str | None = None, bu
     if draft_model:
         args += ['--spec-draft-model', str(draft_model), '--spec-draft-ngl', 'all']
         notes.append('speculative decoding with ' + os.path.basename(str(draft_model)))
+        notes.append('draft model + prompt caching are known to stall generation after a few tokens in '
+                     'some builds — Settings → The painter → "Reuse the prompt cache" can be turned off')
     if extra:
         args += [str(a) for a in extra]
+    notes.append('if llama-server logs "exiting due to HTTP server error" on every answer, it is usually '
+                 'the compatibility shim: build llama.cpp from source (cmake) instead of a package')
     return {'argv': common + args, 'cwd': binary_dir or '.', 'ctx': n_ctx, 'notes': notes,
             'env': {'LLAMA_ARG_CORS_ORIGINS': 'localhost'},
             'facts': facts.as_dict()}

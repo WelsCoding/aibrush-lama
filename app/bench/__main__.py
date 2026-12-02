@@ -12,14 +12,14 @@ import json
 import sys
 import time
 
+import os
+
 from . import config
 from .settings import Settings
 
 
 def doctor(settings: Settings) -> int:
     """Everything that has to be true before the window can paint — checked without opening it."""
-    import os
-
     from .llm import gguf as gguf_mod
     problems = 0
     print(f'settings file: {config.CONFIG_PATH}')
@@ -54,6 +54,7 @@ def doctor(settings: Settings) -> int:
         except Exception as e:
             print(f'  ! cannot read the GGUF: {e}')
             problems += 1
+    problems += _check_the_server(settings)
     try:
         import PySide6                                        # noqa: F401
         print('  ✓ PySide6')
@@ -62,6 +63,44 @@ def doctor(settings: Settings) -> int:
         problems += 1
     print('backend:', settings.backend)
     return 0 if problems == 0 else 1
+
+
+def _check_the_server(settings: Settings) -> int:
+    """Ask a running llama-server to call one trivial tool. The only honest test of tool support.
+
+    It is also the only way to see, before a painting is started, the failure that Qwen3.5/3.6/3.8
+    show: the server accepts `tools`, calls none, and answers with prose forever.
+    """
+    from .llm.server import LlamaServer
+
+    client = LlamaServer(settings.base_url, settings.api_key, reuse_prompt=settings.cache_prompt)
+    if not client.alive():
+        print(f'  · llama-server is not running at {settings.base_url} — start the app, or '
+              f'`{os.path.join(settings.llama_dir, "llama-server")} …` yourself, then run --doctor again')
+        return 0
+    print(f'  ✓ llama-server answers at {settings.base_url}')
+    probe = [{'type': 'function', 'function': {
+        'name': 'report', 'description': 'Report a colour as [r, g, b].',
+        'parameters': {'type': 'object', 'properties': {
+            'color': {'type': 'array', 'items': {'type': 'integer'}}}, 'required': ['color']}}}]
+    try:
+        got = client.complete([{'role': 'system', 'content': 'Call the tool. Answer with a call only.'},
+                               {'role': 'user', 'content': 'Call report with color [10, 20, 30].'}],
+                              tools=probe, tool_choice='required', max_tokens=200,
+                              thinking=False, mode='native')
+    except Exception as e:
+        print(f'  ! the tool probe failed: {e}')
+        return 1
+    if got.tool_calls:
+        print(f'  ✓ the model calls a tool when asked ({got.tool_calls[0]["name"]})')
+        return 0
+    print('  ! the model answered without calling the tool:')
+    print('      ' + (got.text or '(nothing)').strip().replace('\n', ' ')[:240])
+    print('    that is exactly the failure this app works around: Settings → The painter → '
+          '"Tools are offered as: written catalogue" (the default) asks for one JSON call per '
+          'answer in the prompt instead. If even that fails, the model or the build is the cause — '
+          'see app/README.md, "When the painter only talks".')
+    return 0
 
 
 def main(argv=None) -> int:
@@ -78,8 +117,11 @@ def main(argv=None) -> int:
                     help='write a setting before starting, e.g. --set llama_dir=/home/me/llama.cpp/build/bin '
                          '(repeatable; saved to the settings file)')
     ap.add_argument('--print-config', action='store_true', help='show the settings file and exit')
+    ap.add_argument('--tool-mode', default='', choices=['auto', 'native', 'prompt'],
+                    help='how the model is told about the tools (default: auto)')
     ap.add_argument('--doctor', action='store_true',
-                    help='check the settings, the llama.cpp binaries and the model file, then exit')
+                    help='check the settings, the binaries, the model file — and, if the server is up, '
+                         'whether it will actually call a tool — then exit')
     args = ap.parse_args(argv)
 
     if args.config:
@@ -92,6 +134,8 @@ def main(argv=None) -> int:
             print(f'  ! {problem}', file=sys.stderr)
         settings.save()
         print(f'settings written to {config.CONFIG_PATH}')
+    if args.tool_mode:
+        settings.tool_mode = args.tool_mode
     if args.mock:
         settings.backend = 'mock'
     if args.steps:

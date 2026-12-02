@@ -54,7 +54,8 @@ class ServerManager:
         return list(self._log_lines)
 
     def client(self, settings: Settings) -> LlamaServer:
-        return LlamaServer(settings.base_url, settings.api_key)
+        return LlamaServer(settings.base_url, settings.api_key,
+                           reuse_prompt=getattr(settings, 'cache_prompt', True))
 
     # ------------------------------------------------------------------ start
 

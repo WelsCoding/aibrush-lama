@@ -329,6 +329,30 @@ def specs() -> list[dict]:
     return [t.spec() for t in ALL.values()]
 
 
+def catalogue() -> str:
+    """The tools written out as text, for templates that have no tool channel of their own.
+
+    A local model that ignores the `tools` array will still call a tool that is described in its
+    instructions and asked for as JSON — the difference is not the model, it is whether anyone told
+    it. Kept terse: this goes into the system message on every request.
+    """
+    lines = ['One call per answer, as JSON and nothing else on its own line:', '']
+    for t in ALL.values():
+        props = (t.schema or {}).get('properties', {})
+        required = set((t.schema or {}).get('required', []))
+        args = []
+        for key, spec in props.items():
+            kind = spec.get('type') or ('|'.join(sorted({k.get('type', '') for k in spec['oneOf']}))
+                                        if 'oneOf' in spec else 'any')
+            bit = f'{key}{"" if key in required else "?"}: {kind}'
+            if spec.get('enum'):
+                bit += ' = ' + '|'.join(map(str, spec['enum']))
+            args.append(bit)
+        lines.append(f'- {t.name}({", ".join(args)}) — {t.summary}')
+    lines += ['', 'Shape: {"name": "wash", "arguments": {"region": [0,0,900,300], "color": [120,150,190]}}']
+    return '\n'.join(lines)
+
+
 def call(p: 'painting_mod.Painting', name: str, arguments, verbose: Callable[[str], None] | None = None) -> dict:
     """Run one tool call from the model. `arguments` may be a dict or a JSON string."""
     if isinstance(arguments, str):
