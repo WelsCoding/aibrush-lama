@@ -1,43 +1,53 @@
-"""Е-1 (v4, 2б): мазки на ядрах — бит в бит как на одном. И в повторе журнала, и в письме из Python (`х.мазок`).
+"""E-1 (v4, 2b): passes on the cores — bit for bit as on one. Both in the replay of a journal and in writing from Python
+(`c.stroke`).
 
-Мазок читает и пишет холст только в своей рамке (`Холст.прямоугольник_мазка`: след прядей с полями — смешение, сырое
-под ним, рельеф соседних слоёв, вал; у мягкой кисти — и место её волосков на оси хода). Два мазка, чьи рамки не
-пересекаются, друг друга не видят — их можно считать разом. `Ядра` держит очередь мазков в порядке вызовов и отдаёт
-мазок процессу, когда его рамка не пересекает ни одного более раннего мазка, который ещё не досчитан; порядок мазков,
-что пересекаются, — прежний. Итог — те же байты всех полей холста и кистей, что на одном ядре, потому что каждый мазок
-видит под собой ровно то, что видел бы в свой черёд.
+A pass reads and writes the canvas only in its own frame (`Canvas.stroke_rectangle`: the track of the strands with the
+margins — the mixing, the wet under it, the relief of the neighbouring layers, the bank; at a soft brush — and the place of
+its hairs on the axis of the pass). Two passes whose frames do not intersect do not see each other — they may be counted at
+once. `Cores` keeps a queue of the passes in the order of the calls and gives a pass to a process when its frame does not
+intersect a single earlier pass that is not counted yet; the order of the passes that intersect stays the former. The
+result — the same bytes of all the fields of the canvas and of the brushes as on one core, because every pass sees under
+itself exactly what it would have seen in its turn.
 
-Рамка мазка — не оценка заранее, а число самого мазка: отставание прядей вдоль хода и уход вбок в мазке нормально
-распределены, формулой с запасом их не накрыть. Поэтому мазок идёт в процесс дважды: сперва — счёт до рамки (холста
-не трогает; 7–14 % времени мазка), потом, когда рамка известна и свободна, — сам мазок на срезе холста по этой рамке.
-Пока рамка мазка неизвестна, мазки после него не кладутся (их рамки считаются). Мазок, раньше которого в очереди
-недосчитанных нет, ждать некого: он идёт в процесс один раз, на весь холст, — называет главному свою рамку и кладётся
-дальше (так идут ходы по одному месту — ореол, подмалёвок внахлёст: второго счёта до рамки у них нет).
+The frame of a pass is not an estimate in advance but a number of the pass itself: the lag of the strands along the pass
+and the sideways drift in a pass are normally distributed, a formula with a margin does not cover them. That is why a pass
+goes to a process twice: first — the count up to the frame (it does not touch the canvas; 7–14 % of the time of a pass),
+then, when the frame is known and free, — the pass itself on a cut of the canvas by this frame. While the frame of a pass is
+unknown the passes after it are not laid (their frames are being counted). A pass before which there is not a single
+uncounted one in the queue has nobody to wait for: it goes to a process once, for the whole canvas, — it names its frame to
+the main process and is laid further (so go the passes over one place — a halo, an underpainting overlapping: they have no
+second count up to the frame).
 
-Что ещё мазок берёт не из рамки — и как это держится:
-- кисть несёт подобранное прошлым мазком (`_остаток`): мазок той же кистью ждёт прошлого, если кисть между ними не
-  вытерта (вытертая, с заданной грязью — не ждёт); счёт до рамки подобранного не берёт и не ждёт;
-- мягкая кисть спрашивает, есть ли в слое сырое вообще (`мягкая.сырое_под`): ответ даётся мазку заранее, когда
-  известны рамки всех более ранних мазков его слоя (до ответа мазок своей рамки не считает, а значит, и мазки после
-  него не кладутся). «Да» — если в слое есть сырой пиксель-свидетель вне рамок всех мазков этого слоя, что стоят в
-  очереди (им его не тронуть, а досчитанные все раньше этого мазка): свидетели берутся редкой сеткой по слою и
-  убывают, когда на них ложится рамка нового мазка слоя. Свидетеля нет — мазок ждёт, пока досчитаются более ранние
-  мазки слоя, и ответ — есть ли в слое сырой пиксель. По сырому слою она ещё до рамки смотрит сырое под волосками на
-  оси хода: её счёт до рамки идёт на срезе холста по этой оси и ждёт более ранних мазков, чьи рамки ось пересекают;
-- массивы слоя по надобности (`пропуск`, `текучая`) заводит только главный процесс: такой мазок считается в нём;
-  новый слой или массив — процессы заводятся заново (им виден только холст, каким он был при их рождении);
-- лента скотча (`Холст.скотч`, Нт-3): ход, чья рамка задевает рамку ленты своего слоя (`Лента.рамка` — с полем
-  под затёк), пишет ленте затёк и меряет её кромку — он считается в главном процессе (у него ленты настоящие), в свой
-  черёд в очереди: когда досчитаны более ранние мазки, чьи рамки он пересекает, и прошлый мазок его кисти. Рамку он
-  называет на ядрах, как все; мазок, что шёл в процесс один раз, назвав такую рамку, там и стоп — до чтения и записи.
-  Ходы вдали от лент — на ядрах (кромки ленты они не видят: её рельеф вне маски — ноль, затёк — только в её рамке).
-  Лента легла или снята — до неё всё досчитано (`Холст._граница`), процессы заводятся заново: им видны ленты, как сейчас;
-- слои лежат в общей памяти (анонимный mmap), процессы — ветвлением (fork); мазок в процессе видит только свою рамку
-  (срезы массивов), и рамка, которую он назовёт, сверяется со срезом: вышла за него — ошибка, а не «почти равно».
+What else a pass takes not out of the frame — and how it is held:
+- a brush carries what the last pass picked up (`_left`): a pass with the same brush waits for the last one if the brush
+  between them is not wiped (a wiped one, with a given dirt — does not wait); the count up to the frame takes no picked-up
+  paint and does not wait;
+- a soft brush asks whether there is wet in the layer at all (`soft.wet_under`): the answer is given to a pass in advance,
+  when the frames of all the earlier passes of its layer are known (before the answer a pass does not count its frame, and
+  so the passes after it are not laid). 'Yes' — if there is a wet witness pixel in the layer outside the frames of all the
+  passes of this layer that stand in the queue (they will not touch it, and the counted ones are all earlier than this
+  pass): the witnesses are taken by a rare grid over the layer and decrease when the frame of a new pass of the layer lies
+  on them. There is no witness — the pass waits until the earlier passes of the layer are counted, and the answer — whether
+  there is a wet pixel in the layer. Over a wet layer it looks at the wet under the hairs on the axis of the pass before the
+  frame too: its count up to the frame goes on a cut of the canvas by this axis and waits for the earlier passes whose
+  frames the axis intersects;
+- the arrays of a layer made as needed (`_skip`, `_runny`) are started only by the main process: such a pass is counted in
+  it; a new layer or array — the processes are started anew (they see only the canvas as it was at their birth);
+- a band of tape (`Canvas.tape`, Ht-3): a pass whose frame catches the frame of the tape of its layer (`Tape.frame` — with
+  a margin for the flow) writes the flow to the tape and measures its rim — it is counted in the main process (there the
+  tapes are real), in its turn in the queue: when the earlier passes whose frames it intersects are counted, and the last
+  pass of its brush. It names its frame on the cores like everyone; a pass that went to a process once, having named such a
+  frame, stops there — before reading and writing. The passes far from the tapes — on the cores (they do not see the rim of
+  a tape: its relief outside the mask is zero, the flow — only in its frame). The tape is laid or removed — everything is
+  counted up to it (`Canvas._border`), the processes are started anew: they see the tapes as they are now;
+- the layers lie in shared memory (an anonymous mmap), the processes are by forking; a pass in a process sees only its own
+  frame (cuts of the arrays), and the frame it will name is checked against the cut: it has gone beyond it — an error, and
+  not 'almost equal'.
 
-Граница (`граница`, `досчитать`) — любое чтение или правка холста мимо мазка: до неё всё досчитано. Холст зовёт её сам
-(`Холст._граница`, чтение массива слоя, чтение подобранного кистью). Память: как на одном ядре (слои — те же, общие) плюс
-на каждый процесс рабочие массивы одного мазка; в очереди — точки не больше `ОЧЕРЕДЬ` мазков.
+The border (`border`, `compute`) — any reading or correction of the canvas past a pass: everything is counted up to it. The
+canvas calls it itself (`Canvas._border`, a reading of an array of a layer, a reading of what a brush picked up). Memory: as
+on one core (the layers — the same, shared) plus, per process, the working arrays of one pass; in the queue — points of not
+more than `QUEUE` passes.
 """
 import copy
 import multiprocessing
@@ -55,44 +65,48 @@ from .paint import thin
 from .tool import wet_field
 from .tiles import along_grid
 
-CEILING = 16            # процессов — не больше (правило машины)
-QUEUE = 512           # мазков в очереди: дальше вызов мазка ждёт счёта
-_GRID = 16             # px: шаг сетки, которой ищутся сырые пиксели-свидетели слоя
-_WITNESSES = 256       # столько свидетелей держится на слой
-STROKES_IN_MAIN = 48            # первые мазки холста — в главном процессе: короткий лист процессов не заводит
-_PREVIOUS = '\0previous'   # поле кисти (`_остаток`, `_набрано`, `_баланс`), которого мазок не тронул
-_NO = object()         # рамка мазка ещё не считана
-_WAITS = object()        # мягкой кисти ещё не сказано, есть ли в слое сырое
+CEILING = 16            # processes — not more (the rule of the machine)
+QUEUE = 512           # passes in the queue: further a call of a pass waits for the count
+_GRID = 16             # px: the step of the grid by which the wet witness pixels of a layer are looked for
+_WITNESSES = 256       # this many witnesses are held per layer
+STROKES_IN_MAIN = 48            # the first passes of a canvas — in the main process: a short sheet does not start the processes
+_PREVIOUS = '\0previous'   # a field of a brush (`_left`, `_picked`, `_balance`) that the pass did not touch
+_NO = object()         # the frame of a pass is not counted yet
+_WAITS = object()        # the soft brush has not been told yet whether there is wet in the layer
 _SLOTS = ('_color', '_coverage', '_thickness', '_wetness', '_grip', '_skip', '_runny')
 
 
 def number_cores(cores=None):
-    """Сколько процессов брать: число из вызова; None — переменная окружения `KIST_CORES`, без неё — ядра машины, не
-    больше 16. 1 — счёт на одном ядре, как прежде."""
+    """How many processes to take: the number from the call; None — the environment variable `KIST_CORES`, without it — the
+    cores of the machine, not more than 16. 1 — the count on one core, as before."""
     if cores is None:
         cores = os.environ.get('KIST_CORES') or os.cpu_count() or 1
     cores = int(cores)
     if cores < 1:
-        raise ValueError('ядра: число процессов от 1')
+        raise ValueError('cores: the number of processes is from 1')
     return min(cores, CEILING)
 
 
 def can():
-    """Можно ли этому процессу заводить процессы счёта: потомку-демону (процесс пула) — нельзя, он считает сам."""
+    """Whether this process may start the counting processes: a daemon child (a process of a pool) — may not, it counts
+    itself."""
     return not multiprocessing.current_process().daemon
 
 
 class TightRectangle(RuntimeError):
-    """Мазок назвал рамку шире среза холста, который ему дан по его же рамке: на ядрах он не бит в бит."""
+    """A pass named a frame wider than the cut of the canvas given to it by its own frame: on the cores it is not bit for
+    bit."""
 
 
 class _AtTape(Exception):
-    """Мазок, что шёл в процесс один раз, назвал рамку у ленты скотча (Нт-3): стоп до чтения и записи, мазок — главному."""
+    """A pass that went to a process once has named a frame at a band of tape (Ht-3): a stop before reading and writing, the
+    pass — to the main process."""
 
 
 class _Why(dict):
-    """Словарь «почему пусто» мазка в процессе: рамку мазка (вне неё мазок холста не читает и не пишет) сверяет со срезом
-    холста, как только мазок её назвал, — до первой записи. Шире среза — мазок бросается нетронутым."""
+    """The dict 'why empty' of a pass in a process: the frame of the pass (outside it a pass neither reads nor writes the
+    canvas) is checked against the cut of the canvas as soon as the pass has named it — before the first write. Wider than
+    the cut — the pass is thrown untouched."""
 
     def __init__(self, h_, at_):
         super().__init__()
@@ -104,13 +118,14 @@ class _Why(dict):
             h_, with_ = self.canvas, self.cut
             r = (max(v[0], h_[0]), max(v[1], h_[1]), min(v[2], h_[2]), min(v[3], h_[3]))
             if r[2] > r[0] and r[3] > r[1] and (r[0] < with_[0] or r[1] < with_[1] or r[2] > with_[2] or r[3] > with_[3]):
-                raise TightRectangle(f'рамка мазка {r} шире среза {with_}')
+                raise TightRectangle(f'the frame of the pass {r} is wider than the cut {with_}')
         super().__setitem__(key, v)
 
 
 class _Sayframe(dict):
-    """Словарь «почему пусто» мазка, что идёт в процессе один раз, без счёта до рамки заранее: рамку, как только мазок
-    её назвал, — главному процессу (по ней он пустит мазки после этого), и мазок кладётся дальше."""
+    """The dict 'why empty' of a pass that goes to a process once, without a count up to the frame in advance: the frame,
+    as soon as the pass has named it, — to the main process (by it the passes after this one are let through), and the pass
+    is laid further."""
 
     def __init__(self, pipe, number, h_, layer):
         super().__init__()
@@ -118,14 +133,15 @@ class _Sayframe(dict):
 
     def __setitem__(self, key, v):
         if key == 'frame':
-            if at_tape(self.h_, self.layer, v):      # Нт-3: мазок у ленты — в главном; здесь стоп, до чтения и записи холста
+            if at_tape(self.h_, self.layer, v):      # Ht-3: a pass at a tape — in the main process; here a stop, before reading and writing the canvas
                 raise _AtTape(v)
             self.pipe.send_bytes(pickle.dumps({'number': self.number, 'frame': v, 'further': True}, pickle.HIGHEST_PROTOCOL))
         super().__setitem__(key, v)
 
 
 def at_tape(h_, layer, r):
-    """Нт-3: задевает ли рамка мазка r (x0, y0, x1, y1 холста) рамку ленты, что ловит мазки слоя `слой`."""
+    """Ht-3: whether the frame of a pass r (x0, y0, x1, y1 of the canvas) catches the frame of a tape that catches the
+    passes of the layer `layer`."""
     if r is None or r is _NO or r[2] <= r[0] or r[3] <= r[1]:
         return False
     for l_ in h_.__dict__.get('_bands', ()):
@@ -137,11 +153,12 @@ def at_tape(h_, layer, r):
 
 
 class _Stroke:
-    """Мазок очереди. рамка: `_НЕТ` — не считана; None — мазок кончился до рамки (холста не тронул); иначе — прямоугольник
-    холста. до — что было на кисти перед мазком: подобранное или более ранний мазок очереди (тогда этот его ждёт);
-    после — что на кисти после (когда досчитан). ось — у мягкой кисти по сырому: где её счёт до рамки читает холст."""
+    """A pass of the queue. `frame`: `_NO` — not counted; None — the pass ended before the frame (it did not touch the
+    canvas); otherwise — a rectangle of the canvas. `until` — what was on the brush before the pass: the picked-up paint or
+    an earlier pass of the queue (then this one waits for it); `after` — what is on the brush after (when counted). `axis`
+    — at a soft brush over the wet: where its count up to the frame reads the canvas."""
     __slots__ = ('queue', 'number', 'z_', 'layers', 'layer', 'brush', 'owner', 'until', 'after', 'wet_amount', 'axis', 'frame', 'frame_goes',
-                 'goes', 'ready', 'response', 'label', 'mix', 'komu', 'main')      # мешают — более ранние недосчитанные мазки, чьи рамки пересекают эту; кому — кому мешает этот; главный — у ленты: считается в главном процессе (Нт-3)
+                 'goes', 'ready', 'response', 'label', 'mix', 'komu', 'main')      # mix — the earlier uncounted passes whose frames intersect this one; komu — whom this one hinders; main — at a tape: it is counted in the main process (Ht-3)
 
     @property
     def waits_brush(self):
@@ -149,10 +166,10 @@ class _Stroke:
 
 
 class Deferred:
-    """Ответ `Холст.мазок` на ядрах: мазок принят (журнал, сид, счётчик — как на одном ядре), пиксели досчитаются
-    позже. `взять()` — досчитать этот мазок и дать его ответ: записанный прямоугольник (x0, y0, x1, y1) или None
-    (следа нет). Как кортеж — то же: `tuple(изм)`, `изм[0]`, `x0, y0, x1, y1 = изм`, `bool(изм)`, `изм == (…)`.
-    Только `изм is None` не сработает: пустой мазок — `not изм` или `изм.взять() is None`."""
+    """The answer of `Canvas.stroke` on the cores: the pass is accepted (the journal, the seed, the counter — as on one
+    core), the pixels will be counted later. `take()` — to count this pass and give its answer: the written rectangle
+    (x0, y0, x1, y1) or None (there is no track). As a tuple — the same: `tuple(m)`, `m[0]`, `x0, y0, x1, y1 = m`,
+    `bool(m)`, `m == (…)`. Only `m is None` will not work: an empty pass — `not m` or `m.take() is None`."""
     __slots__ = ('_m_',)
 
     def __init__(self, m_):
@@ -167,9 +184,9 @@ class Deferred:
     def __getattr__(self, name):
         if name.startswith('_'):
             raise AttributeError(name)
-        meas = self.take()                 # 3г (К-1): замер следа — `изм.цвет`, `изм.закрыто`… — досчитает этот мазок
+        meas = self.take()                 # 3g (K-1): the measurement of the track — `m.colour`, `m.closed`… — will count this pass
         if meas is None:
-            raise AttributeError(f'мазок не оставил следа: его ответ — None, поля «{name}» нет (проверка — `not изм`)')
+            raise AttributeError(f'the pass left no track: its answer is None, there is no field "{name}" (check — `not m`)')
         return getattr(meas, name)
 
     def __str__(self):
@@ -178,7 +195,7 @@ class Deferred:
     def _tuple(self):
         meas = self.take()
         if meas is None:
-            raise TypeError('мазок не оставил следа: его ответ — None (проверка — `not изм` или `изм.взять() is None`)')
+            raise TypeError('the pass left no track: its answer is None (check — `not m` or `m.take() is None`)')
         return meas
 
     def __bool__(self):
@@ -208,14 +225,16 @@ class Deferred:
 
 
 def _kind(h_, p_, layers, wet_amount, target):
-    """Холст-срез: прямоугольник `п` холста `х` без копии — мазок на нём пишет прямо в общую память, но только здесь."""
+    """A cut of the canvas: the rectangle `p` of the canvas `h` without a copy — a pass on it writes straight into the
+    shared memory, but only here."""
     from .canvas import Canvas, Layer
     from .tiles import Tiles
     gy, gx = h_._region(p_)
     if gy.stop <= gy.start or gx.stop <= gx.start:
-        # Рамка (ось) мимо холста — мазок холста не трогает, но идёт ради кисти. На одном ядре он идёт на целом холсте и
-        # читает под волосками по маске «внутри холста» с индексом 0 вместо чужих мест; у пустого среза индекса 0 нет.
-        # Срез — один пиксель холста у угла: волоски вне холста — вне и его, читается он только под маской, не пишется.
+        # The frame (the axis) past the canvas — the pass does not touch the canvas but goes for the sake of the brush. On
+        # one core it goes on the whole canvas and reads under the hairs by the mask 'inside the canvas' with the index 0
+        # instead of foreign places; an empty cut has no index 0. The cut — one pixel of the canvas at the corner: the hairs
+        # outside the canvas are outside it too, it is read only under the mask and is not written.
         y0, x0 = min(gy.start, h_.height - 1), min(gx.start, h_.width - 1)
         gy, gx = slice(y0, y0 + 1), slice(x0, x0 + 1)
     at_ = Canvas.__new__(Canvas)
@@ -239,8 +258,9 @@ def _kind(h_, p_, layers, wet_amount, target):
 
 
 def _count(h_, task, pipe=None):
-    """Счёт мазка по задаче (`Ядра._задача`) на срезе холста `х` — до рамки (ответ — рамка) или целиком (что стало с
-    кистью). Идёт в процессе (`_работник`) и в главном — мазок у ленты скотча (Нт-3, труба None). Ответ — словарь."""
+    """The count of a pass by a task (`Cores._task`) on a cut of the canvas `h` — up to the frame (the answer — the frame)
+    or wholly (what has become of the brush). It goes in a process (`_worker`) and in the main one — a pass at a band of
+    tape (Ht-3, the pipe None). The answer — a dict."""
     from .canvas import _Frame, _Onlyframe
     number, to_frames, p_, layers, wet_amount, brush, z_ = pickle.loads(task)
     response = {'number': number, 'to_frames': to_frames}
@@ -256,24 +276,25 @@ def _count(h_, task, pipe=None):
                 meas, _ = at_._put(z_, brush, why)
             except (_Frame, _AtTape) as e:
                 response['frame'] = e.args[0]
-                if isinstance(e, _AtTape):     # шёл один раз и назвал рамку у ленты: это был счёт до рамки, мазок — главному
+                if isinstance(e, _AtTape):     # it went once and named a frame at a tape: that was the count up to the frame, the pass — to the main process
                     response['to_frames'] = True
             else:
                 for with_, slot, a in arrays:
                     if getattr(with_, slot, None) is not a:
-                        raise TightRectangle(f'мазок завёл или подменил массив слоя «{slot}» в процессе')
+                        raise TightRectangle(f'the pass started or substituted the array of the layer "{slot}" in a process')
                 response.update(meas=meas, why=dict(why), left=wet_field(brush, '_left'), picked=wet_field(brush, '_picked'),
                              balance=wet_field(brush, '_balance'), words=[(str(w.message), w.category) for w in words])
-    except BaseException as e:      # noqa: BLE001 — ошибка мазка идёт в главный процесс и звучит там
+    except BaseException as e:      # noqa: BLE001 — the error of a pass goes to the main process and sounds there
         response['error'] = (e if isinstance(e, (ValueError, TightRectangle)) else None, traceback.format_exc())
-    response['sec'] = time.perf_counter() - t0       # сколько шёл счёт: для замеров очереди
+    response['sec'] = time.perf_counter() - t0       # how long the count went: for the measurements of the queue
     return response
 
 
 def _worker(h_, pipe, foreign=()):
-    """Процесс: берёт мазок и считает его на срезе холста — до рамки (отдаёт рамку) или целиком (отдаёт, что стало с
-    кистью). Мазок, кончившийся до рамки, досчитан уже первым счётом."""
-    for t_ in foreign:               # концы труб главного, взятые ветвлением: без них смерть главного видна как конец трубы
+    """A process: it takes a pass and counts it on a cut of the canvas — up to the frame (it gives the frame back) or wholly
+    (it gives back what has become of the brush). A pass that ended before the frame is counted by the first count
+    already."""
+    for t_ in foreign:               # the pipe ends of the main process taken by the fork: without them the death of the main one is seen as the end of a pipe
         t_.close()
     while True:
         try:
@@ -290,35 +311,36 @@ def _worker(h_, pipe, foreign=()):
 
 
 class Cores:
-    """Очередь мазков холста на ядрах. `мазок(запись, кисть, журнал)` — мазок, принятый холстом (`Холст._принять_мазок`):
-    считается, когда дойдёт черёд; `граница()` — после неё холст и кисти — как после тех же мазков на одном ядре.
-    Повтор журнала даёт холсту `_готово(метка, изм, слова)` — зовётся в порядке мазков, когда мазок досчитан (метка —
-    `холст._метка` на миг вызова мазка, слова — предупреждения мазка, [(текст, вид)])."""
+    """The queue of the passes of a canvas on the cores. `stroke(z, brush, journal)` — a pass accepted by the canvas
+    (`Canvas._accept_stroke`): it is counted when its turn comes; `border()` — after it the canvas and the brushes are as
+    after the same passes on one core. The replay of a journal gives the canvas `_ready(label, meas, words)` — it is called
+    in the order of the passes when a pass is counted (the label — `canvas._mark` at the moment of the call of the pass,
+    the words — the warnings of the pass, [(the text, the kind)])."""
 
     def __init__(self, canvas, cores=None):
         self.h_ = canvas
         self.cores = number_cores(cores)
         self.pid = os.getpid()
-        self._waiting = []           # мазки по порядку вызовов: не отданные и идущие; досчитанные с головы уходят
-        self._processes = []       # [процесс, труба, мазок или None]
-        self._signature = None      # слои и их массивы, какими их видят процессы
-        self._bands = ()          # Нт-3: ленты скотча, какими их видят процессы
+        self._waiting = []           # the passes in the order of the calls: not given and going; the counted ones leave from the head
+        self._processes = []       # [the process, the pipe, the pass or None]
+        self._signature = None      # the layers and their arrays as the processes see them
+        self._bands = ()          # Ht-3: the bands of tape as the processes see them
         self._number = 0
-        self._wet_film = {}          # слой -> (ys, xs): сырые пиксели-свидетели, которых не тронул ни один мазок слоя с тех пор
-        self._tail = {}          # id(кисти) -> последний её мазок в очереди
-        self._brushes = {}         # id(кисти) -> сколько её мазков в очереди
+        self._wet_film = {}          # layer -> (ys, xs): the wet witness pixels that no pass of the layer has touched since
+        self._tail = {}          # id(brush) -> its last pass in the queue
+        self._brushes = {}         # id(brush) -> how many of its passes are in the queue
         self._broken = None
-        self.stroke_count = self.at_once = 0     # сколько мазков ушло процессам и сколько из них — когда уже шёл другой
-        self.v_glavnom = 0               # Нт-3: сколько мазков у ленты посчитано в главном процессе из очереди
+        self.stroke_count = self.at_once = 0     # how many passes went to the processes and how many of them — when another was already going
+        self.v_glavnom = 0               # Ht-3: how many passes at the tapes were counted in the main process out of the queue
 
-    # ------------------------------------------------------------ процессы
+    # ------------------------------------------------------------ the processes
     def _layers_those_same(self):
         layers = self.h_._layers
         if len(layers) != len(self._signature):
             return False
         tapes = self.h_.__dict__.get('_bands', ())
         if len(tapes) != len(self._bands) or any(but_ is not b_ for but_, b_ in zip(tapes, self._bands)):
-            return False                                  # Нт-3: лента легла или снята — процессам её не видно
+            return False                                  # Ht-3: a tape has been laid or removed — the processes do not see it
         for (name, with_), (was, layer, arrays) in zip(layers.items(), self._signature):
             if name != was or with_ is not layer or any(getattr(with_, slot, None) is not a for slot, a in zip(_SLOTS, arrays)):
                 return False
@@ -357,11 +379,11 @@ class Cores:
                 p_.kill()
         self._processes = []
 
-    # --------------------------------------------------------------- мазок
+    # --------------------------------------------------------------- a pass
     def stroke(self, z_, brush, zh_=None):
-        """Поставить принятый мазок в очередь. Ответ — `Отложенный`; мазок, посчитанный сразу (первые `С_МАЗКА`, при
-        живом снимке, новый массив слоя), — его ответ как на одном ядре. Мазок у ленты скотча — в очереди, но считается
-        в главном процессе, в свой черёд (Нт-3)."""
+        """To put an accepted pass into the queue. The answer — `Deferred`; a pass counted at once (the first
+        `STROKES_IN_MAIN`, at a live snapshot, a new array of a layer) — its answer as on one core. A pass at a band of tape
+        — in the queue but counted in the main process, in its turn (Ht-3)."""
         h_ = self.h_
         if self._broken:
             raise RuntimeError(self._broken)
@@ -370,28 +392,28 @@ class Cores:
         target = h_._layers[layer]
         _, turbidity, even_const, _ = thin(z_.get('thinner'), 0.0, getattr(z_['paints'], 'turbidity', 1.0), z_['even_const'], None)
         if (self._number <= STROKES_IN_MAIN or z_.get('alive') or h_._snapshots or (h_.x0, h_.y0, h_.width, h_.height) != (0, 0, h_.full_width, h_.full_height)
-                or (turbidity < 1.0 and getattr(target, '_skip', None) is None)      # Г-1: разбавитель — тоже не кроющая и текучая
+                or (turbidity < 1.0 and getattr(target, '_skip', None) is None)      # G-1: a thinner — also non-covering and runny
                 or (even_const and getattr(target, '_runny', None) is None)):
-            return self._self(z_, brush, zh_)                 # новый массив слоя, снимок холста — в главном; Д-1: и ход живой краской — он начинает с остатка прошлого хода кисти, идёт по порядку
-        if self._processes and not self._layers_those_same():     # новый слой или массив: процессам он не виден — завести их заново
+            return self._self(z_, brush, zh_)                 # a new array of a layer, a snapshot of the canvas — in the main process; D-1: and a pass with live paint — it starts from the left of the last pass of the brush and goes in order
+        if self._processes and not self._layers_those_same():     # a new layer or array: the processes do not see it — start them anew
             self.compute(leave=True)
             self._stop()
         until = wet_field(brush, '_left')
         if isinstance(until, _Stroke) and until.queue is not self:
-            until = brush._left                           # кисть с недосчитанным мазком другого холста: досчитать его
+            until = brush._left                           # a brush with an uncounted pass of another canvas: count it
         m_ = _Stroke()
         m_.queue, m_.number, m_.z_, m_.layer, m_.label = self, self._number, z_, layer, h_.__dict__.get('_mark')
         m_.layers = tuple(h_._layers)
         m_.frame, m_.frame_goes, m_.goes, m_.ready, m_.response, m_.after, m_.wet_amount, m_.axis = _NO, False, False, False, None, None, None, None
         m_.mix, m_.komu, m_.main = set(), [], False
-        if getattr(brush, 'border', 0.0) > 0.0 and brush.shape != 'palette_knife':        # мягкая: есть ли в слое сырое вообще — ответ позже
+        if getattr(brush, 'border', 0.0) > 0.0 and brush.shape != 'palette_knife':        # a soft one: whether there is wet in the layer at all — the answer is later
             m_.wet_amount = _WAITS
         m_.until = until
         m_.owner = brush
-        m_.brush = copy.copy(brush)                  # кисть как она есть на этом вызове; подобранное — перед счётом
+        m_.brush = copy.copy(brush)                  # the brush as it is at this call; the picked-up paint — before the count
         m_.brush.__dict__.pop('_waits_cores', None)
         m_.brush._left = _PREVIOUS
-        brush._left = m_                          # до счёта: «что останется после этого мазка»
+        brush._left = m_                          # before the count: 'what will be left after this pass'
         brush.__dict__['_waits_cores'] = self
         self._tail[id(brush)] = m_
         self._brushes[id(brush)] = self._brushes.get(id(brush), 0) + 1
@@ -404,18 +426,19 @@ class Cores:
         return Deferred(m_)
 
     def _wet_whether(self, i):
-        """Ответить мягкой кисти мазка `_ждут[i]`, есть ли в его слое сырое на его черёд (шапка модуля). Ответ: дан ли."""
+        """To answer the soft brush of the pass `_waiting[i]` whether there is wet in its layer at its turn (the head of the
+        module). The answer: whether it was given."""
         m_, h_ = self._waiting[i], self.h_
         layer = m_.layer
         earlier = [d_ for d_ in self._waiting[:i] if d_.layer == layer and not d_.ready]
-        if any(d_.frame is _NO for d_ in earlier):      # рамки более ранних мазков слоя ещё не все известны: свидетели под ними не сняты
+        if any(d_.frame is _NO for d_ in earlier):      # the frames of the earlier passes of the layer are not all known yet: the witnesses under them are not taken away
             return False
         with_ = self._wet_film.get(layer)
         w = h_._layers[layer]._wetness
         if with_ is None or not len(with_[0]):
-            ys, xs = np.nonzero(np.array(w[::_GRID, ::_GRID]))      # копия: под рамками недосчитанных мазков слой сейчас пишется
+            ys, xs = np.nonzero(np.array(w[::_GRID, ::_GRID]))      # a copy: under the frames of the uncounted passes the layer is being written right now
             ys, xs = ys * _GRID, xs * _GRID
-            for d_ in self._waiting:                      # под рамкой мазка слоя из очереди — ещё пишется или будет: не свидетель
+            for d_ in self._waiting:                      # under the frame of a pass of the layer from the queue — it is being written or will be: not a witness
                 if d_.layer == layer and d_.frame is not _NO and d_.frame is not None and not (d_.ready and d_.number < m_.number) and len(ys):
                     r = d_.frame
                     outside = (xs < r[0]) | (xs >= r[2]) | (ys < r[1]) | (ys >= r[3])
@@ -424,11 +447,11 @@ class Cores:
             with_ = self._wet_film[layer] = (ys[::step], xs[::step])
         if len(with_[0]):
             m_.wet_amount = True
-        elif earlier:                                  # свидетеля нет: ждать, пока более ранние мазки слоя досчитаются
+        elif earlier:                                  # there is no witness: wait until the earlier passes of the layer are counted
             return False
-        else:                                         # все мазки слоя до этого досчитаны, после него — не клались: слой как на его черёд
+        else:                                         # all the passes of the layer before this one are counted, after it none were laid: the layer as at its turn
             m_.wet_amount = bool(w.any())
-        if m_.wet_amount:                                    # по сырому мягкая кисть до рамки читает холст под волосками на оси хода
+        if m_.wet_amount:                                    # over the wet a soft brush reads the canvas under the hairs on the axis of the pass before the frame
             from .path import _path
             k_ = m_.brush.v_pikselyah(h_.px_on_mm)
             path = _path(m_.z_['points'], k_, np.random.default_rng(m_.z_['seed']))
@@ -440,17 +463,17 @@ class Cores:
         return True
 
     def _link(self, m_):
-        """Рамка мазка стала известна: кто из более ранних недосчитанных ему мешает, кому из более поздних мешает он;
-        сырые свидетели слоя под рамкой — сняты."""
+        """The frame of a pass has become known: which of the earlier uncounted ones hinders it, whom of the later ones it
+        hinders; the wet witnesses of the layer under the frame are taken away."""
         r = m_.frame
-        m_.main = at_tape(self.h_, m_.layer, r)        # Нт-3: у ленты — считать в главном процессе (ему ленты видны настоящие)
+        m_.main = at_tape(self.h_, m_.layer, r)        # Ht-3: at a tape — count in the main process (it sees the tapes real)
         with_ = self._wet_film.get(m_.layer)
         if with_ is not None and len(with_[0]):
             outside = (with_[1] < r[0]) | (with_[1] >= r[2]) | (with_[0] < r[1]) | (with_[0] >= r[3])
             self._wet_film[m_.layer] = (with_[0][outside], with_[1][outside])
         if r[2] <= r[0] or r[3] <= r[1]:
             return
-        r = along_grid(r)                  # 2в: мазки, что идут разом, плиток полей не делят (плитку заводит тот, кто в неё пишет)
+        r = along_grid(r)                  # 2v: the passes that go at once do not share the tiles of the fields (a tile is started by the one that writes into it)
         earlier = True
         for d_ in self._waiting:
             if d_ is m_:
@@ -469,7 +492,7 @@ class Cores:
                     m_.komu.append(d_)
 
     def _self(self, z_, brush, zh_):
-        """Мазок в главном процессе, как на одном ядре (до него всё досчитано)."""
+        """A pass in the main process, as on one core (everything is counted up to it)."""
         self.compute(leave=True)
         h_ = self.h_
         ready = h_.__dict__.get('_ready')
@@ -500,14 +523,14 @@ class Cores:
             p_ = m_.axis if m_.axis is not None else (0, 0, 0, 0)
             syroe_do = _PREVIOUS
         else:
-            p_ = None if m_.frame is _NO else m_.frame       # рамка не считана: мазок идёт один раз, на весь холст
+            p_ = None if m_.frame is _NO else m_.frame       # the frame is not counted: the pass goes once, for the whole canvas
             syroe_do = m_.until.after if isinstance(m_.until, _Stroke) else m_.until
         brush._left = syroe_do
         return pickle.dumps((m_.number, to_frames, p_, m_.layers, m_.wet_amount, brush, m_.z_), pickle.HIGHEST_PROTOCOL)
 
     def _distribute(self):
-        """Отдать работу: процессам (`_отдать`), а мазок у ленты, чей черёд настал, — посчитать здесь (Нт-3); после него
-        процессам — снова. Ответ — сколько мазков посчитано здесь."""
+        """To give out the work: to the processes (`_give`), and a pass at a tape whose turn has come — to count here
+        (Ht-3); after it — to the processes again. The answer — how many passes were counted here."""
         here = 0
         while True:
             self._give()
@@ -518,27 +541,28 @@ class Cores:
             here += 1
 
     def _to_main(self):
-        """Нт-3: мазок у ленты, которому пора в главном процессе: рамки всех более ранних недосчитанных известны, ни одна
-        его рамку не пересекает, прошлый мазок его кисти досчитан. Нет такого — None."""
+        """Ht-3: a pass at a tape that it is time for in the main process: the frames of all the earlier uncounted ones are
+        known, not one of them intersects its frame, the last pass of its brush is counted. No such one — None."""
         for m_ in self._waiting:
             if m_.ready:
                 continue
-            if m_.frame is _NO:                       # дальше рамки известны не у всех
+            if m_.frame is _NO:                       # further on the frames are not known for all
                 return None
             if m_.main and not m_.goes and not m_.mix and m_.waits_brush is None:
                 return m_
         return None
 
     def in_main(self, m_):
-        """Нт-3: мазок у ленты — здесь, тем же счётом, что в процессе (`_счёт` на срезе по его рамке), но ленты холста —
-        настоящие: затёк и кромку он пишет им. Ответ идёт, как от процесса."""
+        """Ht-3: a pass at a tape — here, by the same count as in a process (`_count` on a cut by its frame), but the tapes
+        of the canvas are real: it writes the flow and the rim to them. The answer goes as from a process."""
         m_.goes = True
         self.v_glavnom += 1
         self._response(m_, _count(self.h_, self._task(m_, False)))
 
     def _give(self):
-        """Отдать свободным процессам работу: счёт до рамки — мазкам по порядку; мазок — тому, чья рамка известна, как и
-        рамки всех более ранних недосчитанных, и ни одной из них не пересекает (мазок у ленты — не им, Нт-3)."""
+        """To give the work to the free processes: the count up to the frame — to the passes in order; a pass — to the one
+        whose frame is known, as are the frames of all the earlier uncounted ones, and it intersects none of them (a pass at
+        a tape — not to them, Ht-3)."""
         if not self._waiting:
             return
         if not self._processes:
@@ -548,7 +572,7 @@ class Cores:
             return
         wait = self._waiting
         n = len(wait)
-        known = n                                   # до этого места очереди рамки всех недосчитанных известны
+        known = n                                   # up to this place of the queue the frames of all the uncounted ones are known
         wait_response = set()
         for i, m_ in enumerate(wait):
             if m_.ready or m_.frame is not _NO:
@@ -557,10 +581,10 @@ class Cores:
                 known = i
             if m_.frame_goes:
                 continue
-            if m_.wet_amount is _WAITS and (m_.layer in wait_response or not self._wet_whether(i)):      # ответы мягким кистям слоя — по порядку
+            if m_.wet_amount is _WAITS and (m_.layer in wait_response or not self._wet_whether(i)):      # the answers to the soft brushes of a layer — in order
                 wait_response.add(m_.layer)
                 continue
-            if m_.axis is not None:                      # читает холст по оси хода: все раньше него — с рамками, и ось свободна
+            if m_.axis is not None:                      # it reads the canvas by the axis of the pass: all before it have frames, and the axis is free
                 if known != i:
                     continue
                 resp_ = m_.axis
@@ -568,7 +592,7 @@ class Cores:
                        and d_.frame[3] > resp_[1] for d_ in wait[:i]):
                     continue
             z_ = free.pop()
-            if all(d_.ready for d_ in wait[:i]):         # раньше него недосчитанных нет: сразу весь мазок, рамку скажет по дороге
+            if all(d_.ready for d_ in wait[:i]):         # there are no uncounted ones before it: the whole pass at once, it will name the frame on the way
                 z_[1].send_bytes(self._task(m_, False))
                 self.stroke_count += 1
                 self.at_once += any(d_[2] is not None and not d_[2].frame_goes for d_ in self._processes)
@@ -591,7 +615,8 @@ class Cores:
                 return
 
     def _computed(self, m_):
-        """Мазок досчитан: что осталось на кисти — кисти (если после него её не трогали) и журналу."""
+        """The pass is counted: what is left on the brush — to the brush (if it was not touched after it) and to the
+        journal."""
         resp_ = m_.response['left']
         if isinstance(resp_, str) and resp_ == _PREVIOUS:
             resp_ = m_.until.after if isinstance(m_.until, _Stroke) else m_.until
@@ -609,18 +634,18 @@ class Cores:
             del self._tail[id(owner)]
 
     def _accept(self):
-        """Дождаться ответа процесса: рамка мазка или досчитанный мазок; сказать `готово` по порядку."""
+        """To wait for the answer of a process: the frame of a pass or a counted pass; to say `ready` in order."""
         if self._broken:
             raise RuntimeError(self._broken)
         go = {z_[1]: z_ for z_ in self._processes if z_[2] is not None}
         if not go:
             was = len(self._waiting)
-            self._output()                             # Нт-3: мазок у ленты, посчитанный здесь, мог досчитать голову очереди
+            self._output()                             # Ht-3: a pass at a tape counted here could have finished the head of the queue
             here = self._distribute()
             go = {z_[1]: z_ for z_ in self._processes if z_[2] is not None}
             if not go:
                 if not here and len(self._waiting) == was:
-                    raise RuntimeError('ядра: очередь стоит — мазки ждут, а ни один не идёт')
+                    raise RuntimeError('cores: the queue stands — the passes wait and not one is going')
                 self._output()
                 return
         for pipe in (wait(list(go)) if go else ()):
@@ -629,20 +654,21 @@ class Cores:
             try:
                 response = pickle.loads(pipe.recv_bytes())
             except (EOFError, OSError):
-                self._broken = f'ядра: процесс мазка {m_.number} умер (память?) — холст недосчитан; писать заново с ядра=1'
+                self._broken = f'cores: the process of the pass {m_.number} died (memory?) — the canvas is not counted; write anew with cores=1'
                 self._stop()
                 raise RuntimeError(self._broken) from None
             if not response.get('further'):
                 z_[2] = None
             self._response(m_, response)
         self._output()
-        if self._distribute():                            # Нт-3: посчитанное здесь — сразу по порядку
+        if self._distribute():                            # Ht-3: what was counted here — at once and in order
             self._output()
 
     def _response(self, m_, response):
-        """Ответ счёта мазка (процесса или главного): рамка, досчитанный мазок или ошибка."""
+        """The answer of the count of a pass (of a process or of the main one): the frame, the counted pass or an
+        error."""
         h_ = self.h_
-        if response.get('further'):                        # мазок, что идёт один раз, назвал рамку и кладётся дальше
+        if response.get('further'):                        # a pass that goes once has named its frame and is laid further
             r = response['frame']
             r = (max(r[0], 0), max(r[1], 0), min(r[2], h_.width), min(r[3], h_.height))
             m_.frame, m_.frame_goes = (r if r[2] > r[0] and r[3] > r[1] else (0, 0, 0, 0)), False
@@ -650,23 +676,23 @@ class Cores:
             return
         if 'error' in response:
             e, trace = response['error']
-            m_.frame, m_.frame_goes, m_.goes, m_.main = None, False, False, False       # мазок с ошибкой следа не оставил: дальше очередь идёт без него
+            m_.frame, m_.frame_goes, m_.goes, m_.main = None, False, False, False       # a pass with an error left no track: the queue goes on without it
             m_.response = dict(meas=None, why={}, left=_PREVIOUS, picked=_PREVIOUS, balance=_PREVIOUS, words=[], error=True)
             if isinstance(e, TightRectangle):
-                self._broken = f'{e}: на ядрах этот лист не бит в бит — считать с ядра=1 и сказать Движку'
+                self._broken = f'{e}: on the cores this sheet is not bit for bit — count with cores=1 and tell the engine'
                 self._stop()
                 raise TightRectangle(self._broken) from None
             if e is not None:
                 e.label = m_.label
-                if m_.label is None:           # письмо из Python: ошибка звучит позже вызова мазка — сказать, какого
-                    e.args = (f'{e} — это мазок № {m_.number} холста (слой «{m_.layer}»), он считался на ядрах, ошибка звучит позже '
-                              'его вызова; с Холст(…, ядра=1) — сразу на нём',) + e.args[1:]
+                if m_.label is None:           # writing from Python: the error sounds later than the call of the pass — to say which one
+                    e.args = (f'{e} — this is pass No {m_.number} of the canvas (layer "{m_.layer}"), it was counted on the cores, so the error sounds after '
+                              'its call; with Canvas(…, cores=1) — at once on it',) + e.args[1:]
                 raise e
-            self._broken = f'ядра: мазок {m_.number} упал в процессе:\n{trace}'
+            self._broken = f'cores: the pass {m_.number} fell in a process:\n{trace}'
             self._stop()
             raise RuntimeError(self._broken)
         if response['to_frames']:
-            if m_.goes:                                # Нт-3: мазок, что шёл один раз, встал у ленты — он не ушёл процессу, а был счётом до рамки
+            if m_.goes:                                # Ht-3: a pass that went once stopped at a tape — it did not go to a process but was the count up to the frame
                 self.stroke_count -= 1
             m_.frame_goes = m_.goes = False
             if 'frame' in response:
@@ -674,18 +700,19 @@ class Cores:
                 r = (max(r[0], 0), max(r[1], 0), min(r[2], h_.width), min(r[3], h_.height))
                 m_.frame = r if r[2] > r[0] and r[3] > r[1] else (0, 0, 0, 0)
                 self._link(m_)
-            else:                                 # мазок кончился до рамки: холста не тронул, досчитан
+            else:                                 # the pass ended before the frame: it did not touch the canvas and is counted
                 m_.frame, m_.response = None, response
         else:
-            if m_.frame is _NO:                   # шёл один раз и кончился до рамки: холста не тронул
+            if m_.frame is _NO:                   # it went once and ended before the frame: it did not touch the canvas
                 m_.frame, m_.frame_goes = None, False
             m_.response = response
             self._computed(m_)
 
     def _output(self):
-        """Досчитанные с головы очереди — холсту и кистям, по порядку мазков: `готово`, рамка, пустой ли след."""
+        """The counted ones from the head of the queue — to the canvas and the brushes, in the order of the passes:
+        `ready`, the frame, whether the track is empty."""
         h_ = self.h_
-        for m_ in self._waiting:                          # кончившиеся до рамки: досчитаны, когда досчитан прошлый мазок их кисти
+        for m_ in self._waiting:                          # the ones that ended before the frame: counted when the last pass of their brush is counted
             if not m_.ready and m_.frame is None and m_.response is not None and m_.waits_brush is None:
                 self._computed(m_)
         ready = h_.__dict__.get('_ready')
@@ -693,16 +720,16 @@ class Cores:
             m_ = self._waiting.pop(0)
             resp_ = m_.response
             self._brushes[id(m_.owner)] -= 1
-            if not self._brushes[id(m_.owner)]:           # мазков этой кисти в очереди больше нет
+            if not self._brushes[id(m_.owner)]:           # there are no more passes of this brush in the queue
                 del self._brushes[id(m_.owner)]
                 if m_.owner.__dict__.get('_waits_cores') is self:
                     del m_.owner.__dict__['_waits_cores']
-            for field in ('picked', 'balance'):       # что мазок оставил в кисти помимо остатка — в порядке вызовов
+            for field in ('picked', 'balance'):       # what the pass left in the brush besides the left — in the order of the calls
                 if not (isinstance(resp_[field], str) and resp_[field] == _PREVIOUS):
                     setattr(m_.owner, '_' + field, resp_[field])
             if resp_.get('error'):
                 continue
-            if h_.__dict__.get('_frames') is not None:     # К-3: рамка мазка — повтору, по метке строки, в порядке мазков
+            if h_.__dict__.get('_frames') is not None:     # K-3: the frame of a pass — to the replay, by the label of the row, in the order of the passes
                 from .canvas import write_frame
                 label, h_._mark = h_.__dict__.get('_mark'), m_.label
                 write_frame(h_, None if m_.frame is None or m_.frame is _NO else m_.frame)
@@ -716,20 +743,21 @@ class Cores:
                 ready(m_.label, resp_['meas'], words)
             else:
                 for text, kind in words:
-                    warnings.warn(text, kind, stacklevel=5)     # из `_выдать` под `_принять`: место — то же, что прежде
+                    warnings.warn(text, kind, stacklevel=5)     # from `_output` under `_accept`: the place — the same as before
 
     def k_kisti(self, brush):
-        """Досчитать мазки этой кисти: её подобранное, набранное и баланс — как после них на одном ядре."""
+        """To count the passes of this brush: its picked-up paint, its load and its balance — as after them on one
+        core."""
         if os.getpid() != self.pid:
-            raise RuntimeError('кисть в процессе-потомке: при ветвлении её мазки ещё считались — до ветвления звать х.досчитать()')
-        while self._brushes.get(id(brush)):          # набранное и баланс идут кисти по порядку вызовов: до её последнего мазка
+            raise RuntimeError('the brush is in a child process: at the fork its passes were still being counted — call c.compute() before the fork')
+        while self._brushes.get(id(brush)):          # the load and the balance go to the brush in the order of the calls: up to its last pass
             self._accept()
         if brush.__dict__.get('_waits_cores') is self:
             del brush.__dict__['_waits_cores']
 
     def compute(self, leave=False):
-        """Все мазки очереди досчитаны, кисти — со своим остатком. оставить=False — и процессы остановлены (заведутся
-        со следующим мазком)."""
+        """All the passes of the queue are counted, the brushes — with their left. `leave=False` — and the processes are
+        stopped too (they will be started with the next pass)."""
         while self._waiting:
             self._accept()
         if not leave:
@@ -738,9 +766,10 @@ class Cores:
     close = compute
 
     def compute_region(self, frame):
-        """Рм-4 (глаз руки, `Холст._под_рукой`): досчитаны мазки очереди, чьи рамки (по сетке плиток) задевают
-        прямоугольник `рамка` (x0, y0, x1, y1) или ещё не считаны; остальные считаются дальше. После этого место можно
-        читать сырыми полями слоёв (`слой._покрытие[…]`; свойство `слой.покрытие` досчитало бы всю очередь)."""
+        """Rm-4 (the eye of the hand, `Canvas._under_hand`): the passes of the queue whose frames (by the grid of tiles)
+        catch the rectangle `frame` (x0, y0, x1, y1) or are not counted yet are counted; the rest are counted further. After
+        this the place may be read by the raw fields of the layers (`layer._coverage[…]`; the property `layer.coverage`
+        would count the whole queue)."""
         if os.getpid() != self.pid:
             return self.border()
         r = along_grid(tuple(int(v) for v in frame))
@@ -757,12 +786,12 @@ class Cores:
             self._accept()
 
     def border(self):
-        """Перед тем, что читает или правит холст мимо мазка (картинка, массив слоя, сушка, снятие, сохранение): всё
-        досчитано, счёт сырого слоёв забыт."""
+        """Before what reads or corrects the canvas past a pass (a picture, an array of a layer, drying, a removal, a
+        saving): everything is counted, the count of the wet of the layers is forgotten."""
         if os.getpid() != self.pid:
             if self._waiting:
-                raise RuntimeError('холст в процессе-потомке: при ветвлении у родителя были недосчитанные мазки — до '
-                                   'ветвления звать х.досчитать()')
+                raise RuntimeError('the canvas is in a child process: at the fork the parent had uncounted passes — call '
+                                   'c.compute() before the fork')
             return
         if self._waiting:
             self.compute(leave=True)
