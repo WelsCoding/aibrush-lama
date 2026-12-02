@@ -403,9 +403,9 @@ def _even(V, color, W, share, tau, nearby=None, c_ryadom=None, touches=None, tra
     ushlo = None
     if slit is not None: V2, ushlo = _level_seam(V2, exists, slit, nearby, foreign_side, r, W, share)
     if exists.any():
-        # краска стекается вместе с пигментом: тон прядей и чужая краска в щели сходятся к общему (в пигментном состоянии);
-        # считается только в рамке плёнки и только по ней
-        rc = max(r, int(round(CH_._EVEN_TONE * W)))      # размешанная с маслом краска одного тона: тон сходится по всей ширине кисти
+   # the paint converges together with the pigment: the tone of the strands and the foreign paint in the slit converge to a common one (in the pigment state);
+   # it is counted only in the frame of the film and only by it
+        rc = max(r, int(round(CH_._EVEN_TONE * W)))   # paint mixed with oil of one tone: the tone converges over the whole width of the brush
         rm = _frame(exists > 0.0, rc)
         where, ves_c, col = exists[rm] > 0.0, (V * exists)[rm], color[rm]
         if paints is not None:
@@ -414,14 +414,14 @@ def _even(V, color, W, share, tau, nearby=None, c_ryadom=None, touches=None, tra
             ks = np.zeros((2 * BANDS,) + where.shape)
             ks[:, where] = (to_ks(col[where]) * ves_c[where][:, None]).T
             c_ = from_ks(_box_color(_box_color(ks, rc), rc)[:, where].T / np.maximum(_box(_box(ves_c, rc), rc)[where], 1e-9)[:, None])
-            # на месте осталась доля своей краски, остальное притекло с общим тоном: в затянутую дыру (своей краски не было,
-            # цвета у пикселя нет) краска приходит со своим пигментом целиком
+   # a share of its own paint has stayed in place, the rest has flowed in with the common tone: into a drawn-together hole (there was no own paint,
+   # the pixel has no colour) the paint comes with its pigment whole
             remaining = (V[rm][where] * (1.0 - share))[:, None]
             came = np.maximum(V2[rm][where][:, None] - remaining, 0.0)
             col[where] = (col[where] * remaining + c_ * came) / np.maximum(remaining + came, 1e-12)
         if slit is not None:
-            # в шов краска пришла с обоих берегов: пигмент — своей плёнки и соседней по толщине у берегов (у каждого берега —
-            # его краска возле шва, смешиваются два берега пигментом)
+   # paint has come into the seam from both shores: the pigment — of its own film and of the neighbouring one by the thickness at the shores (at every shore —
+   # its paint near the seam, the two shores are mixed by the pigment)
             sh_ = _frame(slit, n)
             shch_, v_s, v_ch, col = slit[sh_], V2[sh_] * own_paint[sh_], nearby[sh_] * foreign_side[sh_], color[sh_]
             m_s, m_ch = _box(v_s, n)[shch_][:, None], _box(v_ch, n)[shch_][:, None]
@@ -432,9 +432,9 @@ def _even(V, color, W, share, tau, nearby=None, c_ryadom=None, touches=None, tra
 
 
 def _shares_paints(c_, paints):
-    """К7а: доли красок набора в цвете пикселя (N, 3) -> (N, n), в сумме 1. Растр кладёт краски в пиксель в линейном
-    цвете, и цвет пикселя — их взвешенная сумма: доли — та смесь красок набора, что ближе всего к цвету пикселя
-    (наименьшие квадраты, отрицательных долей нет). Порога «чья краска» нет: пиксель на стыке полос несёт обе."""
+    """K7a: the shares of the paints of the set in the colour of a pixel (N, 3) -> (N, n), summing to 1. The raster lays the paints into a pixel in the linear
+    colour, and the colour of a pixel — their weighted sum: the shares — that mixture of the paints of the set which is nearest to the colour of the pixel
+    (the least squares, no negative shares). There is no threshold of "whose paint": a pixel at the joint of bands carries both."""
     k_ = np.asarray(paints, np.float64)
     u = (c_ - k_[-1]) @ np.linalg.pinv((k_[:-1] - k_[-1]).T).T
     w = np.maximum(np.concatenate([u, 1.0 - u.sum(1, keepdims=True)], axis=1), 0.0)
@@ -442,19 +442,19 @@ def _shares_paints(c_, paints):
 
 
 def _tone_pick(col, where, V, V2, paints, rc, r, share):
-    """К7, К7а: пигмент текучей плёнки набора в несколько красок (`цв` правится на месте; `где` — плёнка, `V` — краска до
-    выравнивания, `V2` — после). Плёнка ровняет толщину, а пигмент идёт только с краской. Пиксель несёт доли красок набора
-    (`_доли_красок`), и краска каждой полосы размешана с маслом сама по себе: её тон (отличие от набранного цвета) сходится
-    к общему на длине `rц` по её же краске, доли в пикселе — как легли. Что лежало, лежит на месте; в борозду и щель
-    (`V2` > `V`) притекает излишек соседей (`V` > `V2`) со своими долями красок: он расходится по плёнке кругами (три средних
-    подряд, радиус от шага к шагу вдвое больше, в сумме не дальше длины выравнивания `r`), и место, куда краска прибывает, берёт её из дошедшего — ближний
-    берег успевает первым. На стыке полос сходятся обе краски и мешаются пигментом."""
+    """K7, K7a: the pigment of the fluid film of a set in several paints (`col` is corrected in place; `where` — the film, `V` — the paint before
+    the levelling, `V2` — after). The film levels the thickness, and the pigment goes only with the paint. A pixel carries the shares of the paints of the set
+    (`_shares_paints`), and the paint of every band is mixed with oil by itself: its tone (the difference from the loaded colour) converges
+    to the common one over the length `r_c` by its own paint, the shares in the pixel — as they have landed. What lay, lies in place; into a groove and a slit
+    (`V2` > `V`) the surplus of the neighbours (`V` > `V2`) flows with its shares of the paints: it spreads over the film in circles (three means
+    in a row, the radius from step to step twice bigger, in sum not farther than the length of the levelling `r`), and the place where the paint arrives takes it from what has come — the nearer
+    shore is in time first. At the joint of bands both paints converge and are mixed by the pigment."""
     exists, n, k_ = where & (V > 0.0), len(paints), np.asarray(paints, np.float64)
     w = np.zeros((n,) + where.shape)
     w[:, exists] = _shares_paints(col[exists], k_).T
     δ = np.zeros(col.shape)
     δ[exists] = col[exists] - w[:, exists].T @ k_
-    a = np.zeros((4 * n,) + where.shape)                 # на краску: её тон на её толщину (3) и толщина
+    a = np.zeros((4 * n,) + where.shape)   # per paint: its tone by its thickness (3) and the thickness
     for q in range(n):
         a[4 * q:4 * q + 3], a[4 * q + 3] = np.moveaxis(δ, -1, 0) * (w[q] * V), w[q] * V
     b = _box_color(_box_color(a, rc), rc)
@@ -466,7 +466,7 @@ def _tone_pick(col, where, V, V2, paints, rc, r, share):
     excess, waits, landed = w * (np.maximum(V - V2, 0.0) * exists), came.copy(), np.zeros(w.shape)
     put2, ρ = 0.0, 1
     while True:
-        put2 += ρ * (ρ + 1.0)                          # три средних радиуса ρ разносят краску на √(ρ(ρ+1)) px; шаги складываются квадратами
+        put2 += ρ * (ρ + 1.0)   # three means of the radius ρ spread the paint over √(ρ(ρ+1)) px; the steps are added by squares
         if waits.max() <= 1e-12 or put2 > max(r * r, 2.0): break
         excess = _box_color(_box_color(_box_color(excess, ρ), ρ), ρ) * where
         all_total = excess.sum(0)
@@ -475,14 +475,14 @@ def _tone_pick(col, where, V, V2, paints, rc, r, share):
         excess *= 1.0 - taken_count
         waits -= taken_count * all_total
         ρ *= 2
-    landed += w * waits                                   # чего излишек соседей не покрыл — своя же краска этого места
-    waits = waits * ~exists                                 # голое место дальше длины выравнивания: краска та, что дошла, а нет её — та, что вокруг на длине тона
+    landed += w * waits   # what the surplus of the neighbours has not covered — the own paint of this place
+    waits = waits * ~exists   # a bare place further than the length of the levelling: the paint — the one that has come, and if there is none — the one around at the length of the tone
     if (waits > 1e-12).any():
         around = np.where(landed.sum(0) > 0.0, landed, b[3::4])
         landed += around / np.maximum(around.sum(0), 1e-300) * waits
     came = landed.sum(0)
     col[exists] = own[exists]
-    m_ = where & (came > 0.0)                           # пигментом мешается только то место, куда краска пришла
+    m_ = where & (came > 0.0)   # only the place where the paint has come is mixed by the pigment
     ks = to_ks(clamp(own[m_], 0.0, 1.0)) * remaining[m_][:, None]
     for q in range(n):
         ks += to_ks(clamp(tone(q, m_), 0.0, 1.0)) * landed[q][m_][:, None]
@@ -490,7 +490,7 @@ def _tone_pick(col, where, V, V2, paints, rc, r, share):
 
 
 def _box_color(a, r):
-    """`_коробка` для поля (каналы, H, W) — все каналы разом, те же числа."""
+    """`_box` for a field (channels, H, W) — all the channels at once, the same numbers."""
     k = 2 * r + 1
     C, H, Wd = a.shape
     b = np.zeros((C, H + k, Wd))
@@ -504,9 +504,9 @@ def _box_color(a, r):
 
 
 def _relief_film(V, thick, bor):
-    """Жидкая краска оплывает (п. 5): мелкий рельеф борозд после кисти сглаживается, густая держит гребень. Оплывает масло,
-    а не пигмент (5в): рельеф ровнее, а просвет нижнего слоя на дне борозды и её тон — как легли. За кромку следа краска
-    не течёт: сглаживание идёт только по закрашенному."""
+    """Fluid paint flows down (item 5): the fine relief of the grooves after the brush is smoothed, the thick one holds the crest. What flows down is the oil,
+    and not the pigment (5v): the relief is evener, but the showing through of the lower layer at the bottom of a groove and its tone — as they have landed. Past the edge of the trace the paint
+    does not flow: the smoothing goes only over what is painted."""
     if not (thick < _BOR_RASTEK[1] and bor is not None):
         return V
     is_V = (V > 0.0) * 1.0
@@ -514,8 +514,8 @@ def _relief_film(V, thick, bor):
 
 
 def _edge_slope(exists, thinner):
-    """v4, 5в: доля толщины плёнки у её края (маска `есть`) — smoothstep по расстоянию до края внутрь плёнки на длине
-    `Ч._КРОМКА_ММ` в мм; None — склон короче пикселя или края нет."""
+    """v4, 5v: the share of the thickness of the film at its edge (the mask `exists`) — a smoothstep by the distance to the edge inwards into the film over the length
+    `numbers._RIM_MM` in mm; None — the slope is shorter than a pixel or there is no edge."""
     m_ = float(thinner or 0.0)
     L = (CH_._RIM_MM[0] + (CH_._RIM_MM[1] - CH_._RIM_MM[0]) * m_ ** CH_._RIM_MM[2]) * 8.0 * CH_._MM
     if L <= 1.0 + 1e-9 or not exists.any() or exists.all():
@@ -526,14 +526,14 @@ def _edge_slope(exists, thinner):
 
 
 def _rim(V_r, thinner, underfill=None):
-    """v4, 5в: край плёнки хода — не обрыв в пиксель: рельеф плёнки у края спадает к нулю на длине `Ч._КРОМКА_ММ` в мм
-    (густая — резко, жидкая — мягко, по разбавителю), smoothstep по расстоянию до края внутрь плёнки: ступенька высотой с
-    плёнку становится склоном той же высоты. Масло края уходит в ход, за кромку не течёт; пигмент (цвет и покрытие)
-    лежит как лёг. v4, 5д: и по сырой краске своего слоя — тем же склоном (`_срослась` обрыв в 1 px не снимала: светлая
-    нить по контуру каждого хода с разбавителем, `проверка/ДИАГНОЗ_гребни_свода.md`). v4, 5д-2: по сырой склоном спадает
-    только то, что встаёт над прежней поверхностью: `недолив` — сколько сырой краски под ходом убыло (снято кистью,
-    вытеснено, ушло в шов); столько плёнка доливает в уровень без склона — иначе у края по сырому ложбина, и жидкая
-    заливка рядами шьёт каждый ряд швом. По сухому `недолив` 0 — как в 5в. Короче пикселя — как было."""
+    """v4, 5v: the edge of the film of a pass — not a drop into a pixel: the relief of the film at the edge falls to zero over the length `numbers._RIM_MM` in mm
+    (thick — sharply, fluid — softly, by the thinner), a smoothstep by the distance to the edge inwards into the film: a step of the height of the film
+    becomes a slope of the same height. The oil of the edge goes into the stroke, past the edge it does not flow; the pigment (the colour and the coverage)
+    lies as it has landed. v4, 5d: and over the wet paint of its own layer — by the same slope (`_merged` did not take off a 1 px drop: a pale
+    thread along the contour of every stroke with a thinner, the stand's diagnosis of the crests of the slide). v4, 5d-2: over the wet paint only that
+    which stands above the former surface falls away by the slope: `underfill` — how much wet paint under the stroke has decreased (taken by the brush,
+    displaced, gone into the seam); the film fills that much up to the level without a slope — otherwise there is a hollow at the edge over the wet, and a fluid
+    filling in rows sews every row with a seam. Over the dry `underfill` 0 — as in 5v. Shorter than a pixel — as it was."""
     slope = _edge_slope(V_r > 0.0, thinner)
     if slope is None:
         return V_r
@@ -542,8 +542,8 @@ def _rim(V_r, thinner, underfill=None):
 
 
 def _mix_in(V, kneaded_in, c_nov, Co, eps):
-    """Плёнка хода с вмешанной на месте лежащей сырой краской: (толщина, что красит, её цвет) — вынесено из
-    `положить_мазок` как было (5в)."""
+    """The film of a pass with the lying wet paint kneaded in place: (the thickness that paints, its colour) — taken out of
+    `put_stroke` as it was (5v)."""
     M = V if kneaded_in is None else V + kneaded_in
     c_verh = c_nov
     if kneaded_in is not None:
@@ -556,10 +556,10 @@ def _mix_in(V, kneaded_in, c_nov, Co, eps):
 
 
 def _runny(V, color, W, even_const, tau, low_side, nearby=None, c_ryadom=None, touches=None, trace=None, paints=None):
-    """П. 15, поле мазка `ровно`: текучая кроющая краска (набрана густо, с маслом) за ворсом смыкается в ровный слой —
-    щели и борозды своих волосков и полосы прядей затягиваются краской соседей (`_ровнять`); за свою плёнку не течёт —
-    край как лёг. Рельеф слоёв под своим (`низ` — та его доля, что видна сквозь верхний слой, борозды подмалёвка) она
-    заливает: в ямке слой толще, на гребне тоньше. Ответ: (пигмент плёнки, её рельеф)."""
+    """Item 15, the field of a pass `even_const`: the fluid covering paint (loaded thick, with oil) closes up behind the pile into an even layer —
+    the slits and the grooves of its own hairs and the bands of the strands are drawn together by the paint of the neighbours (`_level_seam`); past its own film it does not flow —
+    the edge as it has landed. The relief of the layers under its own (`low` — the share of it seen through the upper layer, the grooves of the underpainting) it
+    fills: in a pit the layer is thicker, on a crest thinner. The answer: (the pigment of the film, its relief)."""
     (V, ushlo), V_r = _even(V, color, W, even_const, tau, nearby, c_ryadom, touches, trace, paints), None
     V_r = V
     if np.ndim(low_side):
@@ -569,15 +569,15 @@ def _runny(V, color, W, even_const, tau, low_side, nearby=None, c_ryadom=None, t
 
 
 def _close_seam(V_r, low_side, dry_flag, runny_factor, thinner=0.0):
-    """Ф-2: текучая плёнка хода (`V_р` — её рельеф) по сухой лежащей краске затекает в низины её рельефа: `низ` —
-    поверхность под плёнкой (лежащая краска своего слоя и слоёв ниже), её никто не трогает. Течёт сама плёнка: от места,
-    где её верх (`низ` + плёнка) выше, к соседу, где он ниже, — и тем охотнее, чем она толще (`_СМЫК[0]`, куб): плёнка в
-    волосок держится за рельеф, толстая расходится в уровень. Отдаёт место только то, что на нём есть: с гребня выше
-    плёнки она сходит вся, и гребень стоит как стоял — толстый мазок рельеф держит, рябь мелкого письма тонет. Краски
-    столько же, за свой след не течёт; склон края плёнки (`_кромка`, по разбавителю) — её равновесная форма: к краю
-    плёнка не стекает и стенкой у него не встаёт. `сух` — доля сухого в лежащем под плёнкой (по сырому своего слоя — как
-    было); `текуче` — 0–1 (`ровно`, разбавитель): столько времени у плёнки до схватывания. Пигмент (цвет, покрытие)
-    лежит как лёг."""
+    """F-2: the fluid film of a pass (`V_r` — its relief) over dry lying paint flows into the hollows of its relief: `low` —
+    the surface under the film (the lying paint of its own layer and of the layers below), nobody touches it. The film itself flows: from the place
+    where its top (`low` + the film) is higher, to a neighbour where it is lower — and the readier, the thicker it is (`_CLOSE[0]`, the cube): the film in a
+    hair holds to the relief, a thick one spreads to the level. A place gives only what it has: from a crest above the
+    film it comes off whole, and the crest stands as it stood — a thick pass holds the relief, the ripple of fine writing drowns. The paint is
+    the same amount, past its own trace it does not flow; the slope of the edge of the film (`_rim`, by the thinner) — its equilibrium form: to the edge
+    the film does not flow down and does not stand up as a wall. `dry` — the share of the dry in what lies under the film (over the wet of its own layer — as
+    it was); `fluid` — 0–1 (`even_const`, the thinner): how much time the film has before it sets. The pigment (the colour, the coverage)
+    lies as it has landed."""
     V0, step_count, dt, degree, ceiling = CH_._CLOSE
     n = int(min(np.ceil(step_count * float(runny_factor) * CH_._MM ** 2), ceiling))
     exists = V_r > 0.0
@@ -587,17 +587,17 @@ def _close_seam(V_r, low_side, dry_flag, runny_factor, thinner=0.0):
     slope = _edge_slope(exists, thinner)
     V, b, m_ = V_r[frame].copy(), low_side[frame], exists[frame]
     e = None if slope is None else np.maximum(slope[frame], 0.05)
-    along_x, along_y = m_[:, 1:] & m_[:, :-1], m_[1:] & m_[:-1]      # течёт только по своему следу
+    along_x, along_y = m_[:, 1:] & m_[:, :-1], m_[1:] & m_[:-1]   # it flows only over its own trace
     for _ in range(n):
-        s = b + V if e is None else b + V / e              # верх плёнки, как если бы склона края не было
+        s = b + V if e is None else b + V / e   # the top of the film, as if there were no slope of the edge
         podv = np.minimum(V / V0, 1.0) ** degree * dt
         if e is not None: podv = podv * e
-        dx, dy = (s[:, :-1] - s[:, 1:]) * along_x, (s[:-1] - s[1:]) * along_y      # > 0 — течёт вправо, вниз
+        dx, dy = (s[:, :-1] - s[:, 1:]) * along_x, (s[:-1] - s[1:]) * along_y   # > 0 — it flows to the right, downwards
         to_right, left_dir = np.maximum(dx, 0.0) * podv[:, :-1], np.maximum(-dx, 0.0) * podv[:, 1:]
         down, up = np.maximum(dy, 0.0) * podv[:-1], np.maximum(-dy, 0.0) * podv[1:]
         ushlo = np.zeros_like(V)
         ushlo[:, :-1] += to_right; ushlo[:, 1:] += left_dir; ushlo[:-1] += down; ushlo[1:] += up
-        share = np.minimum(V / np.maximum(ushlo, 1e-12), 1.0)                 # больше, чем есть, место не отдаёт
+        share = np.minimum(V / np.maximum(ushlo, 1e-12), 1.0)   # a place does not give more than it has
         to_right, left_dir, down, up = to_right * share[:, :-1], left_dir * share[:, 1:], down * share[:-1], up * share[1:]
         V[:, :-1] += left_dir - to_right; V[:, 1:] += to_right - left_dir
         V[:-1] += up - down; V[1:] += down - up
@@ -607,8 +607,8 @@ def _close_seam(V_r, low_side, dry_flag, runny_factor, thinner=0.0):
 
 
 def _trace_runny(layer, hol, even_const, trace, alpha):
-    """К4: след текучей кисти в слое (`Слой.текучая`) — по нему следующий текучий ход найдёт этот: где ворс хода с `ровно`
-    доставал до холста и где легла его краска. Не текучая краска, легшая поверх, след стирает на своё покрытие."""
+    """K4: the trace of the fluid brush in a layer (`Layer.runny`) — by it the next fluid stroke will find this one: where the pile of a stroke with `even_const`
+    reached the canvas and where its paint has landed. Non-fluid paint that has landed on top erases the trace by its own coverage."""
     if even_const:
         if layer.runny is None: layer.runny = np.zeros(layer.thickness.shape, np.float32) if isinstance(layer.thickness, np.ndarray) else Tiles(layer.thickness.shape)
         layer.runny[hol] = np.maximum(layer.runny[hol], trace)
@@ -617,40 +617,40 @@ def _trace_runny(layer, hol, even_const, trace, alpha):
 
 
 def _merged(h, w, V, even_const):
-    """П. 15: с лежащей рядом сырой краской своего слоя текучая срастается — ступенька на шве двух ходов оплывает."""
+    """Item 15: with lying wet paint of its own layer nearby the fluid one grows together — the step at the seam of two strokes flows down."""
     seam = (_blur((V > 0.0) * 1.0, CH_._EVEN_SEAM) > 0.02) * (h > 1e-9) * clamp(w * 2.0 - 1.0, 0.0, 1.0)
     return h + (_blur(h * seam, CH_._EVEN_SEAM) / np.maximum(_blur(seam, CH_._EVEN_SEAM), 1e-6) - h) * seam * even_const
 
 
 def _covers(M, tau, turbidity):
-    """П. 10, инструмент 3: толщина, которой не кроющая плёнка кроет своим цветом, — её мутная доля; в плёнке тоньше
-    кроющей толщины `тау` она кроет слабее своей доли: зёрна пигмента в один слой не смыкаются; в толстом месте (комок
-    сухой кисти, пастозный слой) смыкаются, и краска кроет (3а-2)."""
+    """Item 10, instrument 3: the thickness with which a non-covering film covers with its own colour — its turbid share; in a film thinner than
+    the covering thickness `tau` it covers weaker than its share: the grains of the pigment in one layer do not close up; in a thick place (a clot
+    of a dry brush, an impasto layer) they close up, and the paint covers (3a-2)."""
     return M * turbidity * clamp(M / tau, 0.0, 1.0) ** (CH_._KIND[6] * (1.0 - turbidity))
 
 
 def _levels_wet(h, w, even_map, to_even):
-    """Ф-3: с какой силой кисть ровняет лежащую краску своего слоя под собой (поле) и где та стоит сухой (доля, поле).
-    Двигается только сырое. Бугор кисть срезает по его влажности `w` (у корки `схватить` — по подвижной доле): высохший
-    стоит. Ложбину и голое место рядом заливает то, что кисть согнала с краски вокруг, — по влажности краски в окне
-    ровняния (взвешена толщиной): среди сухой заливать нечем. По сырой краске (`w` = 1) — числа те же, что до Ф-3."""
+    """F-3: with what force the brush levels the lying paint of its own layer under itself (the field) and where it stands dry (the share, the field).
+    Only what is wet moves. A bump the brush cuts off by its wetness `w` (at a crust `grab` — by the mobile share): a dried one
+    stands. A hollow and a bare place next to it the brush floods with what it has driven off the paint around — by the wetness of the paint in the window
+    of levelling (weighted by the thickness): among the dry there is nothing to flood with. Over wet paint (`w` = 1) — the numbers are the same as before F-3."""
     wet = _box(_box(h * w, 8), 8)
     w_around = clamp(np.divide(wet, even_map, out=np.zeros_like(even_map), where=even_map > 0.0), 0.0, 1.0)
     return (CH_._EVENS[0] + CH_._EVENS[1] * w) * np.where(to_even > 0.0, w_around, w), np.where(h > 1e-9, 1.0 - w, 0.0)
 
 
 def _carries_wetness(h_to, h_after, w, sch, C, A, wiped=False):
-    """«Мастихин», первая строка: краска, которую ход согнал с одного места на другое, несёт влажность и схват места,
-    откуда пришла. Откуда — краска, убывшая в том же окне, в котором кисть ровняет (две коробки по 8 px): её влажность
-    и схват, взвешенные убывшей толщиной. Раньше прибывшее писалось с влажностью места прибытия — на голом грунте 0:
-    сырая краска, согнанная на грунт рядом, числилась сухой, а цвета у неё не было вовсе (цвет пикселя без покрытия — что
-    осталось в массиве: следующий ход мешал в свою плёнку его). Цвет прибывшее несёт туда, где покрытия не было; где
-    лежит своя краска с покрытием, цвет её прежний. Где ничего не прибыло — как было. Ответ: влажность, схват, цвет.
-    З-1: у вытертой кисти (`вытерта`) цвет прибывшее несёт и туда, где покрытия почти нет (не больше `_БЕЗ_ЦВЕТА`:
-    толщина без пигмента — оплывший рельеф прежних ходов, цвет в массиве случайный, до чёрного), и туда, в окне
-    которого ничего не убыло (кисть свела остаток объёма по всей сырой краске под собой) — средний цвет убывшего по
-    всему ходу, как влажность и схват: без цвета (чёрной, цветом пустого места слоя) плёнка не ложится. Прочие кисти —
-    как было."""
+    """"Palette knife", the first row: the paint that a stroke has driven from one place to another carries the wetness and the grip of the place
+    it has come from. From where — the paint that has decreased in the same window in which the brush levels (two boxes of 8 px): its wetness
+    and grip, weighted by the decreased thickness. Before, what arrived was written with the wetness of the place of arrival — on the bare ground 0:
+    wet paint driven onto the ground next to it counted as dry, and it had no colour at all (the colour of a pixel without coverage — what has
+    remained in the array: the next stroke mixed it into its own film). What has arrived carries the colour to where there was no coverage; where
+    its own paint with a coverage lies, its colour is the former one. Where nothing has arrived — as it was. The answer: the wetness, the grip, the colour.
+    Z-1: at a wiped brush (`wiped`) what has arrived carries the colour also to where there is almost no coverage (not more than `_BEZ_CVETA`:
+    a thickness without pigment — the flowed relief of former strokes, the colour in the array random, up to black), and to where in the window
+    nothing has decreased (the brush has taken the rest of the volume over all the wet paint under itself) — the mean colour of what has decreased over
+    the whole stroke, as the wetness and the grip: without a colour (black, the colour of an empty place of a layer) the film does not lie. Other brushes —
+    as it was."""
     came = np.maximum(h_after - h_to, 0.0)
     if not (came > 0.0).any():
         return w, sch, C
