@@ -1197,8 +1197,8 @@ class _Breakthrough:
     @staticmethod
     def kapli(drop, coef_drop, full_brush, step):
         """The paint on the tips is common too: from a poor strand that does not reach the canvas it passes to the neighbouring
-        кончики, что кладут (доля `_СРЫВ[12]` разницы на px пути), и несёт свой цвет. Иначе краска бедных прядок
-        остаётся на кисти, а богатые пустеют — след гаснет разом. Ответ: капля и её краска (nr,), (nr, 24)."""
+        the tips that lay (the share `_BREAKTHROUGH[12]` of the difference per px of the path), and it carries its own colour. Otherwise the paint of the poor strands
+        stays on the brush, and the rich ones grow empty — the trace dies at once. The answer: the drop and its colour (nr,), (nr, 24)."""
         if len(drop) < 2:
             return drop, coef_drop
         stream = min(CH_._BREAKTHROUGH[12] * step, 0.33) * (drop[:-1] / full_brush[:-1] - drop[1:] / full_brush[1:]) * np.minimum(full_brush[:-1], full_brush[1:])
@@ -1213,34 +1213,34 @@ class _Breakthrough:
 
     @staticmethod
     def serves(left, drop_share):
-        """Сколько своей краски идёт из ворса на кончик (nr,): в меру остатка запаса; полный кончик не переливается."""
+        """How much of its own paint goes from the pile onto the tip (nr,): in the measure of the remainder of the reserve; a full tip does not overflow."""
         return clamp(left, 0.0, 1.0) ** CH_._BREAKTHROUGH[1] * clamp(2.2 - 1.2 * drop_share, 0.0, 1.0)
 
 
 def _breakthrough(supply, no):
-    """П. 17: `_Срыв` или None (поля нет; мастихин, вытертая и полупустая кисть — как были)."""
+    """Item 17: `_Breakthrough` or None (there is no field; a palette knife, a wiped and a half-empty brush — as they were)."""
     if supply is None or no:
         return None
     if not float(supply) > 0.0:
-        raise ValueError('запас: больше нуля — на сколько ширин кисти хватает краски')
+        raise ValueError('supply: above zero — for how many widths of the brush the paint lasts')
     return _Breakthrough(supply)
 
 
 def _axis_lift(with_, merged):
-    """П. 16: место, от которого идёт порог касания гребня у кисти на ребре. У щетины это ось пряди: прядь отходит от
-    холста разом, и бок сходящего следа идёт уступами в ширину пряди (6–10 px). Текучая краска (поле `ровно`) заливает
-    ворс и слепляет пряди в одну обойму: гребни отходят по одному, по своему месту, — бок клина плавный. `слита` — 0–1:
-    доля текучести у хода на ребре; 0 — как было (тот же массив)."""
+    """Item 16: the place from which the threshold of the touch of a crest starts at a brush on the edge. At bristle this is the axis of the strand: the strand leaves the
+    canvas all at once, and the side of the passing trace goes in ledges of the width of a strand (6–10 px). Fluid paint (the field `even_const`) floods
+    the pile and sticks the strands into one ferrule: the crests leave one by one, each by its place — the side of the wedge is smooth. `merged` — 0–1:
+    the share of the fluidity at a stroke on the edge; 0 — as it was (the same array)."""
     return with_.axis_strands[with_.strand] + (with_.center - with_.axis_strands[with_.strand]) * merged if merged > 0 else with_.axis_strands[with_.strand]
 
 
 def _stood(k_, palette_knife, flat, speed_smooth):
-    """П. 16: плоская кисть на ребре, которую остановили. Пряди отстают вдоль хода, пока их тащат (трение у каждой
-    своё); рука тормозит и встаёт — ворс выпрямляется, кончики сходятся к линии кисти, и кисть отрывается разом:
-    конец следа — торец той ширины, что касалась, а не хвост прядей на 20–30 px. Остановлена ли кисть — по скорости
-    руки в конце хода (`_ТОРЕЦ[0]`: так кончается только «остановка»; подъём, отрыв, смахивание идут быстрее);
-    выпрямляется ворс на всём тормозном пути, а не в последних пикселях: кончик, догоняющий кисть рывком, рвал бы след.
-    Плашмя пряди держит обойма (`_ОБОЙМА`) — там как было. Ответ — множитель отставания прядей (N,) или 1.0."""
+    """Item 16: a flat brush on the edge that has been stopped. The strands lag along the stroke while they are dragged (the friction at each
+    is its own); the hand brakes and stands — the pile straightens, the tips converge to the line of the brush, and the brush comes off all at once:
+    the end of the trace — an end face of the width that was touching, and not a tail of strands over 20–30 px. Whether the brush is stopped — by the speed
+    of the hand at the end of the stroke (`_END[0]`: only a "stop" ends so; a lift, a tear-off, a flick go faster);
+    the pile straightens over the whole braking path, and not in the last pixels: a tip catching up with the brush in a jerk would tear the trace.
+    Flat, the strands are held by the ferrule (`_FERRULE`) — there as it was. The answer — the multiplier of the lag of the strands (N,) or 1.0."""
     if palette_knife or k_.shape != 'flat' or flat >= 1.0 or speed_smooth[-1] >= CH_._END[0]:
         return 1.0
     z = clamp((CH_._END[1] - speed_smooth) / (CH_._END[1] - CH_._END[2]), 0.0, 1.0) * (np.arange(len(speed_smooth)) >= int(np.argmax(speed_smooth)))
@@ -1248,43 +1248,43 @@ def _stood(k_, palette_knife, flat, speed_smooth):
 
 
 def _leaves(p, share, fast):
-    """Насколько руку поднимают (N,), 0…1: после наибольшего нажима, когда нажим упал ниже `_КОНЦЫ[5]` набранного
-    (тело хода дышит нажимом на десятую — это не подъём); сорванная кисть (`быстро`) не поднята."""
+    """How far the hand is lifted (N,), 0…1: after the greatest pressure, when the pressure has fallen below `_ENDS[5]` of what is loaded
+    (the body of a stroke breathes with the pressure by a tenth — that is not a lift); a torn-off brush (`fast`) is not lifted."""
     return (np.arange(len(p)) > int(np.argmax(p))) * clamp((CH_._ENDS[5] - share) / CH_._ENDS[6], 0.0, 1.0) * (1.0 - fast)
 
 
 def _melts(with_, comes_off, raised, comes_off_hand, rec, p_r, touch_map, thick):
-    """П. 18б: хвост хода, с которого рука сходит. Гребень — пучок волосков разной длины. Пока рука снимает нажим
-    (`сходит_рука`), они отходят от холста не разом, а по одному, на `_ХВОСТ[0]` нажима от первого до последнего:
-    гребень кладёт краску всё уже (касается доля волосков) и всё тоньше (слабо прижатый волосок отдаёт меньше,
-    `_ХВОСТ[2]`) — прядь кончается нитью, а не торцом. Самые длинные волоски распрямляются вслед за рукой: их порог
-    касания (и добавка крайних волосков пряди, `_сходит`) идёт к нулю вместе с нажимом (`поднята`, степень
-    `_ХВОСТ[1]`), и последний держится, пока рука не сняла нажим совсем, — след доходит до конца нажима, а не
-    обрывается на пороге. Дальние гребни отходят как раньше: кисть собирается к кончику. Плёнка сходит на нет у
-    каждого гребня в своём месте, по его порогу; случайных чисел нет. Вне схода руки — всё как было, бит в бит.
-    Ответ: касание гребней (N, nr); сход (N, nr) — доля волосков гребня на холсте, ею сужается его след; сколько
-    краски отдаёт волосок против тела (N, nr); где хвост (N, 1)."""
+    """Item 18b: the tail of a stroke from which the hand comes off. A crest — a bunch of hairs of different lengths. While the hand takes the pressure off
+    (`comes_off_hand`), they leave the canvas not all at once but one by one, over `_TAIL[0]` of the pressure from the first to the last:
+    the crest lays paint ever narrower (a share of the hairs is touching) and ever thinner (a weakly pressed hair gives less,
+    `_TAIL[2]`) — the strand ends in a thread, and not in an end face. The longest hairs straighten after the hand: their threshold
+    of touch (and the addition of the outermost hairs of a strand, `_leaves`) goes to zero together with the pressure (`raised`, the power
+    `_TAIL[1]`), and the last one holds until the hand has taken the pressure off altogether — the trace reaches the end of the pressure, and does not
+    break off at the threshold. The far crests leave as before: the brush gathers to the tip. The film dies away at
+    every crest in its own place, by its threshold; there are no random numbers. Outside the coming off of the hand — everything as it was, bit for bit.
+    The answer: the touch of the crests (N, nr); the coming off (N, nr) — the share of the hairs of a crest on the canvas, by it its trace narrows; how much
+    paint a hair gives against the body (N, nr); where the tail is (N, 1)."""
     u, v = raised[:, None], comes_off_hand[:, None]
     k_nulyu = (1.0 - u) ** CH_._TAIL[1]
-    above = p_r[:, None] - rec - 0.04                                      # порог гребня сверх самого длинного (у него 0,04): кисть собирается к кончику как раньше
+    above = p_r[:, None] - rec - 0.04   # the threshold of a crest above the longest one (it has 0.04): the brush gathers to the tip as before
     dolya_v = clamp((p_r[:, None] - above - (0.04 + comes_off[0]) * k_nulyu) / ((_SOFTNESS + CH_._TAIL[0] * v) * k_nulyu + 1e-9), 0.0, 1.0)
-    u = v                                                                 # хвост — весь сход руки
+    u = v   # the tail — the whole coming off of the hand
     became = dolya_v * dolya_v * (3.0 - 2.0 * dolya_v)
     kas_h = np.where(u > 0, np.maximum(touch_map, became), touch_map)
-    full_ridge = np.maximum(kas_h ** (1.0 - 0.75 * thick), 1e-6)              # так гребень заполнен в теле (`заполнен`)
-    # след гребня уже одной выборки профиля не бывает: нить тоньше неё кладёт краски во столько же раз меньше, а не пропадает
+    full_ridge = np.maximum(kas_h ** (1.0 - 0.75 * thick), 1e-6)   # so a crest is filled in the body (`filled`)
+   # the trace of a crest is never narrower than one sample of the profile: a thread thinner than it lays so many times less paint, and does not disappear
     thread = np.full(with_.nr, np.inf); np.minimum.at(thread, with_.ridge_center, with_.x); thread = clamp((thread + 0.1) / 1.2, 0.0, 1.0)[None, :]
     return kas_h, np.minimum(np.where(became > 0, np.maximum(became, thread), 0.0) / full_ridge, 1.0), np.where(u > 0, (1.0 - u * (1.0 - dolya_v ** CH_._TAIL[2])) * np.minimum(became / thread, 1.0), 1.0), u > 0
 
 
 def _comes_off(k_, with_, palette_knife, clean, W, p, share, fast, merged, sharp):
-    """П. 18: как прядь уходит с холста, когда руку поднимают. Прядь — пучок: его крайние волоски отходят первыми, и
-    след пряди сужается к её оси и сходит на нет, а не обрублен поперёк во всю прядь (лесенка сходящего хода). Последние,
-    самые длинные волоски касаются холста, пока рука не сняла нажим совсем: порог и ширина перехода касания идут к нулю
-    вместе с нажимом. Кисть ставят так же: прядь касается сначала осью и раскрывается, пока рука набирает нажим.
-    Сорванная кисть (`быстро`) и текучая краска, слепившая пряди (`слита`), — как было. Ответ: (добавка к порогу
-    (N, nr), пол порога (N,), мягкость (N,)) или None — не щетина плоской кисти, кисть уже `_ОСТРАЯ[0]` px, вытертая; не зовётся
-    для мягкой кисти и не кроющей краски (она оплывает сама) — их концы как были."""
+    """Item 18: how a strand leaves the canvas when the hand is lifted. A strand — a bunch: its outermost hairs leave first, and
+    the trace of the strand narrows to its axis and dies away, and is not cut off across the whole strand (a ladder of the passing stroke). The last,
+    the longest hairs touch the canvas until the hand has taken the pressure off altogether: the threshold and the width of the transition of the touch go to zero
+    together with the pressure. A brush is set in the same way: a strand touches first with its axis and opens up while the hand gathers pressure.
+    A torn-off brush (`fast`) and fluid paint that has stuck the strands together (`merged`) — as it was. The answer: (the addition to the threshold
+    (N, nr), the floor of the threshold (N,), the softness (N,)) or None — not bristle of a flat brush, a brush already `_SHARP[0]` px, a wiped one; it is not called
+    for a soft brush and non-covering paint (it flows down by itself) — their ends are as they were."""
     if palette_knife or clean or k_.shape != 'flat' or W < CH_._SHARP[0]:
         return None
     force = 1.0 - merged
@@ -1302,17 +1302,17 @@ def _comes_off(k_, with_, palette_knife, clean, W, p, share, fast, merged, sharp
 
 
 def _ends(k_, with_, s, p, rec, reserve, lies, W, thick, flat, speed_smooth, share, fast, merged, palette_knife, clean, seed, even_const=0.0):
-    """П. 18: концы следа множителем укладки. Сколько краски кисть отдала и что у неё осталось, считается как раньше
-    (тело хода не меняется); здесь — только где у концов хода волосок лежит на холсте: сход прядей (`_сходит`: по
-    запасу нажима `зап` гребня на ребре; плашмя пряди держит обойма, и ход сходит как раньше — углами) и пятно
-    касания (`_пятно`).
-    Ответ: сход прядей по гребням (N, nr) — он сужает след гребня к его оси (гребень сходит остриём, а не гаснет во
-    всю ширину); концы пятна (их кладёт `_лёг`); насколько кисть остановлена под нажимом. (None, None, 0.0) — как были."""
+    """Item 18: the ends of the trace by a multiplier of the laying. How much paint the brush has given and what it has left is counted as before
+    (the body of the stroke does not change); here — only where at the ends of the stroke a hair lies on the canvas: the coming off of the strands (`_comes_off`: by
+    the reserve of the pressure `zap` of a crest on the edge; flat the strands are held by the ferrule, and the stroke comes off as before — by the corners) and the spot of
+    touch (`_landing_spot`).
+    The answer: the coming off of the strands by the crests (N, nr) — it narrows the trace of a crest to its axis (a crest comes off by the tip, and does not die away over
+    the whole width); the ends of the spot (they are laid by `_lay`); how far the brush is stopped under the pressure. (None, None, 0.0) — as they were."""
     comes_off = _comes_off(k_, with_, palette_knife, clean, W, p, share, fast, merged, None)
     if comes_off is None:
         if merged >= 1.0 and _comes_off(k_, with_, palette_knife, clean, W, p, share, fast, 0.0, None) is not None:
-            # Д1, строка 6 (долг 16): текучая краска слепила пряди на ребре — врозь они не сходят, но прижатый ворс
-            # лежит пятном касания, как и при `слита` чуть меньше 1: конец — пятно (овал по нажиму гребней), а не обрез пути
+   # D1, row 6 (debt 16): the fluid paint has stuck the strands on the edge — apart they do not come off, but the pressed pile
+   # lies as a spot of touch, as at `merged` a little below 1: the end — a spot (an oval by the pressure of the crests), and not a cut-off of the path
             return (np.ones((len(p), with_.nr)),) + _blot(with_, s, p, reserve, W, thick, flat, speed_smooth, merged / max(1.0 - flat, 1e-6) if flat < 1.0 else 0.0, even_const)
         return None, None, 0.0
     was, became = clamp(rec / _SOFTNESS, 0.0, 1.0), clamp((rec + 0.04 * (1.0 - comes_off[1][:, None]) - comes_off[0]) / (_SOFTNESS * comes_off[2][:, None]), 0.0, 1.0)
@@ -1322,11 +1322,11 @@ def _ends(k_, with_, s, p, rec, reserve, lies, W, thick, flat, speed_smooth, sha
 
 
 def _tail(k_, with_, p, p_r, rec, lies, W, thick, flat, speed_smooth, share, fast, merged, palette_knife, clean, dry, shod_g, touch_map, retains=None):
-    """П. 18б: хвост сходящего хода поверх концов п. 18 (`_тает`). Хвост тянется, пока кисть идёт: вставшую кисть
-    (`_ТОРЕЦ`) поднимают на месте, её конец — пятно и торец, как были; сорванная, текучая, узкая с острым кончиком
-    (п. 10) и сухая (п. 17: у неё хвост кладёт волосок) — как были. Хвост на ребре идёт долей `1 − плашмя`; у кисти плашмя (п. 18в,
-    `держит` — `_держит`) хвост — утоньшением плёнки (`_Плёнка`): гребни лежат до конца нажима. Ответ: сход прядей (N, nr), касание на укладке
-    (N, nr), `_Плёнка` — сколько краски отдаёт волосок — или None."""
+    """Item 18b: the tail of a passing stroke over the ends of item 18 (`_melts`). The tail stretches while the brush goes: a stopped brush
+    (`_END`) is lifted in place, its end — a spot and an end face, as they were; torn-off, fluid, narrow with a sharp tip
+    (item 10) and dry (item 17: there a hair lays the tail) — as they were. The tail on the edge goes by the share `1 − flat`; at a brush flat (item 18v,
+    `holds` — `_holds`) the tail — by the thinning of the film (`_Film`): the crests lay to the end of the pressure. The answer: the coming off of the strands (N, nr), the touch at the laying
+    (N, nr), `_Film` — how much paint a hair gives — or None."""
     comes_off = None if shod_g is None or dry else _comes_off(k_, with_, palette_knife, clean, W, p, share, fast, merged, None)
     force = 1.0 - _pointed(W, k_.point)
     if comes_off is None or force <= 0:
