@@ -1479,7 +1479,7 @@ class Canvas:
         if with_.journal is not None and getattr(self, 'journal', None) is not None:
             self.journal.rollback(with_.journal)
             r_ = self.__dict__.get('_frames')
-            if r_ is not None:                                   # К-3: рамки мазков, чьи строки откат снял
+            if r_ is not None:   # K-3: the frames of passes whose rows the rollback has taken away
                 for n_ in [n_ for n_ in r_ if isinstance(n_, int) and n_ > self.journal.line_count]:
                     del r_[n_]
         p_ = self._p_()
@@ -1488,18 +1488,18 @@ class Canvas:
         for k_, left, paint in with_.brushes:
             k_._left, k_._paint = copy.deepcopy(left), copy.deepcopy(paint)
         r_ = self.__dict__.get('_hand')
-        if r_ is not None:                                       # Рм: рука — как при снимке; журнал о ней не врёт
+        if r_ is not None:   # Rm: the hand — as at the snapshot; the journal does not lie about it
             r_.restore(getattr(with_, 'hand', None))
         self._snapshots = [r for r in self._snapshots if r() is not None and r().number <= with_.number]
 
     def __getstate__(self):
         self._border()
         d_ = dict(self.__dict__)
-        d_['_snapshots'] = []            # снимки — этого холста в этом процессе: в копию и в pickle не идут
-        d_['_cores'] = None            # очередь мазков и её процессы — тоже: копия заведёт свои
-        d_['_hints'] = None       # 5б: подсказки — этого холста в этом процессе
-        d_.pop('_supply_grain', None)  # М-9: запас высоты зерна — этого процесса, считается заново
-        if d_.get('journal') is not None:   # файл журнала — этого процесса: копия в другом процессе пишет мимо него
+        d_['_snapshots'] = []   # the snapshots — of this canvas in this process: they do not go into a copy or into a pickle
+        d_['_cores'] = None   # the queue of passes and its processes — too: a copy will start its own
+        d_['_hints'] = None   # 5b: the hints — of this canvas in this process
+        d_.pop('_supply_grain', None)   # M-9: the supply of the height of the grain — of this process, counted anew
+        if d_.get('journal') is not None:   # the file of the journal — of this process: a copy in another process writes past it
             d_['journal'], d_['_outside_journal'] = None, True
         return d_
 
@@ -1509,16 +1509,16 @@ class Canvas:
         memo[id(self)] = n_
         for k_, v in self.__dict__.items():
             setattr(n_, k_, [] if k_ == '_snapshots' else None if k_ in ('journal', '_cores', '_hints', '_supply_grain') else copy.deepcopy(v, memo))
-        if n_.__dict__.get('_core_count', 1) != 1:          # копия считает на ядрах, как и холст: её слои — в общей памяти
+        if n_.__dict__.get('_core_count', 1) != 1:   # the copy counts on the cores, like the canvas: its layers — in shared memory
             for with_ in n_._layers.values():
                 for field in Layer._ALL:
                     setattr(with_, field, _to_common(getattr(with_, field)))
         return n_
 
     def test(self, points, color=None, brush=None, region=None, light=True, **how):
-        """Пробный мазок с откатом: положить, снять картинку области (по умолчанию — изменённого прямоугольника),
-        вернуть холст как был. Кисть не пачкается (мазок идёт её копией). Ответ: (прямоугольник, картинка) —
-        картинка линейная float32 (`картинка`), None — если мазок холста не тронул."""
+        """A trial pass with a rollback: to lay it, to take the picture of the region (by default — of the changed rectangle),
+        to return the canvas as it was. The brush is not dirtied (the pass goes with a copy of it). The answer: (the rectangle, the picture) —
+        the picture linear float32 (`picture`), None — if the pass has not touched the canvas."""
         self._taken('test')
         if brush is None:
             raise ValueError('probe: no brush given')
@@ -1528,11 +1528,11 @@ class Canvas:
         p_ = self.rectangle_stroke(points, brush, seed, color=color, exactly=True, **how)
         if p_ is None:
             return None, None
-        self.__dict__['_quiet'] = self.__dict__.get('_quiet', 0) + 1     # 5б: проба молчит
-        with_ = self.snapshot()                  # 11б: копирует только то, что мазок тронет
+        self.__dict__['_quiet'] = self.__dict__.get('_quiet', 0) + 1   # 5b: the probe is silent
+        with_ = self.snapshot()   # 11b: it copies only what the pass will touch
         zh_ = getattr(self, 'journal', None)
         if zh_ is not None:
-            zh_.pause += 1                     # проба в журнал не идёт
+            zh_.pause += 1   # the probe does not go into the journal
         try:
             meas = self.stroke(points, color, brush.copy(), seed=seed, **how)
             if meas is None:
@@ -1545,7 +1545,7 @@ class Canvas:
             self.__dict__['_quiet'] -= 1
 
     def _region(self, region):
-        """Прямоугольник холста (x0, y0, x1, y1) -> срезы массивов (у участка — со сдвигом на его угол)."""
+        """A rectangle of the canvas (x0, y0, x1, y1) -> the slices of the arrays (at a section — shifted by its corner)."""
         if region is None:
             return slice(0, self.height), slice(0, self.width)
         x0, y0, x1, y1 = (int(round(v)) for v in region)
@@ -1553,45 +1553,45 @@ class Canvas:
         x0, y0 = min(max(x0, 0), self.width), min(max(y0, 0), self.height)
         return slice(y0, max(min(y1, self.height), y0)), slice(x0, max(min(x1, self.width), x0))
 
-    # ------------------------------------------------------------------ скотч-трафарет (Н-3)
+   # ------------------------------------------------------------------ adhesive tape, a stencil (N-3)
     @property
     def tapes(self):
-        """Н-3: ленты скотча, что лежат на холсте, по порядку (`кисть.скотч.Лента`: имя, маска, слой, высота_мм)."""
+        """N-3: the tapes of the adhesive tape that lie on the canvas, in order (`brush.tape.Band`: the name, the mask, the layer, height_mm)."""
         return list(self.__dict__.get('_bands', ()))
 
     def _tapes_for(self, layer):
         return [l_ for l_ in self.__dict__.get('_bands', ()) if l_.catches(layer)]
 
     def tape(self, mask, layer=None, name=None, height_mm=None, stage=None, subject=None, intention=None):
-        """Н-3: малярная лента там, где `маска` (bool H×W холста) истинна. Краска мазков поверх ленты ложится на ленту,
-        а не на холст и не на слой под ней; кромка — ступенька высоты ленты (0,1 мм — `высота_мм`), кисть идёт через неё
-        по рельефу, как через гребень сухой краски: с ленты сходит не обрывом, у кромки по холсту до дна достаёт по
-        нажиму и густоте. слой — None: лента на всех слоях; имя — лента только для мазков в этот слой (другие её не
-        видят). имя — имя ленты (`снять_скотч(имя)`); None — «лента N». Пока лента лежит, `картинка` под ней — цвет
-        грунта и краска на ленте; ход вдали от ленты считается на ядрах, ход, чья рамка задевает рамку ленты (с полем 6 px),
-        — в этом процессе, в свой черёд (Нт-3). В журнале — строка {"tape": …}. Ответ — лента."""
+        """N-3: a masking tape where `mask` (bool H×W of the canvas) is true. The paint of passes over the tape lies on the tape,
+        and not on the canvas and not on the layer under it; the edge — a step of the height of the tape (0.1 mm — `height_mm`), the brush goes through it
+        by the relief, as over a crest of dry paint: off the tape it does not come off as a break, at the edge over the canvas it reaches the bottom by the
+        pressure and the thickness. layer — None: the tape on all the layers; a name — the tape only for passes into this layer (the others do not
+        see it). name — the name of the tape (`remove_tape(name)`); None — "tape N". While the tape lies, `picture` under it — the colour
+        of the ground and the paint on the tape; a stroke far from the tape is counted on the cores, a stroke whose frame touches the frame of the tape (with a margin of 6 px),
+        — in this process, in its turn (Nt-3). In the journal — the row {"tape": …}. The answer — the tape."""
         from . import tape as S_
         if (self.x0, self.y0, self.width, self.height) != (0, 0, self.full_width, self.full_height):
-            raise ValueError('скотч: только на холсте целиком (не на участке и не в варианте)')
+            raise ValueError('tape: only on the whole canvas (not on a section and not in a variant)')
         mask = np.asarray(mask)
         if mask.shape != (self.height, self.width):
-            raise ValueError(f'скотч: маска {mask.shape} — нужна (высота, ширина) холста ({self.height}, {self.width})')
+            raise ValueError(f'tape: the mask {mask.shape} — (height, width) of the canvas is needed ({self.height}, {self.width})')
         mask = mask.astype(bool)
         if not mask.any():
             raise ValueError('tape: the mask is empty, the band has nowhere to go')
         if layer is not None and not isinstance(layer, str):
-            raise ValueError('скотч: слой — имя слоя или None (все слои)')
+            raise ValueError('tape: layer — the name of a layer or None (all the layers)')
         tapes = self.__dict__.setdefault('_bands', [])
         if name is None:
             n = len(tapes) + 1
-            while any(l_.name == f'лента {n}' for l_ in tapes):
+            while any(l_.name == f'tape {n}' for l_ in tapes):
                 n += 1
-            name = f'лента {n}'
+            name = f'tape {n}'
         if any(l_.name == str(name) for l_ in tapes):
-            raise ValueError(f'скотч: лента «{name}» уже лежит (ленты: {", ".join(l_.name for l_ in tapes)})')
+            raise ValueError(f'tape: the tape "{name}" already lies (the tapes: {", ".join(l_.name for l_ in tapes)})')
         height_mm = S_.HEIGHT_MM if height_mm is None else float(height_mm)
         if not 0.0 < height_mm <= 1.0:
-            raise ValueError('скотч: высота_мм — от 0 до 1 мм (малярная лента — 0,1)')
+            raise ValueError('tape: height_mm — from 0 to 1 mm (a masking tape — 0.1)')
         self._border(writing=True)
         zh_ = self._writes()
         if zh_ is not None:
@@ -1608,15 +1608,15 @@ class Canvas:
         tapes.append(l_)
         p_ = self._p_()
         if p_ is not None:
-            p_.tape_band(self, l_.name, mask)          # С22: кромка ленты — в fact «прямота»
+            p_.tape_band(self, l_.name, mask)   # S22: the edge of the tape — into the fact "straightness"
         return l_
 
     def remove_tape(self, name=None, stage=None, subject=None, intention=None):
-        """Н-3: снять ленту `имя` (None — все, сверху вниз): краска на ней уходит с ней; под ней — что было до неё, бит в
-        бит; за кромкой — краска как легла. У кромки — физика: текучая краска (разбавитель, `ровно`), лёгшая у кромки,
-        затекла под ленту на доли мм (глубже с нажимом), густая — нет; сырой пастоз, лёгший через кромку, рвётся (часть
-        тела у кромки уходит с лентой), сухой (`подсушить`) режется ровно. Лента под другой лентой — ValueError: сперва
-        верхнюю. В журнале — строка {"untape": …}. Ответ — {имя: {'bleed': px, 'break': px}}."""
+        """N-3: to take the tape `name` away (None — all, from the top down): the paint on it goes with it; under it — what was there before it, bit for
+        bit; beyond the edge — the paint as it lay. At the edge — physics: fluid paint (the thinner, `even_const`) that has landed at the edge
+        has crept under the tape by fractions of a mm (deeper with pressure), a thick one — no; the wet impasto that has landed across the edge breaks (a part
+        of the body at the edge goes with the tape), the dry one (`dry_out`) is cut evenly. A tape under another tape — ValueError: first
+        the upper one. In the journal — the row {"untape": …}. The answer — {name: {'bleed': px, 'break': px}}."""
         from . import tape as S_
         if (self.x0, self.y0, self.width, self.height) != (0, 0, self.full_width, self.full_height):
             raise ValueError('снять_скотч: только на холсте целиком (не на участке и не в варианте)')
