@@ -1602,8 +1602,8 @@ def _along(offset, drags, ferrule, limit):
 
 
 def _along_hair(lag, fin, drags, ferrule, limit):
-    """Насколько кончики лежат впереди кисти вдоль ворса (N, len(отст)), px: отставание пряди (`тащит` — (N,), с
-    наклоном кисти) и место кончика; густая краска у кисти плашмя держит пряди обоймой — не дальше `предел`."""
+    """How far the tips lie ahead of the brush along the pile (N, len(torn)), px: the lag of a strand (`tows` — (N,), with the
+    tilt of the brush) and the place of the tip; thick paint at a brush flat holds the strands by the ferrule — not farther than `limit`."""
     vd = lag[None, :] * drags[:, None] + fin[None, :]
     if ferrule > 0:
         vd = vd + (limit * np.tanh(vd / limit) - vd) * ferrule
@@ -1611,9 +1611,9 @@ def _along_hair(lag, fin, drags, ferrule, limit):
 
 
 def _ahead(k_, with_, path, p, W, flat, thick, palette_knife, speed_smooth):
-    """К8б: насколько кончик гребня лежит впереди кисти вдоль хода (N, nr), px, — тем же счётом, что `на_холст` в
-    `уложить` (отставание пряди набирается на первой ширине пути от касания), без остановки в конце: посадке нужен
-    только вход. Ответ: это и сколько кисть уже тащат (N,), 0…1."""
+    """K8b: how far the tip of a crest lies ahead of the brush along the stroke (N, nr), px, — by the same count as `on_canvas` in
+    `put_stroke` (the lag of a strand is gathered over the first width of the path from the touch), without the stop at the end: the landing needs
+    only the entry. The answer: this and how far the brush is already dragged (N,), 0…1."""
     touched_at = path['s'][int(np.argmax(p > 0.02))]
     drags = (1.0 - np.exp(-np.maximum(path['s'] - touched_at, 0.0) / W)) * _stood(k_, palette_knife, flat, speed_smooth)
     ferrule = 0.0 if (palette_knife or k_.shape == 'round_') else flat * thick
@@ -1622,26 +1622,26 @@ def _ahead(k_, with_, path, p, W, flat, thick, palette_knife, speed_smooth):
 
 
 def _lay(end_points, with_, s, offset, drags, ferrule, limit):
-    """П. 18: пятно касания (`_пятно`) на холсте. Кончики прядей отстают от кисти вдоль хода (`отст_г`, `тащит`), и
-    место гребня на холсте — не место кисти на пути: кромка пятна меряется от первой и последней точки пути по
-    холсту, туда, где лёг кончик. Ответ: лежит ли гребень (N, nr) и место на кисти (N, nm); (None, None) — концы как были."""
+    """Item 18: the spot of touch (`_blot`) on the canvas. The tips of the strands lag behind the brush along the stroke (`lags_r`, `tows`), and
+    the place of a crest on the canvas is not the place of the brush on the path: the edge of the spot is measured from the first and the last point of the path by the
+    canvas, to where the tip has lain. The answer: whether the crest lies (N, nr) and the place on the brush (N, nm); (None, None) — the ends as they were."""
     if end_points is None:
         return None, None
     vd = _along(offset, drags, ferrule, limit)
     lies, lezhit_m = np.ones(vd.shape), np.ones((len(s), len(with_.u)))
     for end, s0, lags, along_spot in (q[:4] for q in end_points):
-        for komu, lag, back_idx in ((lies, lags, -vd), (lezhit_m, along_spot, -vd[:, with_.ridge_center])):   # вд — вперёд по ходу, у отставшей пряди меньше нуля
+        for komu, lag, back_idx in ((lies, lags, -vd), (lezhit_m, along_spot, -vd[:, with_.ridge_center])):   # vd — forward along the stroke, at a lagging strand it is less than zero
             z = clamp((((s - s0)[:, None] - back_idx) if end == 0 else ((s0 - s)[:, None] + back_idx)) / 1.5 - lag[None, :] / 1.5 + 0.5, 0.0, 1.0)
             komu *= z * z * (3.0 - 2.0 * z)
     return lies, lezhit_m
 
 
 def _bulge(s, p, speed_smooth, W, thick):
-    """П. 18: наплыв на остановке. Гружёная кисть гонит перед собой валик краски, выжатой из ворса; когда её
-    останавливают (скорость руки в конце хода ниже `_ТОРЕЦ[0]` — так кончается «остановка»), валик остаётся там, где
-    кисть встала: на длине `_НАПЛЫВ[1]` ширины у конца краски больше, чем в теле, и лежит она по пятну касания
-    (`_пятно`). Валик набран всем ходом, а не кончиком: он не беднеет вместе с каплей. Тонкая краска валика не держит.
-    Ответ: сколько толщин полной плёнки ложится сверх следа (N,)."""
+    """Item 18: the overflow at the stop. A loaded brush drives before itself a roll of paint squeezed out of the pile; when it is
+    stopped (the speed of the hand at the end of the stroke below `_END[0]` — that is how a "stop" ends), the roll stays where
+    the brush has stood: over the length `_NAPLYV[1]` of the width at the end there is more paint than in the body, and it lies over the spot of touch
+    (`_blot`). The roll is gathered by the whole stroke, and not by the tip: it does not grow poor together with the drop. Thin paint does not hold a roll.
+    The answer: how many thicknesses of the full film lie above the trace (N,)."""
     if thick <= 0 or speed_smooth[-1] >= CH_._END[0]:
         return np.zeros(len(p))
     exists = np.nonzero(p > 0.02)[0]
@@ -1650,28 +1650,28 @@ def _bulge(s, p, speed_smooth, W, thick):
 
 
 def _shut(rim, window, flank):
-    """Д1, строка 4: жгут валика — сплошной по наружному краю следа: щель в крайней пряди короче окна (2·`окно` + 1
-    шагов пути, `_ВАЛИК[10]` ширины кисти) он перекрывает по её штрихам, а не ныряет в каждую. Кромка «замкнута» вдоль
-    хода: самое наружное в окне, потом самое внутреннее в окне; где след сужается надолго (поднятая прядь, скруглённая
-    остановка, сход), замкнутая кромка — сама кромка, жгут за след не выходит. `кромка` — номер крайней выборки по
-    рядам пути (у ряда без следа — середина кисти), `бок` — 0 или 1."""
-    e_ = rim * (1 if flank == 0 else -1)                                                  # меньше — наружу
+    """D1, row 4: the plait of the roll — solid along the outer edge of the trace: a slit in the outermost strand shorter than the window (2·`window` + 1
+    steps of the path, `_ROLLER[10]` of the width of the brush) it covers over its dashes, and does not dive into every one. The edge is "closed" along
+    the stroke: the outermost in the window, then the innermost in the window; where the trace narrows for long (a lifted strand, a rounded
+    stop, the coming off), the closed edge — the edge itself, the plait does not go past the trace. `rim` — the number of the outermost sample by the
+    rows of the path (at a row without a trace — the middle of the brush), `flank` — 0 or 1."""
+    e_ = rim * (1 if flank == 0 else -1)   # less — outwards
     for f in (np.min, np.max):
         e_ = f(np.lib.stride_tricks.sliding_window_view(cover(e_, window, edge=True), 2 * window + 1), axis=1)
     return e_ * (1.0 if flank == 0 else -1.0)
 
 
 def _roller_sides(D, with_, k_, p, width_share, Out, Hg, uneven, i0, i1, f0, f1, ds, W, thick, no):
-    """П. 19: валик по бокам. Прижатая гружёная кисть выдавливает краску из-под ворса к краям; она ложится гребнем у
-    кромки следа с обеих сторон: крутой склон наружу, пологий — к телу (п. 19а: вал шириной ~0,12 ширины кисти, вершина у самой кромки). Краска берётся из тела: сколько легло в гребни,
-    столько не легло под ворсом (`D` — краска по выборкам профиля, (N, nm); сумма та же). Доля — с густотой и нажимом (`_ВАЛИК[1..2]`: выше 0,6 — там же, где густая кисть кладёт слой тоньше, `слой_от_нажима`; лёгкая рука и сход не выдавливают), у
-    пустеющей кисти сходит на нет; тонкая краска (густо = 0) гребня не держит. У каждого бока своя доля — по запасу его
-    крайней пряди (`борозда.неровный_запас`); выдавленное ложится не там же, а на длине `_ВАЛИК[3]` ширины хода: гребень
-    идёт то выше, то ниже и не по линейке — по кромке следа, какой она легла (поджатая прядь, рваный край, сход).
-    Случайных чисел нет. Узкая с острым кончиком, круглая, мастихин, а с `нет` — мягкая, вытертая, сухая, скупо
-    набранная, не кроющая и текучая — как были (тот же массив)."""
+    """Item 19: the roll along the sides. A pressed loaded brush squeezes paint out of the pile to the edges; it lies as a crest at the
+    edge of the trace on both sides: a steep slope outwards, a gentle one — to the body (item 19a: a roll about 0.12 of the width of the brush wide, the top at the edge itself). The paint is taken from the body: as much as has landed in the crests,
+    so much has not landed under the pile (`D` — the paint by the samples of the profile, (N, nm); the sum is the same). The share — with the thickness and the pressure (`_ROLLER[1..2]`: above 0.6 — in the same place where a thick brush lays a thinner layer, `layer_from_pressure`; a light hand and the coming off do not squeeze), at
+    an emptying brush it dies away; thin paint (thick = 0) holds no crest. Every side has its own share — by the reserve of its
+    outermost strand (`groove.uneven_supply`); what is squeezed out does not lie in the same place but over the length `_ROLLER[3]` of the width of the stroke: the crest
+    goes now higher, now lower and not by a ruler — by the edge of the trace as it has landed (a pressed-in strand, a ragged edge, the coming off).
+    There are no random numbers. A narrow one with a sharp tip, a round one, a palette knife, and with `no` — a soft one, a wiped one, a dry one, a sparingly
+    loaded one, a non-covering one and a fluid one — as they were (the same array)."""
     V_ = CH_._ROLLER
-    force = 0.0 if no or k_.shape != 'flat' else thick * (1.0 - _pointed(W, k_.point)) * V_[0] * float(clamp((100.0 / W) ** 0.5, 1.0, 1.12))   # выдавливает кромка ворса: у узкой кисти её доля больше (п. 19а: ненамного — тело не тоньше 0,7 прежнего)
+    force = 0.0 if no or k_.shape != 'flat' else thick * (1.0 - _pointed(W, k_.point)) * V_[0] * float(clamp((100.0 / W) ** 0.5, 1.0, 1.12))   # the edge of the pile squeezes it out: at a narrow brush its share is bigger (item 19a: not by much — the body is not thinner than 0.7 of the former)
     if force <= 0 or with_.nm < 8 or with_.nr < 3:
         return D
     full_share = clamp(((Out / Hg[None, :]).mean(axis=1) - V_[8]) / V_[9], 0.0, 1.0)
@@ -1680,46 +1680,46 @@ def _roller_sides(D, with_, k_, p, width_share, Out, Hg, uneven, i0, i1, f0, f1,
     live = (row > 0) & (presses > 0)
     if not live.any():
         return D
-    threshold, m = (0.25 * row / np.maximum(np.count_nonzero(D, axis=1), 1))[:, None], with_.nm // 2                                   # кромка следа — крайняя выборка, где краски не меньше четверти средней по ряду; ищется от своего бока до середины
+    threshold, m = (0.25 * row / np.maximum(np.count_nonzero(D, axis=1), 1))[:, None], with_.nm // 2   # the edge of the trace — the outermost sample where the paint is not less than a quarter of the mean over the row; it is looked for from its own side to the middle
     rim = np.argmax(D[:, :m] > threshold, axis=1), with_.nm - 1 - np.argmax(D[:, :with_.nm - m - 1:-1] > threshold, axis=1)
-    step = (W / with_.nm) * width_share                                                              # px между выборками (N,)
+    step = (W / with_.nm) * width_share   # px between the samples (N,)
     n = max(int(round(V_[3] * W / ds)), 1)
     kernel = np.hanning(n + 2)[1:-1]; kernel = kernel / kernel.sum()
-    body = 0.25 * float(np.median((row / np.maximum(np.count_nonzero(D, axis=1), 1))[live]))               # Д1, строка 4: кромка для замыкания — где краски не меньше четверти средней по телу хода: тающий ряд (скруглённая остановка, сход) наружу её не выносит
+    body = 0.25 * float(np.median((row / np.maximum(np.count_nonzero(D, axis=1), 1))[live]))   # D1, row 4: the edge for the closing — where the paint is not less than a quarter of the mean over the body of the stroke: a dying row (a rounded stop, the coming off) does not carry it outwards
     kromka_t, full_level = (np.argmax(D[:, :m] > body, axis=1), with_.nm - 1 - np.argmax(D[:, :with_.nm - m - 1:-1] > body, axis=1)), ((D[:, :m] > body).any(axis=1), (D[:, with_.nm - m:] > body).any(axis=1))
-    okno_kr = max(int(round(0.5 * V_[10] * W / ds)), 1) if V_[10] > 0 else None                                   # Д1, строка 4: полуокно замыкания кромки, в шагах пути
+    okno_kr = max(int(round(0.5 * V_[10] * W / ds)), 1) if V_[10] > 0 else None   # D1, row 4: the half-window of the closing of the edge, in steps of the path
     spot, steep_val, breadth = max(V_[5] * W, 1.0), max(V_[6] * W, 0.6), max(V_[7] * W, 1.0)
-    zh_ = np.nonzero(live)[0]                                                               # гребень считается только в полосе у кромки: дальше 3 его ширин краски нет
-    k = np.arange(-1, min(int(np.ceil((spot + 3.0 * breadth) / (0.5 * W / with_.nm))) + 2, with_.nm))[None, :]   # с запасом на собранный ворс; от хода не зависит
+    zh_ = np.nonzero(live)[0]   # the crest is counted only in the band at the edge: farther than 3 of its widths there is no paint
+    k = np.arange(-1, min(int(np.ceil((spot + 3.0 * breadth) / (0.5 * W / with_.nm))) + 2, with_.nm))[None, :]   # with a margin for the gathered pile; it does not depend on the stroke
     share, ridges = np.zeros(len(p)), []
     for flank, gr in ((0, 0), (1, with_.nr - 1)):
         supply = uneven[:, gr] / max(float(uneven[:, gr].mean()), 1e-6)
         supply = clamp(supply[i0] * f0[:, 0] + supply[i1] * f1[:, 0], 0.0, 2.0) ** V_[4]
-        part = 0.5 * force * presses * supply * live                                         # доля краски ряда — в этот бок: сколько легло в гребень, столько не легло под ворсом
+        part = 0.5 * force * presses * supply * live   # the share of the paint of a row — into this side: as much as has landed in the crest, so much has not landed under the pile
         share += part
-        lay = np.convolve(part * row, kernel)                                            # выдавленное ложится позади, на длине памяти гребня
+        lay = np.convolve(part * row, kernel)   # what is squeezed out lies behind, over the length of the memory of the crest
         lay, behind_end = lay[:len(p)][zh_], float(lay[len(p):].sum())
-        lay[-min(len(zh_), n):] += behind_end / min(len(zh_), n)                             # что кисть не успела оставить, остаётся у конца следа
-        # гребень — валик краски вдоль бока: за каждым зубцом рваной кромки он не прыгает, идёт по ней плавно
+        lay[-min(len(zh_), n):] += behind_end / min(len(zh_), n)   # what the brush has not had time to leave stays at the end of the trace
+   # the crest — a roll of paint along the side: after every tooth of a ragged edge it does not jump, it goes along it smoothly
         e_ = rim[flank] if okno_kr is None else _shut(np.where(live & full_level[flank], kromka_t[flank], m if flank == 0 else with_.nm - 1 - m), okno_kr, flank)
         kr = (np.convolve(e_ * live, kernel, 'same') / np.maximum(np.convolve(live * 1.0, kernel, 'same'), 1e-9))[zh_]
-        jj = (np.floor(kr).astype(np.intp)[:, None] + k) if flank == 0 else (np.ceil(kr).astype(np.intp)[:, None] - k)   # выборки от кромки внутрь (ж, K)
+        jj = (np.floor(kr).astype(np.intp)[:, None] + k) if flank == 0 else (np.ceil(kr).astype(np.intp)[:, None] - k)   # the samples from the edge inwards (well, K)
         d = ((jj - kr[:, None]) if flank == 0 else (kr[:, None] - jj)) * step[zh_, None] - spot
         good = (jj >= 0) & (jj < with_.nm)
         jj = np.where(good, jj, 0)
-        # за каждым зубцом рваной кромки гребень не прыгает; с `_ВАЛИК[10]` (Д1, строка 4) он ложится и в щель крайней
-        # пряди, а крайняя выборка берёт его той долей, какой её полоса лежит внутри кромки
+   # after every tooth of the ragged edge the crest does not jump; with `_ROLLER[10]` (D1, row 4) it lies also into the slit of the outermost
+   # strand, and the outermost sample takes it by the share by which its band lies inside the edge
         edge = (d > -spot - 0.5 * step[zh_, None]) * (D[zh_[:, None], jj] > 0) if okno_kr is None else clamp((d + spot) / step[zh_, None] + 1.0, 0.0, 1.0)
         weight = np.where(d < 0, np.exp(-(d / steep_val) ** 2), np.exp(-(d / breadth) ** 2)) * edge * good
         ridges.append((jj, weight * (lay / np.maximum(weight.sum(axis=1), 1e-9))[:, None]))
     D *= (1.0 - np.minimum(share, 0.5))[:, None]
     for jj, ridge_center in ridges:
-        np.add.at(D, (zh_[:, None], jj), ridge_center)                                          # вне следа вес — ноль, а место у них общее: складывать, не присваивать
+        np.add.at(D, (zh_[:, None], jj), ridge_center)   # outside the trace the weight is zero, and their place is common: to add, not to assign
     return D
 
 
 def _window(a, ri, rj):
-    """Среднее по прямоугольнику (2ri+1)×(2rj+1) через накопленные суммы. За краем — ноль."""
+    """The mean over a rectangle (2ri+1)×(2rj+1) through the accumulated sums. Beyond the edge — zero."""
     if ri > 0:
         k = 2 * ri + 1
         c = np.cumsum(cover(a, ((ri + 1, ri), (0, 0))), axis=0)
@@ -1732,10 +1732,10 @@ def _window(a, ri, rj):
 
 
 def _column(V, x, y, W):
-    """П. 21: во сколько толщин тела (`_тело`, в квадрате конца хода с полем; x, y — где кончилось тело следа) стоит
-    самое высокое место свежей плёнки мазка. Порог «есть ли ком» — `_КОМ[9]`."""
+    """Item 21: how many thicknesses of the body (`_body`, in the square of the end of the stroke with a margin; x, y — where the body of the trace has ended) the
+    highest place of the fresh film of a pass stands at. The threshold "is there a clot" — `_COM[9]`."""
     r = int(np.ceil(1.5 * CH_._COM[5] * W))
-    p_ = V[max(int(y) - r, 0):int(y) + r + 2:2, max(int(x) - r, 0):int(x) + r + 2:2]                      # через пиксель: это только порог
+    p_ = V[max(int(y) - r, 0):int(y) + r + 2:2, max(int(x) - r, 0):int(x) + r + 2:2]   # every other pixel: this is only the threshold
     p_ = p_[p_ > 0.0]
     return float(V.max() / _body(p_)) if len(p_) else 0.0
 
