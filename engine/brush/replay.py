@@ -1,74 +1,74 @@
-"""Повтор журнала мазков:
+"""Replay of a journal of passes:
 
-    python -m кисть.повтор журнал.jsonl --out лист.png
+    python -m brush.replay journal.jsonl --out sheet.png
 
-Строка журнала — JSON:
-    {"layer": "земля", "size": 7.8, "color": [138, 158, 128], "ctrl": [[x, y], ...], "opacity": 1.0}
-По ctrl строится путь с нажимом «вход — тело — сход». Необязательные поля строки:
-"colors" — несколько красок на кисти: [[r, g, b, доля], ...] или [[[r, g, b], доля], ...] (вместо "color");
-"layout" — раскладка красок: "bands", "row", "mix", "tip", "mixed_in" (Нт-5: смесь красок на кисти); "load" — нагрузка: "wipe", "usual",
-"impasto_" или число; "wipe": true — вытереть кисть перед мазком (иначе она несёт подобранное прошлым
-мазком той же кистью); "end" — конец мазка: "lift", "break_off", "stop_", "smudge_"; "mix_below": true —
-мешать и с сырой краской слоёв ниже; "level" — 0–1: кроющая краска текучая — за ворсом смыкается в ровный слой без борозд, а с лежащим встык или внахлёст сырым ходом своего слоя срастается без щели (п. 15, К4: шов двух текучих ходов решается целиком — встык и внахлёст смыкается по всей длине, зазор, оставленный рукой, остаётся зазором; с ходом без "level" не смыкается; кромка у грунта как легла; К7: набор "colors" полосами с "level" — плёнка ровная, полосы красок раздельны, граница 1–3 px); "ridges" — 0–1: кисть с краской лёгкой рукой кладёт на гребни лежащей краски, ложбины пропускает (п. 13); "reserve" — сухой срыв (п. 17): на сколько ширин кисти хватает краски, больше нуля — ход начинается плотно и рвётся островами; "touch" — касание плоской кисти: 1 — плашмя, 0 — на ребре; "seed", "preset" (имя из папки пресетов или путь к .json),
-"paint" — вид краски: "opaque" (так без поля), "semi_opaque", "transparent", "glazing_" (мутность 0) или мутность 0–1;
-"pressure" (нажим тела 0–1), "dry" (подсушить на столько перед мазком);
-"pressure_along" — нажим по ходу: [[доля пути 0–1, множитель ≥ 0], ...], доли строго по возрастанию; нажим точек
-пути (после "end"/"pressure") множится на профиль по доле пройденного пути, между узлами по прямой
-(`кисть.нажим_вдоль`, тот же счёт, что у анализатора); null — как без поля; множитель 0 — кисть над холстом:
-следа и набора нет, после него кисть входит заново (`кисть.участки_касания`, 11ж);
-с полем нажим ведёт рука (К8.1): плоская кисть плашмя касается шириной по самому нажиму — слабо поставленная садится
-серединой обоймы и раскрывается до всей ширины к нажиму 0,55 (`Холст.мазок(…, нажим_руки=True)`); без поля — как было;
-"hand": false при поле — нажим не ведёт рука (Нт-2: так журнал пишет ход `нажим_вдоль(…)` опорными точками, когда
-`Холст.мазок` звали без `нажим_руки=True`); "hand": true — ведёт рука и без поля;
-"tool" — снятие сырой краски по ходу (К8.4), строка краски не кладёт: "rag" (комок ткани в "size" px: тонкий тон и
-полосы нитей и складок вдоль хода) или "scraper" (кромка "size" px поперёк хода: до грунта, валик за концами кромки,
-комок на подъёме), или "stylus" (К-14а: круглый твёрдый конец поперечником "size" px процарапывает борозду — сырое
-раздвинуто в валики у боков, объём тот же; с нажима 0,8 — до сухого или грунта, слабее — борозда в краске; сида не
-берёт); путь и нажим — как у мазка, "layer" — только этот слой; сухое не трогает (`Холст.снять`);
-"knife" (М-3, `Холст.прижать`) — кромка "size" px плашмя срезает высохшее и сырое выше плоскости лезвия; "depth" — мм,
-глубже стольких под самой высокой точкой под ножом лезвие за ход не садится (без поля — глубину ведёт нажим);
-"medium" — 0–1 (Г-1): краска с разбавителем — тоньше, прозрачнее, течёт (борозды смыкаются и у не кроющей), сухой срыв
-"reserve" тянется дольше; с "load": "dry" и 0 — ошибка журнала; без поля — густая, как было;
-"fibers" — 0–1 (К6), только с "load": "dry" (с другой нагрузкой — ошибка журнала): ворс полупустой кисти расчёсан — тело хода плотное, край рвётся волокнами
-вдоль хода, просветы длинные по ходу; без поля — как было (клочки);
-"load_along" — отдача краски по ходу (К5), только у мягкой кисти: [[доля пути 0–1, множитель 0–1], ...], доли строго по
-возрастанию, между узлами по прямой; рука отпускает кисть — след той же ширины и с той же каймой, плёнка тоньше во столько
-раз (тон сходит по ходу без смены нажима и ширины; отпущенная кисть краску не тратит и сырое не снимает); с полем, хоть с единицей, плёнка ложится на путь волоска
-(на дуге внутренний бок следа не толще наружного), наплыв остановки и ком идут за отдачей — ход по кругу и спиралью тоже; null — как без поля; у щетины
-и вместе с отрывом кисти ("pressure_along" с множителем 0) — ошибка с номером строки;
-"entry" — длина входа нажима, px журнала; "angle" — у тычка из одной точки направление кисти, градусы от оси x (11ж).
-Кисть в руке по ходу (К1) — поля в форме "pressure_along": [[доля пути 0–1, градусы], ...], доли строго по возрастанию,
-между узлами по прямой, null — как без поля; единицы — градусы везде:
-"rotation_along" — поворот кисти в пальцах от направления хода: 0 — кисть поперёк хода (широкой стороной), 90 — ребром
-вдоль хода; угол держится от хода и на дуге; "tilt_along" — наклон ручки, 0–85 (0 — отвесно): пряди тянутся за кистью
-дальше (закон ядра, `укладка`, вдоль_к); "azimuth_along" — куда наклонена ручка, от направления хода (0 — пряди тянутся
-назад по ходу, как без поля). Перевод в столбцы ядра (x, y, нажим, dt, наклон °, азимут рад, поворот ° от оси x) —
-`углы_вдоль`; у тычка из одной точки хода нет — там "angle", поля по ходу не действуют. Хоть одно поле есть — у кисти
-поворот держит рука: доворота плоской кисти за ходом с отставанием нет (у "rotation_along" без поля — 0 по всему ходу).
-Кисть одна на каждую пару «пресет, размер»: её грязь переходит из мазка в мазок, пока нет "wipe". Строка {"canvas": [ширина, высота], "ground": [r, g, b]} задаёт холст
-(если стоит до первого мазка), строка {"dry": 0.5} — подсушить всё, {"set": 0.5} — дать схватиться, {"wet": 1.0} —
-размочить сухое (М-3, `Холст.размочить`);
-у всех можно "layer" и "area": [x0, y0, x1, y1] (координаты журнала: множится на масштаб). Строка {"tape": имя, "shape": [в, ш],
-"mask": …} — лента скотча (Н-3, `Холст.скотч`; маска — zlib(packbits) в base64, у масштаба — ближайшим пикселем; "layer",
-"height" мм), {"untape": имя или null} — снять её (`Холст.снять_скотч`). "set" в строке мазка — схватить всё перед мазком.
-Сырые точки пути (К2) — "points": [[x, y, нажим, dt, наклон, азимут, поворот], …] вместо "ctrl": путь как есть — ломаная
-по самим точкам (угол остаётся углом), нажим и углы между точками по прямой, входа, схода и нажима по умолчанию нет.
-Столбцов — от трёх (x, y, нажим 0–1), у всех точек поровну: dt — мс на шаг от прошлой точки в px журнала (нет или
-null — 1 мс на px), наклон ручки — градусы 0–85, азимут — куда наклонена ручка, градусы от направления хода (0 — пряди тянутся назад
-по ходу, как без столбца), поворот — градусы на холсте от оси x, как "angle" (направление кисти, широкая сторона
-поперёк него; между точками — кратчайшей дугой; без столбца плоская кисть доворачивается за ходом сама). Одна точка — тычок; точка, повторённая на месте, — стояние. "ctrl", "end", "entry", "pressure", "angle"
-при "points" — ошибка с номером строки; "pressure_along" множит нажим точек, поле К1 заменяет свой столбец (остальные —
-как дала рука). В Python то же — `Холст.мазок(точки_журнала(points, масштаб, кисть.отставание · ширина), …)`; свои точки ядра ломаной — `Холст.мазок(точки, …, ломаная=True)`.
-Дорисовка (К3): `--save лист.npz` пишет всё, от чего зависит следующий мазок, — холст, кисти (точная ширина и грязь каждой), масштаб, сид, пресет и
-номер последней положенной строки; `--from лист.npz [--start N]` берёт это состояние и кладёт строки журнала с номера N
-(номер строки файла, как в сообщениях об ошибке; без `--start` — со строки после сохранённой). Журнал в два захода —
-те же пиксели и тот же `.npz`, что журнал целиком. В Python — `загрузить_состояние`, `повторить(…, состояние=, начало=)`,
-`сохранить_состояние`.
-Контрольные точки (1г): без `--from` повтор пишет состояние в папку `<имя --out>.точки/` (`--checkpoints`) перед
-пометкой нового этапа, раз в `--every-sec` секунд (300), каждые `--every` мазков и в конце; печатает ход и сколько
-осталось. `--resume` — с ближайшей точки, по которую журнал не менялся (после обрыва и после правки строки), итог бит в
-бит как с начала. В папке — последняя точка каждого этапа и до 12 промежуточных лесенкой (у конца журнала гуще),
-не больше `--checkpoints-max` ГБ (2); лишнее уходит само (сначала промежуточные, дальние от конца), строкой в stderr; `--save` — жёсткая ссылка на точку конца. В Python — `собрать`."""
+A row of the journal is JSON:
+    {"layer": "ground", "size": 7.8, "color": [138, 158, 128], "ctrl": [[x, y], ...], "opacity": 1.0}
+From ctrl a path is built with the pressure 'entry — body — exit'. Optional fields of a row:
+"colors" — several paints on the brush: [[r, g, b, share], ...] or [[[r, g, b], share], ...] (instead of "color");
+"layout" — the layout of the paints: "bands", "row", "mix", "tip", "mixed_in" (Nt-5: a mixture of paints on the brush); "load" — the load: "wipe", "usual",
+"impasto_" or a number; "wipe": true — to wipe the brush before the pass (otherwise it carries what it has picked up with the previous
+pass of the same brush); "end" — the end of the pass: "lift", "break_off", "stop_", "smudge_"; "mix_below": true —
+to mix with the wet paint of the layers below too; "level" — 0–1: the covering paint is fluid — behind the pile it closes into an even layer without grooves, and with the laid wet paint of its own layer, edge to edge or overlapping, it merges without a slit (item 15, K4: the seam of two fluid passes is decided whole — edge to edge and overlapping it closes over the whole length, the gap left by the hand stays a gap; with a pass without "level" it does not close; the rim at the priming as it has lain; K7: the loading of "colors" in bands with "level" — the film is even, the bands of paints separate, the border 1–3 px); "ridges" — 0–1: a brush with paint, with a light hand, lays onto the crests of the laid paint and skips the hollows (item 13); "reserve" — a dry break-off (item 17): over how many widths of the brush the paint lasts, above zero — the pass begins dense and tears into islands; "touch" — the touch of a flat brush: 1 — flat, 0 — on the edge; "seed", "preset" (a name from the presets folder or a path to a .json),
+"paint" — the kind of paint: "opaque" (so without the field), "semi_opaque", "transparent", "glazing_" (a cloudiness of 0) or a cloudiness of 0–1;
+"pressure" (the pressure of the body 0–1), "dry" (to dry it out this much before the pass);
+"pressure_along" — the pressure along the pass: [[share of the path 0–1, multiplier ≥ 0], ...], the shares strictly ascending; the pressure of the points
+of the path (after "end"/"pressure") is multiplied by the profile over the share of the path gone, between the knots by the straight
+(`brush.path.pressure_along`, the same count as at the analyser); null — as without the field; a multiplier of 0 — the brush above the canvas:
+there is no track and no load, and after it the brush enters anew (`brush.path.sections_touches`, 11zh);
+with the field the hand drives the pressure (K8.1): a flat brush laid flat touches with the width by the very pressure — set weakly it sits down
+with the middle of the ferrule and opens up to the whole width by a pressure of 0.55 (`Canvas.stroke(…, pressure_hand=True)`); without the field — as it was;
+"hand": false with the field — the hand does not drive the pressure (Nt-2: so the journal writes the pass of `pressure_along(…)` with the control points, when
+`Canvas.stroke` was called without `pressure_hand=True`); "hand": true — the hand drives it without the field too;
+"tool" — the removal of wet paint along the pass (K8.4), the row lays no paint: "rag" (a clump of cloth "size" px: a thin tone and
+the bands of threads and folds along the pass) or "scraper" (an edge "size" px across the pass: down to the priming, a roll behind the ends of the edge,
+a clump on the lift), or "stylus" (K-14a: a round hard end of a diameter of "size" px scratches a groove — the wet is
+pushed apart into rolls at the sides, the volume is the same; from a pressure of 0.8 — down to the dry or the priming, weaker — a groove in the paint; it takes no
+seed); the path and the pressure — as at a pass, "layer" — this layer only; it does not touch the dry (`Canvas.remove`);
+"knife" (M-3, `Canvas.press`) — an edge "size" px flat cuts away the dried and the wet above the plane of the blade; "depth" — mm,
+deeper than this under the highest point under the knife the blade does not sit down over the pass (without the field — the pressure drives the depth);
+"medium" — 0–1 (G-1): paint with a thinner — thinner, more transparent, it flows (the grooves close up at a non-covering one too), the dry break-off
+"reserve" stretches longer; with "load": "dry" and 0 — an error of the journal; without the field — thick, as it was;
+"fibers" — 0–1 (K6), only with "load": "dry" (with another load — an error of the journal): the pile of a half-empty brush is combed out — the body of the pass is dense, the edge tears into fibres
+along the pass, the gaps long along the pass; without the field — as it was (clots);
+"load_along" — the giving of paint along the pass (K5), only at a soft brush: [[share of the path 0–1, multiplier 0–1], ...], the shares strictly
+ascending, between the knots by the straight; the hand releases the brush — the track of the same width and with the same border, the film thinner by so many
+times (the tone goes down along the pass without a change of the pressure and the width; a released brush does not spend paint and does not take off the wet); with the field, even with ones, the film lies on the path of a hair
+(on an arc the inner side of the track is not thicker than the outer), the drift of the stop and the clot go by the giving — a pass in a circle and in a spiral too; null — as without the field; at bristle
+and together with the break-off of the brush ("pressure_along" with a multiplier of 0) — an error with the number of the row;
+"entry" — the length of the entry of the pressure, px of the journal; "angle" — at a jab from one point the direction of the brush, degrees from the x axis (11zh).
+The brush in the hand along the pass (K1) — fields in the form of "pressure_along": [[share of the path 0–1, degrees], ...], the shares strictly ascending,
+between the knots by the straight, null — as without the field; the units — degrees everywhere:
+"rotation_along" — the turn of the brush in the fingers from the direction of the pass: 0 — the brush across the pass (with its wide side), 90 — on the edge
+along the pass; the angle is held from the pass on an arc too; "tilt_along" — the tilt of the handle, 0–85 (0 — upright): the strands stretch behind the brush
+further (the law of the core, `laying`); "azimuth_along" — where the handle is tilted to, from the direction of the pass (0 — the strands stretch
+back along the pass, as without the field). The translation into the columns of the core (x, y, pressure, dt, tilt °, azimuth rad, rotation ° from the x axis) —
+`angles_along`; at a jab from one point there is no pass — there it is "angle", the fields along the pass do not act. If at least one field is there — the brush has
+the turn held by the hand: the turning of a flat brush after the pass with a lag is gone (with "rotation_along" without the field — 0 over the whole pass).
+The brush is one for every pair of 'preset, size': its dirt passes from pass to pass while there is no "wipe". The row {"canvas": [width, height], "ground": [r, g, b]} sets the canvas
+(if it stands before the first pass), the row {"dry": 0.5} — to dry everything out, {"set": 0.5} — to let it set, {"wet": 1.0} —
+to soak the dry (M-3, `Canvas.soften`);
+for all of them there may be "layer" and "area": [x0, y0, x1, y1] (the coordinates of the journal: multiplied by the scale). The row {"tape": name, "shape": [w, h],
+"mask": …} — a tape of adhesive tape (N-3, `Canvas.tape`; the mask — zlib(packbits) in base64, at a scale — by the nearest pixel; "layer",
+"height" mm), {"untape": name or null} — to take it off (`Canvas.remove_tape`). "set" in a row of a pass — to set everything before the pass.
+Raw points of the path (K2) — "points": [[x, y, pressure, dt, tilt, azimuth, rotation], …] instead of "ctrl": the path as it is — a polyline
+by the points themselves (the angle stays an angle), the pressure and the angles between the points by the straight, there is no entry, no exit and no default pressure.
+The columns — from three (x, y, pressure 0–1), the same number at every point: dt — ms per step from the previous point in px of the journal (absent or
+null — 1 ms per px), the tilt of the handle — degrees 0–85, the azimuth — where the handle is tilted to, degrees from the direction of the pass (0 — the strands stretch back
+along the pass, as without the column), the rotation — degrees on the canvas from the x axis, as "angle" (the direction of the brush, its wide side
+across it; between the points — by the shortest arc; without the column a flat brush turns after the pass by itself). One point — a jab; a point repeated in place — a standing. "ctrl", "end", "entry", "pressure", "angle"
+with "points" — an error with the number of the row; "pressure_along" multiplies the pressure of the points, the field of K1 replaces its own column (the others —
+as the hand has given). In Python the same — `Canvas.stroke(points_journal(points, scale, brush.lag * width), …)`; its own points of the core by a polyline — `Canvas.stroke(points, …, polyline=True)`.
+Finishing (K3): `--save sheet.npz` writes everything the next pass depends on — the canvas, the brushes (the exact width and dirt of each), the scale, the seed, the preset and
+the number of the last row laid; `--from sheet.npz [--start N]` takes this state and lays the rows of the journal from the number N
+(the number of the row of the file, as in the error messages; without `--start` — from the row after the saved one). A journal in two goes —
+the same pixels and the same `.npz` as the journal whole. In Python — `load_state`, `repeat(…, state=, start=)`,
+`save_state`.
+Checkpoints (1g): without `--from` the replay writes the state into the folder `<name of --out>.points/` (`--checkpoints`) before
+the mark of a new stage, once every `--every-sec` seconds (300), every `--every` passes and at the end; it prints the progress and how much is
+left. `--resume` — from the nearest point by which the journal has not changed (after a break and after an edit of a row), the result bit for
+bit as from the beginning. In the folder — the last point of each stage and up to 12 intermediate ones as a ladder (denser at the end of the journal),
+not more than `--checkpoints-max` GB (2); the excess goes away by itself (first the intermediate ones, the furthest from the end), by a row into stderr; `--save` — a hard link to the point of the end. In Python — `assemble`."""
 import argparse
 import hashlib
 import json
@@ -90,27 +90,27 @@ from .tool import hint
 
 from . import scale as mm_
 
-_HINTS = False      # 5б: повтор молчит (стенд подсказок включает их здесь)
-_BELOW = {}              # М-7: мазков этого прогона, что в масштабе < 1 легли ниже настройки: {'мягкая': n, 'узкая': n}
+_HINTS = False      # 5b: the replay keeps silent (the stand of the hints turns them on here)
+_BELOW = {}              # M-7: of the passes of this run that at a scale < 1 lay below the setting: {'soft': n, 'narrow_band': n}
 from .journal import PHYSICS, difference_physics, previous_scraper, previous_turnaround, previous_stylus, _mark_medium, s_metkoi_mediuma
 
-# Е-7: поля строк журнала. Строка с незнакомым полем — ошибка с номером строки и ближайшим именем; в журнале без
-# заголовка "physics" (записан до встроенного журнала) — предупреждение, поле пропускается, как раньше.
-FIELDS_CANVAS = {'canvas', 'ground', 'px_per_mm', 'grain', 'physics', 'seed', 'seeds', 'arm'}      # 'arm' — Рм-1: кто и какой рукой вёл ходы (`рука/патч.py`); повтор его не читает
+# E-7: the fields of the rows of the journal. A row with an unfamiliar field — an error with the number of the row and the nearest name; in a journal without
+# the header "physics" (written before the built-in journal) — a warning, the field is skipped, as before.
+FIELDS_CANVAS = {'canvas', 'ground', 'px_per_mm', 'grain', 'physics', 'seed', 'seeds', 'arm'}      # 'arm' — Rm-1: who and with which hand led the passes (`hand/patch.py`); the replay does not read it
 FIELDS_INTENTIONS = {'stage', 'object', 'intent'}
 FIELDS_STROKE = {'lines', 'layer', 'size', 'color', 'colors', 'ctrl', 'points', 'core', 'opacity', 'layout', 'load', 'wipe', 'end',
               'mix_below', 'level', 'ridges', 'reserve', 'touch', 'seed', 'preset', 'paint', 'pressure', 'dry', 'set',
               'pressure_along', 'tool', 'fibers', 'load_along', 'entry', 'angle', 'rotation_along', 'tilt_along',
               'azimuth_along', 'brush_tone', 'stripe', 'stripe_len', 'brush', 'hand', 'path_seed', 'path_rng', 'medium',
-              'swatch', 'depth', 'arm_from', 'arm_part', 'arm_fill'} | FIELDS_INTENTIONS      # 'arm_from', 'arm_part' — Рм-1: намерение хода, который провела рука; 'arm_fill' — Рм-4: ход дорисовки руки; повтор их не читает
+              'swatch', 'depth', 'arm_from', 'arm_part', 'arm_fill'} | FIELDS_INTENTIONS      # 'arm_from', 'arm_part' — Rm-1: the intention of a pass that the hand has led; 'arm_fill' — Rm-4: a pass of the finishing of the hand; the replay does not read them
 FIELDS_DRYING = {'dry', 'set', 'wet', 'layer', 'area'} | FIELDS_INTENTIONS
 FIELDS_LAYERS = {'layer_drop', 'layer_order'} | FIELDS_INTENTIONS
-FIELDS_BANDS = {'tape', 'shape', 'mask', 'layer', 'height', 'untape', 'arm_from'} | FIELDS_INTENTIONS   # Н-3: скотч — лента и снятие
+FIELDS_BANDS = {'tape', 'shape', 'mask', 'layer', 'height', 'untape', 'arm_from'} | FIELDS_INTENTIONS   # N-3: the adhesive tape — the tape and the taking off
 FIELDS_BRUSHES = {'brush', 'def', 'wipe', 'dirt', 'pick', 'colors', 'paint', 'layout', 'pick_linear', 'pick_cover', 'pick_medium', 'swatch', 'left'} | FIELDS_INTENTIONS
-FIELDS_PALETTE = {'palette', 'color', 'paint'} | FIELDS_INTENTIONS     # М-1: замес палитры
-FIELDS_LOAD = {'load_brush', 'wipe', 'rinse', 'color', 'colors', 'paint', 'swatch', 'amount', 'layout'} | FIELDS_INTENTIONS   # Д-1: живая краска кисти
+FIELDS_PALETTE = {'palette', 'color', 'paint'} | FIELDS_INTENTIONS     # M-1: the mixing of the palette
+FIELDS_LOAD = {'load_brush', 'wipe', 'rinse', 'color', 'colors', 'paint', 'swatch', 'amount', 'layout'} | FIELDS_INTENTIONS   # D-1: the live paint of the brush
 NE_S_YADROM = ('ctrl', 'points', 'end', 'entry', 'pressure', 'angle', 'pressure_along', 'path_seed', 'path_rng') + ('rotation_along', 'tilt_along', 'azimuth_along')
-FREE = ('mark', 'note', 'saved')      # строки, которые повтор не исполняет: поля в них — любые
+FREE = ('mark', 'note', 'saved')      # the rows that the replay does not execute: the fields in them — any
 
 _PRESETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'presets')
 
@@ -121,9 +121,9 @@ def _brush(name, size, cache, tone_brushes=None, scale=1.0):
         if name is None:
             name = 'flat' if size >= 20 else 'flat_narrow'
         path = name if name.endswith('.json') else os.path.join(_PRESETS, name + '.json')
-        replacements = {} if tone_brushes is None else {'tone_brushes': float(tone_brushes)}       # 11а: поле журнала "brush_tone"
+        replacements = {} if tone_brushes is None else {'tone_brushes': float(tone_brushes)}       # 11a: the field of the journal "brush_tone"
         k_ = Brush.from_file(path, width=size, **replacements)
-        if scale != 1.0 and k_.step_mm is None:      # Д-8: шаг ворса пресета — px журнала, как "size"
+        if scale != 1.0 and k_.step_mm is None:      # D-8: the step of the pile of a preset — px of the journal, as "size"
             k_.step = float(k_.step) * scale
         cache[key] = k_
     return cache[key]
@@ -133,8 +133,8 @@ FIELDS_ANGLES = ('rotation_along', 'tilt_along', 'azimuth_along')
 
 
 def _profile_angle(profile, where, limit=None):
-    """Профиль угла по ходу — [[доля пути, градусы], …]: доли 0–1 строго по возрастанию, градусы — конечные,
-    с пределом (мин, макс) — в нём. Ответ — массив (n, 2) или None. Кривой — ValueError с `где` в начале."""
+    """The profile of an angle along the pass — [[share of the path, degrees], …]: the shares 0–1 strictly ascending, the degrees — finite,
+    with a limit (min, max) — within it. The answer — an array (n, 2) or None. A bent one — a ValueError with `where` at the start."""
     if profile is None:
         return None
     try:
@@ -142,19 +142,19 @@ def _profile_angle(profile, where, limit=None):
     except (TypeError, ValueError):
         p_ = None
     if p_ is None or p_.ndim != 2 or p_.shape[1] != 2 or len(p_) < 1 or not np.isfinite(p_).all():
-        raise ValueError(f'{where}: должен быть списком пар [доля пути, градусы]')
+        raise ValueError(f'{where}: a list of pairs [share of the path, degrees]')
     if (p_[:, 0] < 0).any() or (p_[:, 0] > 1).any():
-        raise ValueError(f'{where}: доля пути вне 0–1')
+        raise ValueError(f'{where}: the share of the path is outside 0–1')
     if (np.diff(p_[:, 0]) <= 0).any():
-        raise ValueError(f'{where}: доли пути не по возрастанию')
+        raise ValueError(f'{where}: the shares of the path are not ascending')
     if limit is not None and ((p_[:, 1] < limit[0]).any() or (p_[:, 1] > limit[1]).any()):
-        raise ValueError(f'{where}: градусы вне {limit[0]:g}–{limit[1]:g}')
+        raise ValueError(f'{where}: the degrees are outside {limit[0]:g}–{limit[1]:g}')
     return p_
 
 
 def _stroke_t_points(xy):
-    """Направление хода у каждой точки ломаной, радианы без скачков: среднее соседних отрезков; у стоящих на месте
-    точек — направление ближайшего отрезка с длиной."""
+    """The direction of the pass at every point of a polyline, radians without jumps: the mean of the neighbouring segments; at points standing
+    in place — the direction of the nearest segment with a length."""
     d = np.diff(xy, axis=0)
     exists = np.hypot(d[:, 0], d[:, 1]) > 1e-6
     if not exists.any():
@@ -162,7 +162,7 @@ def _stroke_t_points(xy):
     cor = np.arctan2(d[:, 1], d[:, 0])
     number = np.arange(len(d))
     k_blizh = np.where(exists, number, -1)
-    np.maximum.accumulate(k_blizh, out=k_blizh)                  # пустой отрезок берёт направление прошлого
+    np.maximum.accumulate(k_blizh, out=k_blizh)                  # an empty segment takes the direction of the previous one
     first_idx = int(np.argmax(exists))
     k_blizh[k_blizh < 0] = first_idx
     cor = np.unwrap(cor[k_blizh])
@@ -170,10 +170,10 @@ def _stroke_t_points(xy):
 
 
 def angles_along(points, rotation=None, tilt_val=None, azimuth=None):
-    """К1, поля журнала "rotation_along", "tilt_along", "azimuth_along": профили [[доля пути, градусы], …] -> столбцы
-    ядра (наклон °, азимут рад, поворот ° от оси x) у точек мазка (x, y, нажим, dt). Доля пути — по длине ломаной
-    точек, как у `нажим_вдоль`; между узлами по прямой. Поворот и азимут — от направления хода в этой точке: кисть
-    держится к ходу и на дуге. Нет ни одного профиля — точки как были (тот же объект)."""
+    """K1, the fields of the journal "rotation_along", "tilt_along", "azimuth_along": the profiles [[share of the path, degrees], …] -> the columns of
+    the core (tilt °, azimuth rad, rotation ° from the x axis) at the points of a pass (x, y, pressure, dt). The share of the path — by the length of the polyline
+    of the points, as at `pressure_along`; between the knots by the straight. The rotation and the azimuth — from the direction of the pass at this point: the brush
+    is held to the pass on an arc too. Not one profile — the points as they were (the same object)."""
     turn = _profile_angle(rotation, 'rotation_along')
     tilt = _profile_angle(tilt_val, 'tilt_along', (0.0, 85.0))
     az = _profile_angle(azimuth, 'azimuth_along')
@@ -187,7 +187,7 @@ def angles_along(points, rotation=None, tilt_val=None, azimuth=None):
 
     def by(p_):
         return np.zeros(len(t_)) if p_ is None else np.interp(d_, p_[:, 0], p_[:, 1])
-    # ядро (`путь._путь`): угол кисти = поворот − 90°, поперёк кисти — её широкая ось; поворот 0 журнала — угол = ход
+    # the core (`path._path`): the angle of the brush = the rotation − 90°, across the brush — its wide axis; a rotation of 0 of the journal — the angle = the pass
     return np.column_stack([t_, by(tilt), stroke_t + np.radians(by(az)), np.degrees(stroke_t) + by(turn) + 90.0])
 
 
@@ -195,10 +195,10 @@ NE_S_TOCHKAMI = ('ctrl', 'end', 'entry', 'pressure', 'angle', 'path_seed', 'path
 
 
 def _stroke_t_polyline(xy, lag=0.0):
-    """Куда тянутся пряди у точек набитой ломаной, радианы без скачков — как без столбца азимута у ядра (`путь._путь`):
-    касательная хода, сглаженная окном в 1,5 px, а у плоской кисти — доворот за ходом с отставанием (px пути; тот же
-    закон, что у поворота самой кисти). Излом руки пряди проходят на этой длине, а не скачком в одной точке: скачок
-    рвал след строкой дыр поперёк кисти."""
+    """Where the strands stretch to at the points of a packed polyline, radians without jumps — as without the column of the azimuth at the core (`path._path`):
+    the tangent of the pass, smoothed by a window of 1.5 px, and at a flat brush — the turning after the pass with a lag (px of the path; the same
+    law as at the turn of the brush itself). The break of the hand is passed by the strands over this length, and not by a jump at one point: a jump
+    tore the track with a row of holes across the brush."""
     d = np.diff(xy, axis=0)
     length = np.hypot(d[:, 0], d[:, 1])
     s = np.concatenate([[0.0], np.cumsum(length)])
@@ -206,7 +206,7 @@ def _stroke_t_polyline(xy, lag=0.0):
         return np.zeros(len(xy))
     ss = np.linspace(0.0, s[-1], max(int(np.ceil(s[-1] / 0.25)) + 1, 3))
     ds = ss[1] - ss[0]
-    exists = np.concatenate([[True], length > 1e-9])              # стоящие на месте точки длины не дают
+    exists = np.concatenate([[True], length > 1e-9])              # the points standing in place give no length
     x, y = np.interp(ss, s[exists], xy[exists, 0]), np.interp(ss, s[exists], xy[exists, 1])
     dx, dy = _window(np.gradient(x, ds), int(1.5 / ds)), _window(np.gradient(y, ds), int(1.5 / ds))
     stroke_t = np.unwrap(np.arctan2(dy, dx))
@@ -223,36 +223,36 @@ def _stroke_t_polyline(xy, lag=0.0):
 
 
 def points_journal(points, scale=1.0, lag=0.0):
-    """К2, поле журнала "points": [[x, y, нажим, dt, наклон, азимут, поворот], …] -> точки ядра (x, y, нажим, dt_мс,
-    наклон °, азимут рад, поворот ° ядра) — столько столбцов, сколько дано (без dt — четыре), путь — ломаная по самим
-    точкам (`кисть.ломаная`: отрезки набиты точками через полпикселя, нажим и углы между точками руки по прямой).
-    Координаты и dt — журнала (× масштаб: скорость руки в ширинах кисти от масштаба не зависит); dt нет или null —
-    1 мс на px пути (скорость тела у `путь_с_нажимом`). Поворот — градусы на холсте от оси x, как "angle": направление
-    кисти, её широкая сторона встаёт поперёк него. Азимут — градусы от направления хода, как "azimuth_along": 0 — пряди
-    тянутся назад по ходу, как без столбца (у одной точки хода нет — от поворота); отставание — px пути, на которых
-    пряди плоской кисти доворачиваются за изломом хода: `кисть.отставание · ширина`, у круглой — 0 (так зовёт повтор).
-    Ни входа, ни схода, ни сплайна. Кривое поле — ValueError."""
+    """K2, the field of the journal "points": [[x, y, pressure, dt, tilt, azimuth, rotation], …] -> the points of the core (x, y, pressure, dt_ms,
+    tilt °, azimuth rad, rotation ° of the core) — as many columns as are given (without dt — four), the path — a polyline by the points themselves
+    (`brush.polyline`: the segments are packed with points every half pixel, the pressure and the angles between the points of the hand by the straight).
+    The coordinates and dt — of the journal (× the scale: the speed of the hand in the widths of the brush does not depend on the scale); dt absent or null —
+    1 ms per px of the path (the speed of the body at `path_with_pressure`). The rotation — degrees on the canvas from the x axis, as "angle": the direction
+    of the brush, its wide side stands across it. The azimuth — degrees from the direction of the pass, as "azimuth_along": 0 — the strands
+    stretch back along the pass, as without the column (at one point there is no pass — from the rotation); the lag — px of the path over which
+    the strands of a flat brush turn after a break of the pass: `brush.lag · width`, at a round one — 0 (so the replay calls it).
+    Neither an entry, nor an exit, nor a spline. A bent field — a ValueError."""
     try:
         p_ = np.array(points, dtype=np.float64)
     except (TypeError, ValueError):
         p_ = None
-    if p_ is not None and p_.shape == (1, 2):  # З-10: тычок одной точкой [x, y] — как `[(x, y)]` в Python: нажим строит ядро
+    if p_ is not None and p_.shape == (1, 2):  # Z-10: a jab with one point [x, y] — as `[(x, y)]` in Python: the core builds the pressure
         return p_ * scale
     if p_ is None or p_.ndim != 2 or not 3 <= p_.shape[1] <= 7 or len(p_) < 1:
-        raise ValueError('points: должен быть списком точек [x, y, нажим, dt, наклон, азимут, поворот], '
-                         'столбцов поровну, от трёх до семи (тычок — одна точка, можно [[x, y]])')
+        raise ValueError('points: a list of points [x, y, pressure, dt, tilt, azimuth, rotation], '
+                         'the same number of columns at each, from three to seven (a jab — one point, [[x, y]] is allowed)')
     if p_.shape[1] == 3:
         p_ = np.column_stack([p_, np.full(len(p_), np.nan)])
     no_dt = np.isnan(p_[:, 3])
     p_[no_dt, 3] = 0.0
     if not np.isfinite(p_).all():
-        raise ValueError('points: нечисло (null можно только в dt)')
+        raise ValueError('points: not a number (null is allowed in dt only)')
     if (p_[:, 2] < 0).any() or (p_[:, 2] > 1).any():
-        raise ValueError('points: нажим вне 0–1')
+        raise ValueError('points: the pressure is outside 0–1')
     if (p_[:, 3] < 0).any():
-        raise ValueError('points: dt меньше 0')
+        raise ValueError('points: dt is less than 0')
     if p_.shape[1] >= 5 and ((p_[:, 4] < 0).any() or (p_[:, 4] > 85).any()):
-        raise ValueError('points: наклон вне 0–85')
+        raise ValueError('points: the tilt is outside 0–85')
     p_[:, :2] *= scale
     p_[:, 3] *= scale
     steps = np.concatenate([[0.0], np.hypot(*np.diff(p_[:, :2], axis=0).T)])
@@ -260,7 +260,7 @@ def points_journal(points, scale=1.0, lag=0.0):
     if p_.shape[1] >= 6:
         p_[:, 5] = np.radians(p_[:, 5])
     p_ = polyline(p_)
-    if p_.shape[1] >= 6:                      # азимут — от хода в этой точке ломаной
+    if p_.shape[1] >= 6:                      # the azimuth — from the pass at this point of the polyline
         if (steps > 1e-6).any():
             p_[:, 5] += _stroke_t_polyline(p_[:, :2], lag)
         elif p_.shape[1] >= 7:
@@ -271,8 +271,8 @@ def points_journal(points, scale=1.0, lag=0.0):
 
 
 def _mm_replay(px_on_mm, scale):
-    """Д-8: px на мм холста повтора. Журнал без "px_per_mm" писан на родном холсте физики (8 px/мм): в другом масштабе
-    холст получает 8 · масштаб, чтобы числа физики шли за ним (`мм.py`); в масштабе 1 — как в журнале."""
+    """D-8: px per mm of the canvas of the replay. A journal without "px_per_mm" is written on the native canvas of the physics (8 px/mm): in another scale the
+    canvas gets 8 · scale, so that the numbers of the physics follow it (`mm.py`); in a scale of 1 — as in the journal."""
     if px_on_mm is None:
         from .mm import NATIVE
         return None if scale == 1.0 else NATIVE * float(scale)
@@ -280,18 +280,18 @@ def _mm_replay(px_on_mm, scale):
 
 
 def _case_brushes(z_):
-    """Д-1: строка живой краски кисти — {"load_brush": имя, цвет, "amount", "layout"}, {"wipe": имя}, {"rinse": имя} —
-    её ключ; иначе None (у мазка "wipe": true — поле, а не строка)."""
+    """D-1: a row of the live paint of the brush — {"load_brush": name, colour, "amount", "layout"}, {"wipe": name}, {"rinse": name} —
+    its key; otherwise None (at a pass "wipe": true — a field, and not a row)."""
     if 'ctrl' in z_ or 'points' in z_ or 'core' in z_ or 'brush' in z_:
         return None
     return next((p_ for p_ in ('load_brush', 'wipe', 'rinse') if isinstance(z_.get(p_), str)), None)
 
 
 def _load_journal(z_, case, number, brushes, mixes=None):
-    """Д-1: строка живой краски — тем же вызовом кисти, каким её писали: `набрать(цвет, количество)`, `вытереть()`, `промыть()`."""
+    """D-1: a row of the live paint — by the same call of the brush by which it was written: `pick(colour, amount)`, `wipe()`, `rinse()`."""
     k_ = brushes.get(z_[case])
     if k_ is None:
-        raise ValueError(f'журнал, строка {number}: кисть {z_[case]} не определена (нет строки {{"brush": "{z_[case]}", "def": …}} выше)')
+        raise ValueError(f'journal, row {number}: brush {z_[case]} is not defined (there is no row {{"brush": "{z_[case]}", "def": …}} above)')
     if case == 'wipe':
         k_.wipe()
     elif case == 'rinse':
@@ -301,22 +301,22 @@ def _load_journal(z_, case, number, brushes, mixes=None):
         try:
             k_.pick(color_from_lines(z_, mixes or {}, _color(z_)), z_.get('amount'), z_.get('layout', 'bands'))
         except ValueError as e:
-            raise ValueError(f'журнал, строка {number}: {e}') from None
+            raise ValueError(f'journal, row {number}: {e}') from None
 
 
 def _brush_journal(z_, number, brushes, scale, mixes=None):
-    """Строки кисти встроенного журнала (`кисть/журнал.py`): "def" — кисть всеми полями (новая или правленая: грязь и
-    набранное у правленой остаются), "wipe", "dirt", "pick" / "pick_linear"."""
+    """The rows of a brush of the built-in journal (`brush/journal.py`): "def" — the brush by all fields (a new one or an edited one: the dirt and
+    what is picked stay at an edited one), "wipe", "dirt", "pick" / "pick_linear"."""
     name = z_['brush']
     if 'def' in z_:
         fields = dict(z_['def'])
         from .tool import Brush
         excess = set(fields) - set(Brush.__dataclass_fields__)
         if excess:
-            raise ValueError(f'журнал, строка {number}: кисть {name}: ' + '; '.join(hint(l_, Brush.__dataclass_fields__) for l_ in sorted(excess)))
+            raise ValueError(f'journal, row {number}: brush {name}: ' + '; '.join(hint(l_, Brush.__dataclass_fields__) for l_ in sorted(excess)))
         if scale != 1.0 and fields.get('width_mm') is None:
             fields['width'] = float(fields['width']) * scale
-        if scale != 1.0 and fields.get('step_mm') is None and 'step' in fields:      # Д-8: шаг ворса — px журнала, как ширина
+        if scale != 1.0 and fields.get('step_mm') is None and 'step' in fields:      # D-8: the step of the pile — px of the journal, as the width
             fields['step'] = float(fields['step']) * scale
         k_ = brushes.get(name)
         if k_ is None:
@@ -327,9 +327,9 @@ def _brush_journal(z_, number, brushes, scale, mixes=None):
         return
     k_ = brushes.get(name)
     if k_ is None:
-        raise ValueError(f'журнал, строка {number}: кисть {name} не определена (нет строки {{"brush": "{name}", "def": …}} выше)')
+        raise ValueError(f'journal, row {number}: brush {name} is not defined (there is no row {{"brush": "{name}", "def": …}} above)')
     if z_.get('wipe'):
-        k_._left = None                   # прежняя строка {"brush", "wipe": true}: подобранного на кончиках нет (живую краску снимает строка {"wipe": имя})
+        k_._left = None                   # the former row {"brush", "wipe": true}: there is nothing picked up on the tips (the live paint is taken off by the row {"wipe": name})
     if 'dirt' in z_:
         k_._left = tuple(np.asarray(a, dtype=np.float64) for a in z_['dirt'])
     if 'pick_linear' in z_:
@@ -338,9 +338,9 @@ def _brush_journal(z_, number, brushes, scale, mixes=None):
         if z_.get('pick_cover') is not None:
             paints = _Paints(paints)
             paints.turbidity = float(z_['pick_cover'])
-        paints = s_metkoi_mediuma(paints, z_.get('pick_medium'))     # долг 3 Нт-5: медиум набора — как был набран
+        paints = s_metkoi_mediuma(paints, z_.get('pick_medium'))     # debt 3 Nt-5: the medium of the load — as it was picked
         k_._paint, k_._pick = (paints, z_.get('layout', 'bands')), None
-        if z_.get('left') is not None:        # Д-1: живая краска как есть — сколько её в ворсе и на кончиках
+        if z_.get('left') is not None:        # D-1: the live paint as it is — how much of it is in the pile and on the tips
             from .tool import Loaded
             k_._paint = Loaded(k_._paint, *z_['left'])
     elif 'pick' in z_:
@@ -352,8 +352,8 @@ def _brush_journal(z_, number, brushes, scale, mixes=None):
 
 
 def _color(z_, field='color'):
-    """Цвет строки: "color" (или "pick") / "colors" и "paint" — вид одной краски, всех красок набора или списком по
-    краске. "color": null — None (мазок набранной краской)."""
+    """The colour of a row: "color" (or "pick") / "colors" and "paint" — the kind of one paint, of all the paints of the load or as a list for every
+    paint. "color": null — None (a pass with the loaded paint)."""
     pick = 'colors' in z_ or field == 'pick' and isinstance(z_[field], list) and len(z_[field]) > 0 and isinstance(z_[field][0], list)
     color = z_['colors'] if 'colors' in z_ else z_.get(field, (0, 0, 0))
     if color is None or 'paint' not in z_:
@@ -362,13 +362,13 @@ def _color(z_, field='color'):
         return Paint(color, z_['paint'])
     views = z_['paint'] if isinstance(z_['paint'], list) else [z_['paint']] * len(color)
     if len(views) != len(color):
-        raise ValueError('"paint" списком — по виду на каждую краску "colors"')
+        raise ValueError('"paint" as a list — a kind for every paint of "colors"')
     return [(Paint(eh[:3] if len(eh) != 2 else eh[0], in_), eh[3] if len(eh) == 4 else eh[1] if len(eh) == 2 else 1.0)
             for eh, in_ in zip(color, views)]
 
 
 def _check_fields(z_, number, strict, said):
-    """Е-7: незнакомое поле — ошибка с ближайшим именем (у старого журнала — предупреждение раз на поле)."""
+    """E-7: an unfamiliar field — an error with the nearest name (at an old journal — a warning once per field)."""
     if any(k_ in z_ for k_ in FREE):
         return
     if 'canvas' in z_:
@@ -393,21 +393,21 @@ def _check_fields(z_, number, strict, said):
     if not excess:
         return
     if not known:
-        raise ValueError(f'журнал, строка {number}: не понять, что за строка (поля {sorted(z_)}): мазку нужны "ctrl", "points" '
-                         'или "core"; сушке — "dry", "set" или "wet"; пометке — "mark"; заметке — "note"')
+        raise ValueError(f'journal, row {number}: cannot tell what kind of row this is (the fields {sorted(z_)}): a pass needs "ctrl", "points" '
+                         'or "core"; drying needs "dry", "set" or "wet"; a mark — "mark"; a note — "note"')
     all_items = FIELDS_CANVAS | FIELDS_STROKE | FIELDS_BRUSHES | FIELDS_LAYERS | FIELDS_BANDS | FIELDS_PALETTE | FIELDS_LOAD | set(FREE)
-    text = '; '.join(hint(l_, known if hint(l_, known) != f'нет поля {l_}' else all_items) for l_ in excess)
+    text = '; '.join(hint(l_, known if hint(l_, known) != f'there is no field {l_}' else all_items) for l_ in excess)
     if strict:
-        raise ValueError(f'журнал, строка {number}: {text}')
+        raise ValueError(f'journal, row {number}: {text}')
     for l_ in excess:
         if l_ not in said:
             said.add(l_)
-            warnings.warn(f'журнал, строка {number}: {hint(l_, known)} — журнал без "physics", поле пропущено', stacklevel=4)
+            warnings.warn(f'journal, row {number}: {hint(l_, known)} — a journal without "physics", the field is skipped', stacklevel=4)
 
 
 def _seed_lines(z_, number, seed, tree, h_, txt):
-    """Сид мазка строки: "seed"; без него — у журнала с "seeds": "tree" (А-9) из сида листа, этапа, объекта и точек
-    строки ("ctrl" / "points" / "core" как записаны), как `Холст.сид_мазка`; у прежнего журнала — от номера строки."""
+    """The seed of a pass of a row: "seed"; without it — at a journal with "seeds": "tree" (A-9) from the seed of the sheet, the stage, the object and the points
+    of the row ("ctrl" / "points" / "core" as they are written), as `Canvas.seed_stroke`; at a former journal — from the number of the row."""
     if 'seed' in z_:
         return int(z_['seed'])
     if not tree:
@@ -418,9 +418,9 @@ def _seed_lines(z_, number, seed, tree, h_, txt):
 
 
 def select(journal_rows, stage=None, subject=None):
-    """А-6: строки журнала, у которых "stage" и "object" — эти (None — любое; сравнение строкой, этап 4 и "4" — одно).
-    У строки без своих полей они — от последней пометки {"mark": …} выше. Ответ — список (номер строки, запись) мазков,
-    снятий, пометок и заметок."""
+    """A-6: the rows of the journal whose "stage" and "object" are these (None — any; compared as a string, the stage 4 and "4" are one).
+    At a row without its own fields they are — from the last mark {"mark": …} above. The answer — a list (number of the row, record) of the passes,
+    the removals, the marks and the notes."""
     response, txt = [], {'stage': None, 'object': None}
     for number, line in enumerate(journal_rows, 1):
         line = line.strip()
@@ -438,11 +438,11 @@ def select(journal_rows, stage=None, subject=None):
 
 
 def save_state(path, state):
-    """К3: состояние повтора (словарь от `повторить(…, состояние=)`) в .npz — холст и всё, от чего зависит следующий
-    мазок: каждая кисть кэша (и чистая) со своей шириной и грязью, масштаб, сид, пресет, номер последней положенной
-    строки. Ширина кисти — та, с которой её завела первая строка журнала (точно, а не ключ кэша: ключ округлён до
-    сотых, и две строки с размерами 19,191 и 19,199 пишут одной кистью — шириной первой). Кисти — по порядку ключей:
-    журнал целиком и журнал в два захода дают один файл."""
+    """K3: the state of the replay (a dict from `repeat(…, state=)`) into a .npz — the canvas and everything the next
+    pass depends on: every brush of the cache (and a clean one) with its own width and dirt, the scale, the seed, the preset, the number of the last laid
+    row. The width of a brush — the one with which the first row of the journal started it (exactly, and not the key of the cache: the key is rounded to the
+    hundredths, and two rows with the sizes 19.191 and 19.199 write with one brush — the width of the first). The brushes — in the order of the keys:
+    a journal whole and a journal in two goes give one file."""
     brushes, arrays = [], {}
     def order_(kk):
         return ('' if kk[0][0] is None else '!' + str(kk[0][0]),) + tuple(kk[0][1:])
@@ -453,7 +453,7 @@ def save_state(path, state):
         brushes.append({'preset': key[0], 'size': key[1], 'tone': key[2] if len(key) > 2 else None,
                       'width': float(k_.width), 'dirty': k_._left is not None,
                       'picked': getattr(k_, '_picked', None), 'balance': getattr(k_, '_balance', None)})
-    named = []                                 # кисти встроенного журнала: всеми полями, с грязью и набранной краской
+    named = []                                 # the brushes of the built-in journal: by all fields, with the dirt and the loaded paint
     for name, k_ in sorted(state.get('brushes', {}).items()):
         j = len(named)
         if k_._left is not None:
@@ -463,10 +463,10 @@ def save_state(path, state):
             kr, layout = k_._paint
             paint = {'paints': [[np.asarray(c, np.float64).tolist(), float(d_)] for c, d_ in kr],
                       'turbidity': getattr(kr, 'turbidity', None), 'layout': layout}
-            label = _mark_medium(kr).get('pick_medium')    # долг 3 Нт-5: медиум набора — с краской кисти
+            label = _mark_medium(kr).get('pick_medium')    # debt 3 Nt-5: the medium of the load — with the paint of the brush
             if label is not None:
                 paint['medium'] = label
-            if hasattr(k_._paint, 'supply'):       # Д-1: живая краска — сколько её в ворсе и на кончиках
+            if hasattr(k_._paint, 'supply'):       # D-1: the live paint — how much of it is in the pile and on the tips
                 paint['remaining'] = [k_._paint.supply.tolist(), k_._paint.drop.tolist()]
         named.append({'name': name, 'fields': asdict(k_), 'dirty': k_._left is not None, 'paint': paint,
                         'picked': getattr(k_, '_picked', None), 'balance': getattr(k_, '_balance', None)})
@@ -478,20 +478,20 @@ def save_state(path, state):
 
 
 def load_state(path):
-    """К3: состояние повтора из файла `--save` — словарь для `повторить(…, состояние=)`: 'canvas', 'cache' (кисти той же
-    ширины, что были, с их грязью), 'scale_', 'сид', 'пресет', 'строка' (последняя положенная строка журнала)."""
+    """K3: the state of the replay from the file of `--save` — a dict for `repeat(…, state=)`: 'canvas', 'cache' (the brushes of the same
+    width as they were, with their dirt), 'scale_', 'seed', 'preset', 'row' (the last laid row of the journal)."""
     h_, meta, arrays = Canvas.load(path, over=True, hints=_HINTS)
     if meta is None or 'brushes' not in meta:
-        raise ValueError(f'{path}: в файле только холст, состояния кистей и места в журнале нет '
-                         '(записан до К3 или `Холст.сохранить`) — дорисовать с него нельзя')
+        raise ValueError(f'{path}: the file has only the canvas, there is no state of the brushes and no place in the journal '
+                         '(written before K3 or `Canvas.save`) — it cannot be finished from')
     cache = {}
     for j, d_ in enumerate(meta['brushes']):
         if 'width' not in d_:
-            raise ValueError(f'{path}: кисти записаны без точной ширины (файл прежней записи `--save`) — '
-                             'дорисовка с него разойдётся с журналом целиком; пересобрать первый заход')
+            raise ValueError(f'{path}: the brushes are written without the exact width (a file of the former record `--save`) — '
+                             'the finishing from it will part from the journal whole; reassemble the first go')
         k_ = _brush(d_['preset'], d_['width'], cache, d_['tone'], float(meta['scale']))
         if (len(cache), round(d_['width'], 2)) != (j + 1, d_['size']):
-            raise ValueError(f'{path}: кисть {j} записана криво — ширина {d_["width"]} не под ключ {d_["size"]}')
+            raise ValueError(f'{path}: the brush {j} is written bent — the width {d_["width"]} does not go with the key {d_["size"]}')
         if d_['dirty']:
             k_._left = (arrays[f'k{j}'], arrays[f'd{j}'])
         if d_['picked'] is not None or d_['balance'] is not None:
@@ -520,26 +520,26 @@ def load_state(path):
 
 def repeat(journal_rows, width=4800, height=3000, ground=(150, 141, 126), scale=1.0, preset=None,
               seed=0, print_=None, state=None, start_val=1, selection=None, point=None, cores=None):
-    """Положить мазки журнала на новый холст. строки — итератор строк JSONL. Ответ: (холст, число мазков).
-    состояние (К3) — словарь: после повтора в нём всё для `сохранить_состояние`; если в нём уже есть 'canvas' и 'cache'
-    (`загрузить_состояние`) — мазки идут поверх этого холста этими кистями, а не с чистого листа (масштаб, сид и
-    пресет — те, что в вызове: при дорисовке их дают прежними). начало — с какой строки журнала класть (счёт с 1):
-    строки до неё пропускаются не глядя, номера строк и сиды мазков — как в журнале целиком. отбор (А-6) — (этап, объект):
-    класть только мазки и снятия с этими "stage" и "object" (None — любое; без своих полей — от пометки выше), остальные
-    строки (холст, кисти, сушка) — все. Мазок без следа — предупреждение с номером строки. точка (Е-5) — вызов
-точка(положена, з, тек, n) перед каждой строкой, которую повтор исполняет: положена — последняя положенная строка
-(состояние в `состояние` — после неё), з — строка, которая сейчас ляжет, тек — этап и объект до неё, n — мазков;
-так `собрать` пишет контрольные точки. ядра (Е-1) — сколько процессов считают мазки: мазки, чьи прямоугольники не
-пересекаются, идут разом, итог — бит в бит как на одном (`кисть/ядра.py`); None — `KIST_CORES` или ядра машины, не
-больше 16; 1 — одно ядро."""
+    """To lay the passes of a journal onto a new canvas. rows — an iterator of JSONL rows. The answer: (the canvas, the number of passes).
+    state (K3) — a dict: after the replay it holds everything for `save_state`; if it already has 'canvas' and 'cache'
+    (`load_state`) — the passes go over this canvas with these brushes, and not from a clean sheet (the scale, the seed and the
+    preset — the ones in the call: at a finishing they are given the former ones). start — from which row of the journal to lay (counting from 1):
+    the rows before it are skipped unlooked at, the numbers of the rows and the seeds of the passes — as in the journal whole. selection (A-6) — (stage, object):
+    to lay only the passes and the removals with these "stage" and "object" (None — any; without their own fields — from the mark above), the other
+    rows (the canvas, the brushes, the drying) — all. A pass without a track — a warning with the number of the row. point (E-5) — a call of
+    point(laid, z, txt, n) before every row that the replay executes: laid — the last laid row
+    (the state in `state` — after it), z — the row that is about to lie, txt — the stage and the object before it, n — of passes;
+    so `assemble` writes the checkpoints. cores (E-1) — how many processes count the passes: the passes whose rectangles do not
+    intersect go at once, the result — bit for bit as on one (`brush/cores.py`); None — `KIST_CORES` or the cores of the machine, not
+    more than 16; 1 — one core."""
     from .cores import number_cores
-    box = []                    # очередь мазков холста этого повтора: в конце и при ошибке её процессы останавливаются
+    box = []                    # the queue of the passes of the canvas of this replay: at the end and on an error its processes are stopped
     try:
         return _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, state, start_val, selection, point,
                           number_cores(cores), box)
-    except ValueError as e:      # ошибка мазка, считавшегося на ядрах, звучит позже его строки: номер строки — с ним
-        if getattr(e, 'label', None) is not None and not str(e).startswith('журнал, строка'):
-            raise ValueError(f'журнал, строка {e.label}: {e}') from None
+    except ValueError as e:      # an error of a pass counted on the cores sounds later than its row: the number of the row — with it
+        if getattr(e, 'label', None) is not None and not str(e).startswith('journal, row'):
+            raise ValueError(f'journal, row {e.label}: {e}') from None
         raise
     finally:
         for isp in box:
@@ -547,18 +547,18 @@ def repeat(journal_rows, width=4800, height=3000, ground=(150, 141, 126), scale=
             isp.h_.__dict__.pop('_ready', None)
             isp.h_.__dict__.pop('_mark', None)
         h_ = (state or {}).get('canvas')
-        if h_ is not None:                # К-3: рамки и пропуск — только на время повтора
+        if h_ is not None:                # K-3: the frames and the skipping — only for the time of the replay
             for field in ('_frames', '_past', '_mark'):
                 h_.__dict__.pop(field, None)
 
 
 def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, state, start_val, selection, point, cores, box):
-    def ready(number, meas, words):       # предупреждения мазка — с номером строки, в порядке журнала
+    def ready(number, meas, words):       # the warnings of a pass — with the number of the row, in the order of the journal
         for text, kind in words:
             empty = isinstance(kind, type) and issubclass(kind, Emptystroke)
-            warnings.warn(f'журнал, строка {number}: {text}' if empty else text, Emptystroke if empty else kind, stacklevel=4)
+            warnings.warn(f'journal, row {number}: {text}' if empty else text, Emptystroke if empty else kind, stacklevel=4)
 
-    def border(layers=False):             # Е-1: до сушки, снятия, слоёв, точки и конца — все мазки досчитаны (холст делает это и сам)
+    def border(layers=False):             # E-1: before the drying, the removal, the layers, the point and the end — all the passes are counted (the canvas does this by itself too)
         if h_ is not None:
             h_._border()
 
@@ -569,14 +569,14 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
     brushes = state.setdefault('brushes', {})
     state['_compute'] = border
     laid = int(state.get('line', 0))
-    frames, past, before = state.get('frames'), state.get('past') or (), state.get('before')   # К-3 (`задним.py`)
+    frames, past, before = state.get('frames'), state.get('past') or (), state.get('before')   # K-3 (`retroactive.py`)
     strict, said = False, set()
     px_on_mm = grain = None
-    seed_sheet, tree = 0, False      # А-9: "seed" и "seeds": "tree" заголовка
+    seed_sheet, tree = 0, False      # A-9: "seed" and "seeds": "tree" of the header
     txt = {'stage': None, 'object': None}
-    scraper_previous = False           # Дл-2: журнал прежней физики — скребок прежним счётом (бит в бит)
-    turnaround_previous = False          # Дл-2г: журнал физики до Дл-2г — точный разворот скребка прежним счётом (бит в бит)
-    stylus_previous = False           # Дл-2д: журнал физики до Дл-2д — точный разворот черенка прежним счётом (бит в бит)
+    scraper_previous = False           # Dl-2: a journal of the former physics — the scraper by the former count (bit for bit)
+    turnaround_previous = False          # Dl-2g: a journal of the physics before Dl-2g — the exact turnaround of the scraper by the former count (bit for bit)
+    stylus_previous = False           # Dl-2d: a journal of the physics before Dl-2d — the exact turnaround of the stylus by the former count (bit for bit)
     n = 0
     for number, line in enumerate(journal_rows, 1):
         if number < start_val:
@@ -597,10 +597,10 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
         try:
             z_ = json.loads(line)
         except json.JSONDecodeError as e:
-            raise ValueError(f'журнал, строка {number}: не JSON ({e})') from None
+            raise ValueError(f'journal, row {number}: not JSON ({e})') from None
         if point is not None and h_ is not None:
             state.update(canvas=h_, scale=scale, seed=seed, preset=preset, line=laid)
-            point(laid, z_, txt, n)                           # точку пишет после `состояние['_досчитать']()`
+            point(laid, z_, txt, n)                           # the point is written after `state['_finish']()`
         laid = number
         if 'canvas' in z_ and 'physics' in z_:
             strict = True
@@ -615,7 +615,7 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
             px_on_mm, grain = z_.get('px_per_mm'), z_.get('grain')
             seed_sheet, tree = int(z_.get('seed', 0)), z_.get('seeds') == 'tree'
             if z_.get('seeds') not in (None, 'tree'):
-                raise ValueError(f'журнал, строка {number}: "seeds" — только "tree" (сид строки из листа, этапа, объекта и точек)')
+                raise ValueError(f'journal, row {number}: "seeds" — only "tree" (the seed of a row from the sheet, the stage, the object and the points)')
             if z_.get('physics') not in (None, PHYSICS):
                 warnings.warn(difference_physics(z_['physics']), stacklevel=2)
             scraper_previous = previous_scraper(z_.get('physics'))
@@ -625,33 +625,33 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
         if h_ is None:
             h_ = Canvas(int(width * scale), int(height * scale), ground,
                       px_on_mm=_mm_replay(px_on_mm, scale), grain=grain, seed=seed_sheet, cores=cores, hints=_HINTS)
-        if not tree:                       # прежний журнал: сиды от номера строки, счёта повторов нет (и `.npz` прежний)
+        if not tree:                       # a former journal: the seeds from the number of the row, there is no count of the replays (and the `.npz` is the former one)
             h_._replays = None
         if selection is not None and any(k_ in z_ for k_ in ('ctrl', 'points', 'core')):
             eh, resp_ = z_.get('stage', txt['stage']), z_.get('object', txt['object'])
             if (selection[0] is not None and str(eh) != str(selection[0])) or (selection[1] is not None and str(resp_) != str(selection[1])):
                 continue
-        if 'tape' in z_ or 'untape' in z_:                          # Н-3: скотч — лента ложится, лента снята
+        if 'tape' in z_ or 'untape' in z_:                          # N-3: the adhesive tape — the tape lies, the tape is taken off
             border(layers=True)
             try:
                 if 'tape' in z_:
                     from .tape import mask_from_lines, to_size
                     if 'mask' not in z_ or 'shape' not in z_:
-                        raise ValueError('у ленты нужны "mask" и "shape"')
+                        raise ValueError('a tape needs "mask" and "shape"')
                     mask = to_size(mask_from_lines(z_['mask'], z_['shape']), h_.height, h_.width)
                     h_.tape(mask, layer=z_.get('layer'), name=z_['tape'], height_mm=z_.get('height'))
                 else:
                     h_.remove_tape(z_['untape'])
             except (KeyError, ValueError) as e:
-                raise ValueError(f'журнал, строка {number}: {e}') from None
+                raise ValueError(f'journal, row {number}: {e}') from None
             continue
-        if 'layer_drop' in z_ or 'layer_order' in z_:                # 1в: слой убран, порядок слоёв — `Холст.убрать_слой`, `порядок_слоёв`
+        if 'layer_drop' in z_ or 'layer_order' in z_:                # 1v: the layer is taken away, the order of the layers — `Canvas.remove_layer`, `layer_order`
             if 'layer_drop' in z_ and 'layer_order' in z_:
-                raise ValueError(f'журнал, строка {number}: "layer_drop" и "layer_order" — разными строками')
+                raise ValueError(f'journal, row {number}: "layer_drop" and "layer_order" — by different rows')
             border(layers=True)
             try:
-                if selection is not None:                            # долг Рм-2: мазки слоя отобраны мимо — слоя нет, убирать нечего,
-                    if 'layer_drop' in z_ and str(z_['layer_drop']) not in h_._layers:         # порядок — у тех, что есть
+                if selection is not None:                            # debt Rm-2: the passes of a layer are selected past it — there is no layer, there is nothing to take away,
+                    if 'layer_drop' in z_ and str(z_['layer_drop']) not in h_._layers:         # the order — at those that exist
                         continue
                     if 'layer_order' in z_:
                         exists = [str(and_) for and_ in z_['layer_order'] if str(and_) in h_._layers]
@@ -662,35 +662,35 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
                 else:
                     h_.poryadok_sloev(z_['layer_order'])
             except (KeyError, ValueError) as e:
-                raise ValueError(f'журнал, строка {number}: {e}') from None
+                raise ValueError(f'journal, row {number}: {e}') from None
             continue
-        if 'palette' in z_:                                      # М-1: замес палитры — завести или поправить
+        if 'palette' in z_:                                      # M-1: the mixing of the palette — to start it or to correct it
             try:
                 h_.palette.add(z_['palette'], _color(z_))
             except ValueError as e:
-                raise ValueError(f'журнал, строка {number}: {e}') from None
+                raise ValueError(f'journal, row {number}: {e}') from None
             continue
-        if _case_brushes(z_) is not None:                           # Д-1: живая краска кисти
+        if _case_brushes(z_) is not None:                           # D-1: the live paint of the brush
             _load_journal(z_, _case_brushes(z_), number, brushes, h_.__dict__.get('_mixes'))
             continue
         if isinstance(z_.get('brush'), str) and not any(p_ in z_ for p_ in ('ctrl', 'points', 'core')):
-            try:                                                 # А-1: кисть встроенного журнала
+            try:                                                 # A-1: a brush of the built-in journal
                 _brush_journal(z_, number, brushes, scale, h_.__dict__.get('_mixes'))
             except KeyError as e:
-                raise ValueError(f'журнал, строка {number}: {e}') from None
+                raise ValueError(f'journal, row {number}: {e}') from None
             continue
-        wet_rows = 'points' in z_                                   # К2: сырые точки пути вместо "ctrl"
+        wet_rows = 'points' in z_                                   # K2: raw points of the path instead of "ctrl"
         has_core = 'core' in z_
         if 'ctrl' not in z_ and not wet_rows and not has_core:
             region = z_.get('area')
-            if region is not None and scale != 1.0:          # 11ж: прямоугольник — в координатах журнала
+            if region is not None and scale != 1.0:          # 11zh: the rectangle — in the coordinates of the journal
                 region = [float(v) * scale for v in region]
             border()
             if 'dry' in z_:
                 h_.dry(float(z_['dry']), layer=z_.get('layer'), region=region)
             if 'set' in z_:
                 h_.grab(float(z_['set']), layer=z_.get('layer'), region=region)
-            if 'wet' in z_:                                      # М-3: размочить
+            if 'wet' in z_:                                      # M-3: to soak
                 h_.soften(float(z_['wet']), layer=z_.get('layer'), region=region)
             continue
         if 'dry' in z_ or 'set' in z_:
@@ -700,14 +700,14 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
         if 'set' in z_:
             h_.grab(float(z_['set']))
         size = float(z_.get('size', 12.0)) * scale
-        if has_core:                                                # А-1: точки ядра как легли в Python, без пересчёта пути
+        if has_core:                                                # A-1: the points of the core as they lay in Python, without a recount of the path
             excess = [field for field in NE_S_YADROM if field in z_]
             if excess:
-                raise ValueError(f'журнал, строка {number}: при "core" нет полей ' + ', '.join(f'"{p_}"' for p_ in excess)
-                                 + ' — "core" — точки ядра, путь и нажим в них')
+                raise ValueError(f'journal, row {number}: at "core" there are no fields ' + ', '.join(f'"{p_}"' for p_ in excess)
+                                 + ' — "core" — the points of the core, the path and the pressure are in them')
             points = np.array(z_['core'], dtype=np.float64)
             if points.ndim != 2 or not 2 <= points.shape[1] <= 7 or len(points) < 1:
-                raise ValueError(f'журнал, строка {number}: "core" — список точек [x, y, нажим, dt, наклон, азимут, поворот], от двух столбцов')
+                raise ValueError(f'journal, row {number}: "core" — a list of points [x, y, pressure, dt, tilt, azimuth, rotation], from two columns')
             if scale != 1.0:
                 points[:, :2] *= scale
                 if points.shape[1] >= 4:
@@ -719,61 +719,61 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
             if wet_rows:
                 excess = [field for field in NE_S_TOCHKAMI if field in z_]
                 if excess:
-                    raise ValueError(f'журнал, строка {number}: при "points" нет полей ' + ', '.join(f'"{p_}"' for p_ in excess)
-                                     + ' — путь, нажим и поворот заданы точками')
+                    raise ValueError(f'journal, row {number}: at "points" there are no fields ' + ', '.join(f'"{p_}"' for p_ in excess)
+                                     + ' — the path, the pressure and the rotation are set by the points')
                 try:
-                    if 'tool' in z_:                  # К8.4: тряпка и скребок за ходом не доворачиваются
+                    if 'tool' in z_:                  # K8.4: the rag and the scraper do not turn after the pass
                         ctrl = points_journal(z_['points'], scale, 0.0)
                     else:
                         k_ = _brush(z_.get('preset', preset), size, cache, z_.get('brush_tone'), scale)
                         ctrl = points_journal(z_['points'], scale, 0.0 if k_.shape == 'round_' else k_.lag * size)
                 except ValueError as e:
-                    raise ValueError(f'журнал, строка {number}: {e}') from None
+                    raise ValueError(f'journal, row {number}: {e}') from None
             else:
                 ctrl = np.asarray(z_['ctrl'], dtype=np.float64) * scale
                 if ctrl.ndim != 2 or ctrl.shape[1] < 2:
-                    raise ValueError(f'журнал, строка {number}: ctrl должен быть списком точек [x, y]')
+                    raise ValueError(f'journal, row {number}: ctrl must be a list of points [x, y]')
             seed_stroke = _seed_lines(z_, number, seed, tree, h_, txt)
-            if 'path_rng' in z_:              # А-3: генератор пути из Python — в том же состоянии
+            if 'path_rng' in z_:              # A-3: the generator of the path from Python — in the same state
                 rng = generator_hoda(z_['path_rng'])
             else:
                 rng = np.random.default_rng([int(z_.get('path_seed', seed_stroke)), 7])
             pressure = float(z_.get('pressure', 0.85))
-            entry = None if z_.get('entry') is None else float(z_['entry']) * scale      # 11ж: длина входа, px журнала
+            entry = None if z_.get('entry') is None else float(z_['entry']) * scale      # 11zh: the length of the entry, px of the journal
             on_spot = len(ctrl) == 1 or not (np.hypot(*np.diff(ctrl[:, :2], axis=0).T) > 1e-6).any()
             if wet_rows:
                 points = ctrl
             elif on_spot and (z_.get('angle') is not None or 'end' in z_):
-                # 11ж: тычок из одной точки — касание на месте; "angle" — направление кисти, градусы от оси x (y вниз);
-                # "end" у тычка не действует (жест на нулевом пути давал нажим 0 и следа не было)
-                points = jab(ctrl[0, 0], ctrl[0, 1], pressure, z_.get('angle'))     # З-10: тот же, что `тычок` в Python
+                # 11zh: a jab from one point — a touch in place; "angle" — the direction of the brush, degrees from the x axis (y down);
+                # "end" does not act at a jab (a gesture on a zero path gave a pressure of 0 and there was no track)
+                points = jab(ctrl[0, 0], ctrl[0, 1], pressure, z_.get('angle'))     # Z-10: the same as `jab` in Python
             elif 'end' in z_:
                 points = gesture(ctrl, size, z_['end'], rng, pressure=pressure, entry=entry)
             else:
                 points = path_with_pressure(ctrl, size, rng, pressure=pressure, entry=entry)
-            if not on_spot and any(z_.get(field) is not None for field in FIELDS_ANGLES):     # К1: кисть в руке по ходу
+            if not on_spot and any(z_.get(field) is not None for field in FIELDS_ANGLES):     # K1: the brush in the hand along the pass
                 try:
                     hand = points
                     points = angles_along(points, z_.get('rotation_along'), z_.get('tilt_along'), z_.get('azimuth_along'))
-                    if wet_rows:                        # К2: поле по ходу заменяет свой столбец точек, остальные — как дала рука
+                    if wet_rows:                        # K2: a field along the pass replaces its own column of the points, the others — as the hand has given
                         for column, field in ((4, 'tilt_along'), (5, 'azimuth_along'), (6, 'rotation_along')):
                             if z_.get(field) is None and hand.shape[1] > column:
                                 points[:, column] = hand[:, column]
                 except ValueError as e:
-                    raise ValueError(f'журнал, строка {number}: {e}') from None
+                    raise ValueError(f'journal, row {number}: {e}') from None
             pieces = None
-            if z_.get('pressure_along') is not None:                              # 11д: нажим по ходу
+            if z_.get('pressure_along') is not None:                              # 11d: the pressure along the pass
                 try:
                     points = pressure_along(points, z_['pressure_along'])
-                    pieces = sections_touches(points, z_['pressure_along'])          # 11ж: множитель 0 — кисть над холстом
+                    pieces = sections_touches(points, z_['pressure_along'])          # 11zh: a multiplier of 0 — the brush above the canvas
                 except ValueError as e:
-                    raise ValueError(f'журнал, строка {number}: {e}') from None
-        if 'tool' in z_:                      # К8.4: снятие сырой краски — тряпка или скребок, краски не кладёт
+                    raise ValueError(f'journal, row {number}: {e}') from None
+        if 'tool' in z_:                      # K8.4: the removal of wet paint — a rag or a scraper, it lays no paint
             if 'brush' in z_:
-                raise ValueError(f'журнал, строка {number}: у снятия ("tool") кисти нет — "brush" убрать')
+                raise ValueError(f'journal, row {number}: a removal ("tool") has no brush — take "brush" away')
             border()
             try:
-                if z_['tool'] == 'knife':               # М-3: `прижать` — срез ходом ножа; глубина — мм, с масштабом не меняется
+                if z_['tool'] == 'knife':               # M-3: `press` — a cut along the pass of the knife; the depth — mm, it does not change with the scale
                     h_.press(points, width=size, layer=z_.get('layer'), depth=z_.get('depth'))
                 else:
                     h_._scraper_previous = scraper_previous
@@ -781,67 +781,67 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
                     h_._stylus_turnaround_previous = stylus_previous
                     h_.remove(points, z_['tool'], size, seed_stroke, z_.get('layer'))
             except ValueError as e:
-                raise ValueError(f'журнал, строка {number}: {e}') from None
+                raise ValueError(f'journal, row {number}: {e}') from None
             n += 1
             continue
-        if isinstance(z_.get('brush'), str):  # А-1: кисть встроенного журнала — по имени
+        if isinstance(z_.get('brush'), str):  # A-1: a brush of the built-in journal — by name
             if z_['brush'] not in brushes:
-                raise ValueError(f'журнал, строка {number}: кисть {z_["brush"]} не определена (нет строки {{"brush": "{z_["brush"]}", "def": …}} выше)')
+                raise ValueError(f'journal, row {number}: brush {z_["brush"]} is not defined (there is no row {{"brush": "{z_["brush"]}", "def": …}} above)')
             if 'preset' in z_ or 'brush_tone' in z_:
-                raise ValueError(f'журнал, строка {number}: при "brush" нет "preset" и "brush_tone" — кисть задана строкой "def"')
+                raise ValueError(f'journal, row {number}: at "brush" there is no "preset" and no "brush_tone" — the brush is set by the row "def"')
             brush = brushes[z_['brush']]
         else:
             brush = _brush(z_.get('preset', preset), size, cache, z_.get('brush_tone'), scale)
         if z_.get('wipe'):
             brush.wipe()
         try:
-            color = _color(z_)              # вид краски: одна краска — она, набор — каждая или списком по краске
-            if 'swatch' in z_:            # М-1: замес — цвет из строки палитры выше (правка замеса — его мазки новым цветом)
+            color = _color(z_)              # the kind of paint: one paint — it, a load — each one or as a list for every paint
+            if 'swatch' in z_:            # M-1: the mixing — the colour from a row of the palette above (an edit of the mixing — its passes with a new colour)
                 from .palette import color_from_lines
                 color = color_from_lines(z_, h_.__dict__.get('_mixes', {}), color)
         except (ValueError, KeyError) as e:
-            raise ValueError(f'журнал, строка {number}: {e}') from None
-        bands = None                        # п. 13: ширина полосы набора и длина куска краски в ней, px журнала
+            raise ValueError(f'journal, row {number}: {e}') from None
+        bands = None                        # item 13: the width of a band of the load and the length of a piece of paint in it, px of the journal
         if z_.get('stripe') is not None or z_.get('stripe_len') is not None:
             bands = tuple(None if z_.get(field) is None else float(z_[field]) * scale for field in ('stripe', 'stripe_len'))
             if any(v is not None and v <= 0 for v in bands):
-                raise ValueError(f'журнал, строка {number}: "stripe" и "stripe_len" — больше нуля')
-        ridges = z_.get('ridges')            # п. 13, часть 2: кисть с краской лёгкой рукой идёт по гребням лежащей краски, 0–1
+                raise ValueError(f'journal, row {number}: "stripe" and "stripe_len" — above zero')
+        ridges = z_.get('ridges')            # item 13, part 2: a brush with paint, with a light hand, goes by the crests of the laid paint, 0–1
         if ridges is not None and not 0.0 <= float(ridges) <= 1.0:
-            raise ValueError(f'журнал, строка {number}: "ridges" — от 0 до 1')
-        even_const = z_.get('level')              # п. 15: текучая кроющая краска — борозды своих волосков за ворсом смыкаются, 0–1; К4: с лежащим рядом сырым текучим ходом своего слоя ход смыкается швом целиком, щели на стыке нет
+            raise ValueError(f'journal, row {number}: "ridges" — from 0 to 1')
+        even_const = z_.get('level')              # item 15: fluid covering paint — the grooves of its hairs close behind the pile, 0–1; K4: with the laid wet fluid pass of its own layer beside it the pass closes with a seam whole, there is no slit at the joint
         if even_const is not None and not 0.0 <= float(even_const) <= 1.0:
-            raise ValueError(f'журнал, строка {number}: "level" — от 0 до 1')
-        supply = z_.get('reserve')            # п. 17: сухой срыв — на сколько ширин кисти хватает краски
+            raise ValueError(f'journal, row {number}: "level" — from 0 to 1')
+        supply = z_.get('reserve')            # item 17: a dry break-off — over how many widths of the brush the paint lasts
         if supply is not None and not float(supply) > 0.0:
-            raise ValueError(f'журнал, строка {number}: "reserve" — больше нуля')
-        fibres = z_.get('fibers')           # К6: полупустая кисть ("load": "сухая") с расчёсанным ворсом — тело плотное, край волокнами, 0–1
+            raise ValueError(f'journal, row {number}: "reserve" — above zero')
+        fibres = z_.get('fibers')           # K6: a half-empty brush ("load": "dry") with combed-out pile — the body dense, the edge in fibres, 0–1
         if fibres is not None and not 0.0 <= float(fibres) <= 1.0:
-            raise ValueError(f'журнал, строка {number}: "fibers" — от 0 до 1')
+            raise ValueError(f'journal, row {number}: "fibers" — from 0 to 1')
         if fibres and ((brush.load if z_.get('load') is None else z_['load']) != 'dry' or brush.shape == 'palette_knife'):
-            raise ValueError(f'журнал, строка {number}: "fibers" — только с "load": "dry" (полупустая кисть, не мастихин)')
-        thinner = z_.get('medium')       # Г-1: краска с разбавителем — тоньше, прозрачнее, течёт, 0–1
+            raise ValueError(f'journal, row {number}: "fibers" — only with "load": "dry" (a half-empty brush, not a palette knife)')
+        thinner = z_.get('medium')       # G-1: paint with a thinner — thinner, more transparent, it flows, 0–1
         if thinner is not None:
             from .paint import check_thinner
             try:
                 thinner = check_thinner(thinner, brush.load if z_.get('load') is None else z_['load'])
             except ValueError as e:
-                raise ValueError(f'журнал, строка {number}: {e}') from None
-        recoil = z_.get('load_along')        # К5: мягкая кисть по ходу отдаёт плёнку тоньше
+                raise ValueError(f'journal, row {number}: {e}') from None
+        recoil = z_.get('load_along')        # K5: a soft brush gives the film thinner along the pass
         if recoil is not None:
             try:
                 recoil_along(recoil, brush)
             except ValueError as e:
-                raise ValueError(f'журнал, строка {number}: {e}') from None
+                raise ValueError(f'journal, row {number}: {e}') from None
             if pieces is not None:
-                raise ValueError(f'журнал, строка {number}: "load_along" вместе с отрывом кисти ("pressure_along" с множителем 0) — разбить на строки')
+                raise ValueError(f'journal, row {number}: "load_along" together with the break-off of the brush ("pressure_along" with a multiplier of 0) — split into rows')
         how = dict(stage=z_.get('stage', txt['stage']), subject=z_.get('object', txt['object']),
                    layer=str(z_.get('layer', 'base')), opacity=float(z_.get('opacity', 1.0)),
                    layout=z_.get('layout', 'bands'), load=z_.get('load'), mix_below=bool(z_.get('mix_below', False)),
                         touch=z_.get('touch'), bands=bands, along_ridges=float(ridges) if ridges else None,
                         even_const=float(even_const) if even_const else None, supply=None if supply is None else float(supply), load_along=recoil, fibres=float(fibres) if fibres else None,
                    pressure_hand=bool(z_['hand']) if 'hand' in z_ else z_.get('pressure_along') is not None, thinner=thinner)
-        if not box:                                             # Е-1: холст повтора считает на стольких ядрах, сколько дано повтору
+        if not box:                                             # E-1: the canvas of the replay counts on as many cores as are given to the replay
             ya = h_.__dict__.get('_cores')
             if ya is not None and ya.cores != cores:
                 ya.close()
@@ -851,25 +851,25 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
             if h_._queue() is not None:
                 box.append(h_._queue())
                 h_._ready = ready
-        if scale < 1.0:                                        # М-7: черновик — мягкая и узкая держат px
+        if scale < 1.0:                                        # M-7: a draft — the soft and the narrow keep px
             what = mm_.holds_px(brush, how['load'], h_.px_on_mm)
-            what = 'soft' if 'soft' in what else 'narrow_band' if 'narrow_band' in what else None     # мягкая узкая — мягкой
+            what = 'soft' if 'soft' in what else 'narrow_band' if 'narrow_band' in what else None     # the soft, the narrow — as the soft
             if what:
                 _BELOW[what] = _BELOW.get(what, 0) + 1
-        if frames is not None:                                    # К-3: рамки мазков строки — повтору; мимо — учесть, не класть
+        if frames is not None:                                    # K-3: the frames of the passes of a row — to the replay; past — to take into account, not to lay
             h_._frames, h_._mark = frames, number
             h_._past = number in past
             if before is not None and not h_._past:
                 before(number, h_, brush, how['layer'])
         for k, piece in enumerate([points] if pieces is None else pieces):
-            measure, h_.measure = getattr(h_, 'measure', True), False    # 3г: ответ мазка повтору не нужен — без замера следа
+            measure, h_.measure = getattr(h_, 'measure', True), False    # 3g: the answer of a pass is not needed to the replay — without a measure of the track
             try:
-                if box:                                         # Е-1: мазок — в очередь на ядра
+                if box:                                         # E-1: the pass — into the queue for the cores
                     h_._mark = number
                     try:
                         h_.stroke(piece, color, brush, seed=seed_stroke + k, **how)
                     except ValueError as e:
-                        raise ValueError(f'журнал, строка {getattr(e, "label", number)}: {e}') from None if hasattr(e, 'label') else e
+                        raise ValueError(f'journal, row {getattr(e, "label", number)}: {e}') from None if hasattr(e, 'label') else e
                     continue
                 with warnings.catch_warnings(record=True) as empty_strokes:
                     warnings.simplefilter('always', Emptystroke)
@@ -877,11 +877,11 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
             finally:
                 h_.measure = measure
             for w in empty_strokes:
-                warnings.warn(f'журнал, строка {number}: {w.message}' if issubclass(w.category, Emptystroke) else w.message,
+                warnings.warn(f'journal, row {number}: {w.message}' if issubclass(w.category, Emptystroke) else w.message,
                               w.category if not issubclass(w.category, Emptystroke) else Emptystroke, stacklevel=3)
         n += 1
         if print_ and n % 1000 == 0:
-            print_(f'{n} мазков')
+            print_(f'{n} passes')
     if h_ is None:
         h_ = Canvas(int(width * scale), int(height * scale), ground,
                   px_on_mm=_mm_replay(px_on_mm, scale), grain=grain, seed=seed_sheet, cores=cores, hints=_HINTS)
@@ -891,14 +891,14 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
         box[0].close()
     h_.__dict__.pop('_past', None)
     state.pop('_compute', None)
-    h_._stage, h_._subject = txt['stage'], txt['object']        # как у холста, писавшего журнал: от последней пометки
+    h_._stage, h_._subject = txt['stage'], txt['object']        # as at the canvas that wrote the journal: from the last mark
     state.update(canvas=h_, scale=scale, seed=seed, preset=preset, line=laid)
     return h_, n
 
 
 def _hashes_str(journal_rows):
-    """Е-5, А-8: хеш начала журнала по каждую строку: ответ[k] — sha256 строк 1…k (ответ[0] — пустого начала). Строка
-    берётся как записана, без конца строки: правка любой буквы в строке k меняет ответ[k], ответ[k+1], …, а не раньше."""
+    """E-5, A-8: the hash of the beginning of the journal up to every row: answer[k] — the sha256 of the rows 1…k (answer[0] — of an empty beginning). A row
+    is taken as it is written, without the end of the line: an edit of any letter in the row k changes answer[k], answer[k+1], …, and not earlier."""
     h, response = hashlib.sha256(), [hashlib.sha256().hexdigest()]
     for line in journal_rows:
         h.update(line.rstrip('\r\n').encode('utf-8'))
@@ -908,16 +908,16 @@ def _hashes_str(journal_rows):
 
 
 _KIND_POINTS = re.compile(r'^line_(\d{7})\.json$')
-_KIND_PARTS = re.compile(r'^line_\d{7}\.(?:npz|json)?\.?part(\d*)')   # недописанная запись: `строка_N.частьPID…`
+_KIND_PARTS = re.compile(r'^line_\d{7}\.(?:npz|json)?\.?part(\d*)')   # an unfinished record: `line_N.partPID…`
 _KIND_NPZ = re.compile(r'^line_(\d{7})\.npz$')
-PREDEL_TOCHEK_GB = 2.0         # 1г: умолчание предела папки точек — Л4 (6 этапов по ~200 МБ) держится весь
-LADDER = 12                  # 1г: промежуточных точек (не последних в этапе) — не больше, и без предела
+PREDEL_TOCHEK_GB = 2.0         # 1g: the default limit of the folder of the points — L4 (6 stages of ~200 MB each) holds whole
+LADDER = 12                  # 1g: of the intermediate points (not the last in a stage) — not more than this many, and without a limit
 
 
 def points_folders(folder):
-    """Е-5: контрольные точки в папке — список (строка, путь .npz, словарь .json), по строке. Точка — пара
-    `строка_NNNNNNN.npz` (состояние `сохранить_состояние` после строки N) и `.json` рядом (хеш начала журнала,
-    параметры повтора); `.json` пишется последним, без него `.npz` не точка (запись оборвалась)."""
+    """E-5: the checkpoints in a folder — a list of (row, path .npz, dict .json), by row. A point — a pair of
+    `line_NNNNNNN.npz` (the state of `save_state` after the row N) and `.json` beside it (the hash of the beginning of the journal,
+    the parameters of the replay); the `.json` is written last, without it the `.npz` is not a point (the record has broken off)."""
     response = []
     if not os.path.isdir(folder):
         return response
@@ -940,7 +940,7 @@ def points_folders(folder):
 def _write_point(folder, line, state, hash_, parameters, why):
     os.makedirs(folder, exist_ok=True)
     name = os.path.join(folder, f'line_{line:07d}')
-    part = f'{name}.part{os.getpid()}'     # у каждого процесса своя: два повтора в одну папку не мешают друг другу
+    part = f'{name}.part{os.getpid()}'     # each process has its own: two replays into one folder do not hinder each other
     save_state(part + '.npz', state)
     os.replace(part + '.npz', name + '.npz')
     with open(part + '.json', 'w', encoding='utf-8') as f:
@@ -956,10 +956,10 @@ def _size(path):
 
 
 def _remove(path_frac):
-    for path in path_frac:            # `.json` первым: без него `.npz` уже не точка, даже если удаление оборвётся
+    for path in path_frac:            # the `.json` first: without it the `.npz` is no longer a point, even if the removal breaks off
         try:
             os.remove(path)
-        except FileNotFoundError:        # убрал другой повтор той же папки
+        except FileNotFoundError:        # another replay of the same folder has removed it
             pass
 
 
@@ -976,7 +976,7 @@ def _live(pid):
 
 
 def _gb(byte):
-    return f'{byte / 1e9:.2f} ГБ' if byte >= 1e9 else f'{byte / 1e6:.1f} МБ'
+    return f'{byte / 1e9:.2f} GB' if byte >= 1e9 else f'{byte / 1e6:.1f} MB'
 
 
 def _min(with_):
@@ -985,8 +985,8 @@ def _min(with_):
 
 
 def _sections(journal_rows):
-    """1г: номер участка журнала после каждой строки — сколько раз до неё (включительно) сменился этап пометкой, как
-    этап считает `повторить` (`тек`): ответ[k] — участок после строки k, ответ[0] = 0."""
+    """1g: the number of the section of the journal after every row — how many times up to it (inclusively) the stage has changed by a mark, as the
+    stage is counted by `repeat` (`txt`): answer[k] — the section after the row k, answer[0] = 0."""
     response, stage, section = [0], None, 0
     for line in journal_rows:
         if '"mark"' in line:
@@ -1003,24 +1003,24 @@ def _sections(journal_rows):
 def assemble(journal_rows, folder, width=4800, height=3000, ground=(150, 141, 126), scale=1.0, preset=None, seed=0,
             selection=None, continue_=False, every=None, every_s=300.0, print_=None, times_per_s=30.0,
             limit=PREDEL_TOCHEK_GB, cores=None):
-    """Е-5, А-8: повтор с контрольными точками в папке. Точка — состояние повтора после строки (как `--save`) и хеш
-    журнала по эту строку; пишется перед каждым новым этапом (строка с другим "stage", обычно пометка 1а), каждые
-    `каждые` мазков (None — нет), каждые `каждые_с` секунд счёта (None — нет) и после последней строки.
-    продолжить=True — начать с ближайшей точки, начало журнала по которую не менялось: после обрыва — с последней,
-    после правки строки — с последней точки до неё (правка в этапе 5 не пересчитывает этапы 1–4); итог тот же бит в бит,
-    что повтор с начала. Параметры повтора (масштаб, сид, пресет, холст, отбор, версия физики) входят в точку: с другими
-    точка не берётся.
-    Что держится в папке (1г): точки этапов — последняя точка каждого этапа (это точка «перед этапом» следующего, у
-    последнего этапа — самая свежая) — и промежуточные лесенкой: ближе к концу журнала гуще, дальше реже (зазор между
-    соседними точками растёт с тем, как далеко он от конца), так что правка недавнего мазка внутри длинного этапа
-    начинается с точки рядом с ней. Промежуточных — не больше `ЛЕСЕНКА` (12). Уходят точки, с которыми журнал
-    разошёлся, и обрывки записи. предел — ГБ на папку (None — без предела, держит только `ЛЕСЕНКА`): перед записью
-    (место под самую большую) и после неё, пока папка больше предела, уходит промежуточная точка, у которой зазор
-    между её соседями меньше всего к их дали от конца; промежуточных нет — точка этапа, без которой соседние стоят
-    ближе всего (последняя — только если она одна больше предела). О каждом удалении — строка в `печать` (нет — в
+    """E-5, A-8: a replay with checkpoints in a folder. A point — the state of the replay after a row (as `--save`) and the hash of the
+    journal up to this row; it is written before every new stage (a row with another "stage", usually the mark 1a), every
+    `every` passes (None — not), every `every_sec` seconds of the count (None — not) and after the last row.
+    resume=True — to begin from the nearest point up to which the beginning of the journal has not changed: after a break — from the last one,
+    after an edit of a row — from the last point before it (an edit in the stage 5 does not recount the stages 1–4); the result is the same bit for bit
+    as a replay from the beginning. The parameters of the replay (the scale, the seed, the preset, the canvas, the selection, the version of the physics) enter the point: with others
+    the point is not taken.
+    What is kept in the folder (1g): the points of the stages — the last point of every stage (this is the point 'before the stage' of the next one, at
+    the last stage — the freshest) — and the intermediate ones as a ladder: denser nearer the end of the journal, rarer further away (the gap between
+    neighbouring points grows with how far it is from the end), so that an edit of a recent pass inside a long stage
+    starts from a point near it. Of the intermediate ones — not more than `LADDER` (12). Away go the points with which the journal has
+    parted, and the scraps of a record. limit — GB per folder (None — without a limit, only `LADDER` holds): before a record
+    (a place for the largest) and after it, while the folder is above the limit, goes the intermediate point whose gap
+    between its neighbours is the smallest against their distance from the end; if there are no intermediate ones — the point of a stage without which the neighbours stand
+    the nearest (the last one — only if it alone is above the limit). On every removal — a row into `print_` (absent — into
     stderr).
-    печать — куда писать прогресс (строка, мазки, этап, прошло и осталось), раз в `раз_в_с` секунд, и о точках.
-    Ответ — (холст, мазков положено в этот заход, состояние, с какой строки начат заход)."""
+    print_ — where to write the progress (the row, the passes, the stage, gone and left), once every `every_sec` seconds, and about the points.
+    The answer — (the canvas, how many passes are laid in this go, the state, from which row the go has begun)."""
     journal_rows = list(journal_rows)
     hashes = _hashes_str(journal_rows)
     section = _sections(journal_rows)
@@ -1029,76 +1029,76 @@ def assemble(journal_rows, folder, width=4800, height=3000, ground=(150, 141, 12
     parameters = {'physics': PHYSICS, 'width': width, 'height': height, 'ground': [float(v) for v in ground],
                  'scale': float(scale), 'preset': preset, 'seed': int(seed),
                  'selection': None if selection is None else [None if v is None else str(v) for v in selection]}
-    stroke_count = [0]                             # мазков в строках по k-ю: для оставшегося времени и разрежения точек
+    stroke_count = [0]                             # of passes in the rows up to the k-th: for the time left and the thinning of the points
     for line in journal_rows:
         stroke_count.append(stroke_count[-1] + ('"ctrl"' in line or '"points"' in line or '"core"' in line))
-    hold = {}                               # строка -> (путь .npz, почему, байт пары)
+    hold = {}                               # row -> (path .npz, why, the bytes of the pair)
     if os.path.isdir(folder):
-        for name in sorted(os.listdir(folder)):  # обрывки записи (убит на записи) и `.npz` без `.json` — не точки
+        for name in sorted(os.listdir(folder)):  # the scraps of a record (killed on a record) and an `.npz` without a `.json` — not points
             path = os.path.join(folder, name)
             m_ = _KIND_PARTS.match(name)
             if m_ and not _live(m_.group(1)):
-                say(f'убрал обрывок записи точки {path} ({_gb(_size(path))})')
+                say(f'removed the scrap of the record of the point {path} ({_gb(_size(path))})')
                 _remove([path])
             m_ = _KIND_NPZ.match(name)
             if m_ and not os.path.exists(path[:-4] + '.json') and time.time() - os.path.getmtime(path) > 60:
-                say(f'убрал {path}: без .json это не точка ({_gb(_size(path))})')
+                say(f'removed {path}: without a .json this is not a point ({_gb(_size(path))})')
                 _remove([path])
     for line, path, d_ in points_folders(folder):
         pair = [path[:-4] + '.json', path]
         if d_.get('parameters') == parameters and line < len(hashes) and d_.get('hash_') == hashes[line]:
             hold[line] = (path, d_.get('why', ''), sum(_size(p_) for p_ in pair))
         else:
-            why = 'журнал до неё изменился' if d_.get('parameters') == parameters else 'другие параметры повтора'
-            say(f'убрал точку {path} (строка {line}): {why}')
+            why = 'the journal up to it has changed' if d_.get('parameters') == parameters else 'other parameters of the replay'
+            say(f'removed the point {path} (row {line}): {why}')
             _remove(pair)
 
     def remove_point(line, why):
         path, was, byte = hold.pop(line)
-        say(f'убрал точку {path} (строка {line}, {was}, {_gb(byte)}): {why}')
+        say(f'removed the point {path} (row {line}, {was}, {_gb(byte)}): {why}')
         _remove([path[:-4] + '.json', path])
 
     def displace(why):
-        """Убрать одну точку: сначала промежуточную, где лесенка гуще всего, точки этапов — когда промежуточных нет."""
+        """To remove one point: first an intermediate one, where the ladder is the densest, the points of the stages — when there are no intermediate ones."""
         row = sorted(hold)
         poslednyaya_v = {}
         for with_ in row:
             poslednyaya_v[section[with_]] = with_
-        support = set(poslednyaya_v.values())    # последняя в этапе: «перед этапом» следующего, у последнего — самая свежая
+        support = set(poslednyaya_v.values())    # the last of a stage: the 'before the stage' of the next one, at the last — the freshest
         end = stroke_count[row[-1]]
         price = []
         for i, with_ in enumerate(row):
             if with_ in support:
                 continue
             until, she, after = stroke_count[row[i - 1]] if i else 0, stroke_count[with_], stroke_count[row[i + 1]]
-            # без неё правка мазка между ней и следующей начнётся раньше на «она − до» мазков; правят чаще недавнее —
-            # вес правки в d мазках от конца ~ 1 / (d + 1); цена — сколько мазков заново это стоит в среднем
+            # without it an edit of a pass between it and the next one begins earlier by 'it − to' passes; the recent is edited more often —
+            # the weight of an edit at d passes from the end ~ 1 / (d + 1); the price — how many passes anew this costs on average
             price.append(((she - until) * np.log((end - she + 1) / (end - after + 1)), with_, after - until, end - after))
         if price:
             _, with_, gap, distance = min(price)
-            remove_point(with_, f'{why}; промежуточная: без неё соседние точки в {gap} мазках друг от друга, '
-                            f'следующая — в {distance} мазках от последней')
+            remove_point(with_, f'{why}; an intermediate one: without it the neighbouring points are {gap} passes apart, '
+                            f'the next one — {distance} passes from the last')
             return
         if len(row) == 1:
-            remove_point(row[0], why + ' (поднять --checkpoints-max)')
+            remove_point(row[0], why + ' (raise --checkpoints-max)')
             return
         edges = [0] + row
-        # без точки i соседние оставшиеся стоят на мазков[следующей] − мазков[прежней]: убрать ту, где это меньше
+        # without the point i the neighbours left stand at passes[next] − passes[former]: to remove the one where this is the smallest
         price = [(stroke_count[edges[i + 2]] - stroke_count[edges[i]], row[i]) for i in range(len(row) - 1)]
-        remove_point(min(price)[1], why + '; промежуточных не осталось — точка этапа')
+        remove_point(min(price)[1], why + '; no intermediate ones are left — the point of a stage')
 
     def tidy(over=0):
-        """Лесенка промежуточных точек и предел папки; сверх — байт, которые вот-вот запишутся."""
+        """The ladder of the intermediate points and the limit of the folder; over — the bytes that are about to be written."""
         while len(hold) - len({section[with_] for with_ in hold}) > LADDER:
-            displace(f'промежуточных точек больше {LADDER}')
+            displace(f'there are more intermediate points than {LADDER}')
         if predel_b is None:
             return
         while hold and sum(v[2] for v in hold.values()) + over > predel_b:
             if len(hold) == 1:
-                displace(f'под новую точку места в пределе {_gb(predel_b)} нет' if over else
-                          f'одна больше предела {_gb(predel_b)}')
+                displace(f'there is no place for a new point within the limit {_gb(predel_b)}' if over else
+                          f'one is above the limit {_gb(predel_b)}')
                 break
-            displace(f'папка больше предела {_gb(predel_b)}')
+            displace(f'the folder is above the limit {_gb(predel_b)}')
 
     tidy()
     state, start_val = {}, 1
@@ -1109,11 +1109,11 @@ def assemble(journal_rows, folder, width=4800, height=3000, ground=(150, 141, 12
         state = load_state(path)
         start_val = line + 1
         if print_:
-            print_(f'продолжаю с точки {path} (строка {line}), загрузка {time.perf_counter() - t:.1f} с')
+            print_(f'continuing from the point {path} (row {line}), the loading {time.perf_counter() - t:.1f} s')
     elif print_ and continue_:
-        print_(f'точек под этот журнал в {folder} нет — с начала')
+        print_(f'there are no points for this journal in {folder} — from the beginning')
     recorded = set()
-    state['frames'] = {k: v for k, v in _read_frames(folder, hashes).items() if k < start_val}   # К-3: рамки мазков
+    state['frames'] = {k: v for k, v in _read_frames(folder, hashes).items() if k < start_val}   # K-3: the frames of the passes
     all_total, already = len(journal_rows), stroke_count[start_val - 1]
     t0 = last_t = progress_t = time.perf_counter()
     last_n = 0
@@ -1123,13 +1123,13 @@ def assemble(journal_rows, folder, width=4800, height=3000, ground=(150, 141, 12
             return
         t = time.perf_counter()
         tidy(max((v[2] for v in hold.values()), default=0))
-        state.get('_compute', lambda: None)()              # Е-1: мазки, что ещё считаются на ядрах, — в холст
+        state.get('_compute', lambda: None)()              # E-1: the passes that are still being counted on the cores — into the canvas
         _write_point(folder, laid, state, hashes[laid], parameters, why)
         path = os.path.join(folder, f'line_{laid:07d}.npz')
         recorded.add(laid)
         hold[laid] = (path, why, _size(path) + _size(path[:-4] + '.json'))
         if print_:
-            print_(f'точка: строка {laid} ({why}), {_gb(hold[laid][2])}, запись {time.perf_counter() - t:.1f} с')
+            print_(f'point: row {laid} ({why}), {_gb(hold[laid][2])}, the record {time.perf_counter() - t:.1f} s')
         tidy()
 
     def point(laid, z_, txt, n):
@@ -1137,11 +1137,11 @@ def assemble(journal_rows, folder, width=4800, height=3000, ground=(150, 141, 12
         here = time.perf_counter()
         why = None
         if 'mark' in z_ and str(z_.get('stage', txt['stage'])) != str(txt['stage']):
-            why = f'перед этапом {z_["stage"]}'
+            why = f'before the stage {z_["stage"]}'
         elif every and n - last_n >= every:
-            why = f'{n - last_n} мазков'
+            why = f'{n - last_n} passes'
         elif every_s is not None and here - last_t >= every_s:
-            why = f'{here - last_t:.0f} с счёта'
+            why = f'{here - last_t:.0f} s of the count'
         if why and n > last_n and laid >= start_val:
             put_point(laid, why)
             last_t, last_n = time.perf_counter(), n
@@ -1150,15 +1150,15 @@ def assemble(journal_rows, folder, width=4800, height=3000, ground=(150, 141, 12
             done = stroke_count[laid] - already
             remaining = stroke_count[-1] - stroke_count[laid]
             passed = here - t0
-            score = f', осталось ~{_min(passed / done * remaining)}' if done > 0 else ''
-            print_(f'строка {laid} из {all_total} ({100 * laid / max(all_total, 1):.0f} %), мазков {stroke_count[laid]} из '
-                   f'{stroke_count[-1]}, этап {txt["stage"]}; прошло {_min(passed)}{score}')
+            score = f', about {_min(passed / done * remaining)} left' if done > 0 else ''
+            print_(f'row {laid} of {all_total} ({100 * laid / max(all_total, 1):.0f} %), passes {stroke_count[laid]} of '
+                   f'{stroke_count[-1]}, the stage {txt["stage"]}; gone {_min(passed)}{score}')
 
     h_, n = repeat(journal_rows, width, height, ground, scale, preset, seed, state=state, start_val=start_val,
                      selection=selection, point=point, cores=cores)
     end = state['line']
     if end >= start_val:
-        put_point(end, 'конец журнала')
+        put_point(end, 'the end of the journal')
     _write_frames(folder, hashes, state.pop('frames'))
     return h_, n, state, start_val
 
@@ -1167,8 +1167,8 @@ FRAMES = 'frames.json'
 
 
 def _read_frames(folder, hashes):
-    """К-3: рамки мазков из `<папка>/рамки.json` — {строка: [рамка куска или None, …]}, только строк, начало журнала
-    по которые то же (рамка строки зависит лишь от строк до неё и её самой)."""
+    """K-3: the frames of the passes from `<folder>/frames.json` — {row: [the frame of a piece or None, …]}, only of the rows up to which the beginning of the journal
+    is the same (the frame of a row depends only on the rows up to it and on itself)."""
     try:
         with open(os.path.join(folder, FRAMES), encoding='utf-8') as f:
             d_ = json.load(f)
@@ -1178,7 +1178,7 @@ def _read_frames(folder, hashes):
 
 
 def _write_frames(folder, hashes, frames):
-    """К-3: рамки мазков повтора — в `<папка>/рамки.json` с хешем начала журнала по каждую строку."""
+    """K-3: the frames of the passes of the replay — into `<folder>/frames.json` with the hash of the beginning of the journal up to every row."""
     os.makedirs(folder, exist_ok=True)
     d_ = {'journal_rows': {str(k): [hashes[k][:16], v] for k, v in sorted(frames.items()) if k is not None and k < len(hashes)}}
     part = os.path.join(folder, f'{FRAMES}.part{os.getpid()}')
@@ -1188,10 +1188,10 @@ def _write_frames(folder, hashes, frames):
 
 
 def _save_as_point(path, state, folder):
-    """`--save` (1г): если точка той же строки лежит в папке точек — это тот же файл байт в байт, и `--save` становится
-    жёсткой ссылкой на неё, а не вторым файлом того же объёма. Ссылка встаёт на место целиком; файл точки и файл `--save`
-    потом живут порознь: удаление точки `--save` не трогает, запись поверх `--save` (и `Холст.сохранить`) ссылку рвёт, а
-    точку не переписывает. Другой диск или ссылки нельзя — пишется сам файл."""
+    """`--save` (1g): if the point of the same row lies in the folder of the points — it is the same file byte for byte, and `--save` becomes
+    a hard link to it, and not a second file of the same volume. The link takes the place whole; the file of the point and the file of `--save`
+    then live apart: a removal of the point does not touch `--save`, a record over `--save` (and `Canvas.save`) breaks the link, and
+    does not rewrite the point. Another disk or no links — the file itself is written."""
     if folder is not None:
         point = os.path.join(folder, f'line_{int(state["line"]):07d}.npz')
         if os.path.exists(point) and os.path.exists(point[:-4] + '.json'):
@@ -1207,54 +1207,54 @@ def _save_as_point(path, state, folder):
 
 
 def _line_draft(scale, px_on_mm):
-    """М-7: строка итога повтора в масштабе < 1 — сколько мазков мягкой и узкой кисти (`мм.держит_px`) этого прогона
-    легли ниже настройки физики; при масштабе 1 (и больше) — None."""
+    """M-7: the row of the result of a replay at a scale < 1 — how many passes of a soft and a narrow brush (`scale.holds_px`) of this run
+    have lain below the tuning of the physics; at a scale of 1 (and more) — None."""
     if scale >= 1.0:
         return None
     m_, at_ = _BELOW.get('soft', 0), _BELOW.get('narrow_band', 0)
     p = mm_.NATIVE * scale if px_on_mm is None else float(px_on_mm)
     from .hints import _mn
-    return (f'черновик ×{scale:g} ({p:g} px/мм, физика настроена на {mm_.NATIVE:g}): ниже настройки легли '
-            f'{_mn(m_, "stroke", "stroke", "stroke_count")} мягкой и {at_} узкой кисти (уже {mm_.NARROW_PX:g} px здесь) — воздух и тонкое '
-            f'судить по 1:1')
+    return (f'draft ×{scale:g} ({p:g} px/mm, the physics is tuned to {mm_.NATIVE:g}): below the tuning have lain '
+            f'{_mn(m_, "stroke", "strokes", "strokes")} of the soft and {at_} of the narrow brush (already {mm_.NARROW_PX:g} px here) — the air and the thin '
+            f'are to be judged at 1:1')
 
 
 def main(argv=None):
-    p_ = argparse.ArgumentParser(prog='python -m кисть.повтор', description='Повтор журнала мазков движком «Кисть».')
-    p_.add_argument('journal', help='файл .jsonl, «-» — стандартный ввод')
-    p_.add_argument('--out', default=None, help='готовая картинка PNG 16 бит (нужна, кроме --list)')
-    p_.add_argument('--stage', default=None, help='только мазки этапа ("stage"; без своего поля — от пометки "mark" выше)')
-    p_.add_argument('--object', dest='subject', default=None, help='только мазки объекта ("object")')
+    p_ = argparse.ArgumentParser(prog='python -m brush.replay', description='A replay of a journal of passes by the engine Brush.')
+    p_.add_argument('journal', help='a .jsonl file, "-" — the standard input')
+    p_.add_argument('--out', default=None, help='the finished 16-bit PNG picture (needed, except with --list)')
+    p_.add_argument('--stage', default=None, help='only the passes of the stage ("stage"; without its own field — from the mark "mark" above)')
+    p_.add_argument('--object', dest='subject', default=None, help='only the passes of the object ("object")')
     p_.add_argument('--list', dest='list_', action='store_true',
-                   help='не класть, а напечатать отобранные строки (мазки, снятия, пометки, заметки) с номерами')
+                   help='not to lay but to print the selected rows (the passes, the removals, the marks, the notes) with the numbers')
     p_.add_argument('--width', type=int, default=4800)
     p_.add_argument('--height', type=int, default=3000)
     p_.add_argument('--ground', type=int, nargs=3, default=(150, 141, 126), metavar=('R', 'G', 'B'))
-    p_.add_argument('--scale', type=float, default=None, help='множитель координат и размеров журнала (без ключа — 1; при --from — как в сохранённом)')
-    p_.add_argument('--preset', default=None, help='пресет для всех мазков (по умолчанию плоская щетина по размеру)')
-    p_.add_argument('--seed', type=int, default=None, help='сид журнала (без ключа — 0; при --from — как в сохранённом)')
-    p_.add_argument('--no-light', action='store_true', help='без света по рельефу')
-    p_.add_argument('--light', type=float, default=None, help='сила света (по умолчанию сдержанная)')
+    p_.add_argument('--scale', type=float, default=None, help='a multiplier of the coordinates and the sizes of the journal (without the key — 1; with --from — as in the saved one)')
+    p_.add_argument('--preset', default=None, help='a preset for all the passes (by default a flat bristle by the size)')
+    p_.add_argument('--seed', type=int, default=None, help='the seed of the journal (without the key — 0; with --from — as in the saved one)')
+    p_.add_argument('--no-light', action='store_true', help='without the light by the relief')
+    p_.add_argument('--light', type=float, default=None, help='the strength of the light (a restrained one by default)')
     p_.add_argument('--shadow', type=float, nargs='?', const=True, default=0.0,
-                   help='падающая тень по рельефу (п. 20): без числа — рабочая сила, число 0–1 — сила; без ключа тени нет')
-    p_.add_argument('--save', default=None, help='сохранить состояние .npz: холст, кисти, масштаб, сид, номер последней строки')
+                   help='a falling shadow by the relief (item 20): without a number — the working strength, a number 0–1 — the strength; without the key there is no shadow')
+    p_.add_argument('--save', default=None, help='to save the state .npz: the canvas, the brushes, the scale, the seed, the number of the last row')
     p_.add_argument('--from', dest='from_', default=None, metavar='CANVAS.npz',
-                   help='дорисовка (К3): взять состояние из файла --save и класть журнал поверх него; размер и грунт холста — из файла')
+                   help='a finishing (K3): to take the state from the file --save and lay the journal over it; the size and the ground of the canvas — from the file')
     p_.add_argument('--start', type=int, default=None, metavar='N',
-                   help='с какой строки журнала класть (номер строки файла, с 1); только с --from; без ключа — со строки после сохранённой')
-    p_.add_argument('--layers', default=None, help='папка: слои RGBA, карта толщины и слой света отдельными PNG')
+                   help='from which row of the journal to lay (the number of the row of the file, from 1); only with --from; without the key — from the row after the saved one')
+    p_.add_argument('--layers', default=None, help='a folder: the RGBA layers, the map of thickness and the layer of light as separate PNGs')
     p_.add_argument('--checkpoints', default=None, metavar='FOLDER',
-                   help='куда писать контрольные точки (Е-5); без ключа — рядом с --out: <имя>.точки/')
-    p_.add_argument('--no-checkpoints', dest='without_points', action='store_true', help='не писать контрольных точек')
-    p_.add_argument('--every', type=int, default=None, metavar='N', help='точка каждые N мазков (без ключа — по времени)')
+                   help='where to write the checkpoints (E-5); without the key — beside --out: <name>.points/')
+    p_.add_argument('--no-checkpoints', dest='without_points', action='store_true', help='not to write checkpoints')
+    p_.add_argument('--every', type=int, default=None, metavar='N', help='a point every N passes (without the key — by the time)')
     p_.add_argument('--every-sec', dest='every_s', type=float, default=300.0, metavar='S_',
-                   help='точка каждые С секунд счёта (300); 0 — не по времени')
+                   help='a point every C seconds of the count (300); 0 — not by the time')
     p_.add_argument('--checkpoints-max', dest='limit', type=float, default=PREDEL_TOCHEK_GB, metavar='GB',
-                   help=f'предел папки точек, ГБ ({PREDEL_TOCHEK_GB:g}); лишнее уходит само, о каждом удалении — строка; 0 — без предела')
+                   help=f'the limit of the folder of the points, GB ({PREDEL_TOCHEK_GB:g}); the excess goes away by itself, a row about every removal; 0 — without a limit')
     p_.add_argument('--cores', dest='cores', type=int, default=None, metavar='N',
-                   help='Е-1: сколько процессов считают мазки (итог бит в бит как на одном); без ключа — KIST_CORES или ядра машины, не больше 16; 1 — одно ядро')
+                   help='E-1: how many processes count the passes (the result bit for bit as on one); without the key — KIST_CORES or the cores of the machine, not more than 16; 1 — one core')
     p_.add_argument('--resume', action='store_true',
-                   help='продолжить с ближайшей точки, по которую журнал не менялся: после обрыва и после правки строки')
+                   help='to continue from the nearest point up to which the journal has not changed: after a break and after an edit of a row')
     but_ = p_.parse_args(argv)
     _BELOW.clear()
     if but_.list_:
@@ -1268,24 +1268,24 @@ def main(argv=None):
             if 'core' in z_ or 'points' in z_:
                 z_ = {k_: v for k_, v in z_.items() if k_ not in ('core', 'points')} | {'points': len(z_.get('core', z_.get('points')))}
             print(number, json.dumps(z_, ensure_ascii=False))
-        print(f'{sum(1 for _, z_ in selected if any(k_ in z_ for k_ in ("ctrl", "points", "core")))} мазков', file=sys.stderr)
+        print(f'{sum(1 for _, z_ in selected if any(k_ in z_ for k_ in ("ctrl", "points", "core")))} passes', file=sys.stderr)
         return 0
     if but_.out is None:
-        p_.error('нужен --out (или --list — напечатать строки)')
+        p_.error('--out is needed (or --list — to print the rows)')
     if but_.start is not None and but_.from_ is None:
-        p_.error('--start без --from: класть не с начала можно только поверх сохранённого состояния')
+        p_.error('--start without --from: to lay not from the beginning is possible only over a saved state')
     if but_.start is not None and but_.start < 1:
-        p_.error('--start — номер строки журнала, от 1')
+        p_.error('--start — the number of a row of the journal, from 1')
     if but_.resume and but_.from_ is not None:
-        p_.error('--resume и --from — разные пути: --resume берёт точку из папки точек, --from — файл --save')
+        p_.error('--resume and --from — different ways: --resume takes a point from the folder of the points, --from — the file of --save')
     if but_.from_ is not None and but_.checkpoints is not None:
-        p_.error('--checkpoints и --from: точки пишет повтор с начала журнала; с --from — только --save')
+        p_.error('--checkpoints and --from: the points are written by a replay from the beginning of the journal; with --from — only --save')
     if but_.resume and but_.without_points:
-        p_.error('--resume без точек: продолжать не с чего (убрать --no-checkpoints)')
+        p_.error('--resume without points: there is nothing to continue from (take away --no-checkpoints)')
     if but_.every is not None and but_.every < 1:
-        p_.error('--every — число мазков, от 1')
+        p_.error('--every — a number of passes, from 1')
     if but_.limit < 0:
-        p_.error('--checkpoints-max — ГБ, от 0 (0 — без предела)')
+        p_.error('--checkpoints-max — GB, from 0 (0 — without a limit)')
     state, start_val = {}, 1
     if but_.from_ is not None:
         t = time.perf_counter()
@@ -1295,10 +1295,10 @@ def main(argv=None):
             p_.error(f'--from: {e}')
         for key, name, given in (('--scale', 'scale', but_.scale), ('--seed', 'seed', but_.seed), ('--preset', 'preset', but_.preset)):
             if given is not None and given != state[name]:
-                p_.error(f'{key} {given} — а сохранённое положено с {state[name]}: дорисовка идёт с тем же, ключ можно не давать')
+                p_.error(f'{key} {given} — but the saved one is laid with {state[name]}: the finishing goes with the same, the key may be left out')
         but_.scale, but_.seed, but_.preset = state['scale'], state['seed'], state['preset']
         start_val = state['line'] + 1 if but_.start is None else but_.start
-        print(f'состояние {but_.from_}: строка {state["line"]}, загрузка {time.perf_counter() - t:.1f} с; кладу со строки {start_val}',
+        print(f'the state {but_.from_}: row {state["line"]}, the loading {time.perf_counter() - t:.1f} s; laying from the row {start_val}',
               file=sys.stderr)
     but_.scale = 1.0 if but_.scale is None else but_.scale
     but_.seed = 0 if but_.seed is None else but_.seed
@@ -1307,7 +1307,7 @@ def main(argv=None):
     selection = None if but_.stage is None and but_.subject is None else (but_.stage, but_.subject)
     print_ = lambda s: print(s, file=sys.stderr, flush=True)
     try:
-        if but_.from_ is None and not but_.without_points:     # Е-5, А-8: повтор с контрольными точками
+        if but_.from_ is None and not but_.without_points:     # E-5, A-8: a replay with checkpoints
             folder = but_.checkpoints or os.path.splitext(but_.out)[0] + '.points'
             h_, n, state, _ = assemble(f, folder, but_.width, but_.height, tuple(but_.ground), but_.scale, but_.preset, but_.seed,
                                          selection=selection, continue_=but_.resume, every=but_.every, cores=but_.cores,
@@ -1329,12 +1329,12 @@ def main(argv=None):
             h_.png_layer(os.path.join(but_.layers, f'layer_{name}.png'), name)
         h_.png_thickness(os.path.join(but_.layers, 'thickness.png'))
         h_.png_light(os.path.join(but_.layers, 'light.png'), force=but_.light, shadow=but_.shadow)
-    print(f'{n} мазков за {dt:.1f} с ({n / max(dt, 1e-9):.0f} в секунду) -> {but_.out}', file=sys.stderr)
+    print(f'{n} passes in {dt:.1f} s ({n / max(dt, 1e-9):.0f} per second) -> {but_.out}', file=sys.stderr)
     line = _line_draft(but_.scale, h_.px_on_mm)
     if line:
         print(line, file=sys.stderr)
-    if h_.empty_strokes:     # v4, 1д: мазки без следа — счётом в итоге (слово `ПустойМазок` — на первый каждого вида)
-        print('без следа: ' + ', '.join(f'{kind} — {k}' for kind, k in h_.empty_strokes.items()), file=sys.stderr)
+    if h_.empty_strokes:     # v4, 1d: passes without a trace — by the count in the result (the word `Emptystroke` — at the first of every kind)
+        print('without a trace: ' + ', '.join(f'{kind} — {k}' for kind, k in h_.empty_strokes.items()), file=sys.stderr)
     return 0
 
 
