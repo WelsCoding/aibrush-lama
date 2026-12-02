@@ -1,0 +1,141 @@
+# PaintBench
+
+A playground and a painting benchmark for local LLMs, built on the aibrush engine in `../engine`.
+A model paints on a real canvas — brushes, hairs, paint, pressure — while you watch, read what it is
+thinking, and steer it with a sentence at the bottom of the window.
+
+The engine is unchanged: the app is a driver, a tool layer and a window. If the model paints badly,
+the sheet is still a real painting, not a filter.
+
+![the window](../GUI.png)
+
+## What is in the app
+
+| Part | Where | What it does |
+|---|---|---|
+| The painting | `bench/painting.py` | canvas, brushes, layers, the journal, the reference, save/open a project |
+| The tools | `bench/tools/vocabulary.py` | the 14 calls a model may make — and the only way it can touch the canvas |
+| The loop | `bench/agent.py` | conversation, streaming, tool calls, steering, the step budget |
+| llama.cpp | `bench/llm/` | GGUF facts → launch flags, the server process, the OpenAI-compatible client |
+| The window | `bench/ui/` | reference · canvas · the painter's words, and the prompt box |
+| Headless | `bench/headless.py`, `bench/benchmark.py` | paint and measure without a display; a report over several prompts |
+| The scripted painter | `bench/director.py`, `bench/llm/mock.py` | a deterministic painter for tests and for a demo without a model |
+
+## Running it
+
+```bash
+cd app
+./start.sh                     # first run: creates .venv with uv, installs, starts the window
+./start.sh --mock              # the window with the scripted painter — no GGUF, no GPU
+./start.sh --headless --prompt "a harbour at dusk" --out ~/paintings/harbour
+```
+
+`start.sh` needs [`uv`](https://docs.astral.sh/uv/) — if it is missing the script says so and stops.
+The venv is `app/.venv`; nothing is installed system-wide.
+
+### llama.cpp
+
+You need a build of llama.cpp (the project pins behaviour up to commit `3cadf64`). Build it as usual:
+
+```bash
+cmake -B build -DGGML_CUDA=ON        # or -DGGML_VULKAN=ON, or plain CPU
+cmake --build build --config Release -j
+```
+
+Then in **Settings → Model & llama.cpp…**:
+
+* the **path to `build/bin`** (the app runs `llama-server` from there),
+* the **model `.gguf`** and the **`mmproj`** (a vision projector — realistically only vision models
+  can paint here: they must see their own canvas),
+* optionally a **draft model** for speculative decoding, a **VRAM budget**, a context size.
+
+Press *Show the command*: the app prints exactly what it will run and why, and the flags are derived
+from the GGUF's own metadata, not from a table of model names:
+
+| what the file says | what the app does |
+|---|---|
+| architecture, layer count, KV heads, context | context capped by the trained one; KV cache estimated; `-ctk/-ctv q8_0` when the cache would not fit |
+| dense model | `-ngl all` |
+| MoE model (expert count in the GGUF) and a VRAM budget | `--n-cpu-moe N` — experts of the first layers stay in RAM, the rest on the GPU |
+| draft model chosen | `--spec-draft-model … --spec-draft-ngl all` (speculative decoding) |
+| always | `--jinja` (tools need the model's own template), `-fa on`, `--host 127.0.0.1`, `--cors-origins localhost`, `--no-webui` |
+
+The server is started and stopped by the app; its log is in **Settings → Show the server log**. It
+listens on `127.0.0.1` only and accepts CORS from `localhost` only.
+
+## How the model is kept from copying the reference
+
+This is the rule the whole tool layer is built around (*“it is not allowed to take any pixels
+directly from the reference”*):
+
+* `look_reference` returns a **picture to the eye** — the model sees it as an image, and nothing in
+  the tool language accepts an image as paint. There is no `paint_from(image)` to misuse.
+* `describe_reference` and `sample_reference` return **words and numbers** — a 4×4 tone grid, the
+  main colours, the sharpness and direction of an edge in one place — so the model has to rebuild
+  the picture from what it knows, not transcribe it.
+* `look` (its own canvas) is encouraged: the loop tells the model to look after every few strokes.
+* the system prompt states the rule and asks for a `plan` before paint and a `critique` at the end.
+
+The tools are deliberately coarse — six brushes, four loads, a stroke as a decision (place,
+direction, tone, brush, load) — because that is the granularity a weak local model can be trusted
+with. `wash` blocks in a mass in one call; `undo` makes a wrong decision cheap to take back.
+
+## The tools
+
+`stroke` · `wash` · `look` · `look_reference` · `describe_reference` · `sample_reference` ·
+`measure_canvas` · `dry` · `new_layer` · `palette` · `undo` · `save_project` · `plan` · `critique`
+
+Every tool answers JSON, and every failure is answered to the model as `{"ok": false, "why": …}`
+rather than raised — a model that gets an argument wrong learns and goes on.
+
+## Steering
+
+The prompt box at the bottom works both ways:
+
+* **queue for the next step** — the sentence is appended as a user message and read at the next step;
+* **cut in now** — generation is stopped at the next streamed chunk and the sentence becomes the last
+  thing the model reads, so “but add more clouds to the sky” lands before it finishes the sky.
+
+## Saving
+
+* **Save canvas image** — a PNG of the sheet.
+* **Save project** — a folder with `canvas.npz`, `journal.jsonl`, `canvas.png` and `project.json`
+  (the strokes, the reference, the conversation). **Open project** puts it back and the model can
+  continue exactly where it stopped.
+
+## Benchmarking
+
+```bash
+./start.sh --benchmark tasks.json --out ~/bench/qwen3-vl
+```
+
+```json
+[{"name": "harbour", "prompt": "a harbour at dusk", "steps": 60},
+ {"name": "field", "prompt": "a winter field under a low sky", "steps": 60}]
+```
+
+Report (`report.md`) per run: steps, strokes, layers, share of bare ground left, mean L, seconds,
+whether it finished. The report says what the model *did*; the pictures say whether it is any good —
+open `canvas.png` in each run's folder.
+
+## Tests
+
+```bash
+cd app
+PYTHONPATH=.:tests python -m unittest discover -s tests
+```
+
+33 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
+stop, project round-trip), GGUF→flags (dense, MoE, KV cache, localhost-only), the HTTP client against
+a fake llama-server, and the window's wiring against a stub Qt (`tests/stubqt.py` — Qt itself needs a
+display and a GL stack, which CI and containers do not have).
+
+## Limits, honestly
+
+* The Qt window could not be run where it was written (no display, no libGL in the container): its
+  wiring is tested against a stub, but the first real launch may want small layout fixes.
+* `llama-server` could not be started with a real model here either; the client, the flag planning
+  and the process supervision are tested against fakes.
+* `wash` is deliberately simple (parallel strokes, jittered ends) — it is a block-in, not a fill.
+* The engine is single-threaded by default in the app (`cores=1`) so that the canvas can be
+  snapshotted for undo at any moment. Pass more cores in `Painting(...)` if a sheet gets slow.

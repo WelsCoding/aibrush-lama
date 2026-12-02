@@ -1,0 +1,175 @@
+"""Talk to `llama-server` over its OpenAI-compatible API.
+
+Only the standard library is used, so the app runs with a minimal venv: `urllib` streams the SSE
+response, `json` parses it. The client is deliberately small — llama.cpp does the inference, the app
+decides what to send and what to do with the tool calls that come back.
+
+Endpoints used (llama.cpp at the pinned commit):
+  POST /v1/chat/completions   stream=true, `tools=[…]`, `chat_template_kwargs` for reasoning
+  GET  /health                readiness of the server
+  GET  /props                 context per slot, the model's real n_ctx
+  GET  /v1/models             the alias of the loaded model
+"""
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from typing import Callable, Iterable, Iterator
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+@dataclass
+class Chunk:
+    """One piece of a streamed answer."""
+    text: str = ''                                  # visible content
+    reasoning: str = ''                             # `reasoning_content`, when the model has it
+    tool_calls: list = field(default_factory=list)   # finished tool calls: {'name', 'arguments'}
+    done: bool = False
+    usage: dict = field(default_factory=dict)
+
+
+class LlamaServer:
+    """A running llama-server, addressed over HTTP."""
+
+    def __init__(self, base_url: str = 'http://127.0.0.1:8912', api_key: str = '', timeout: float = 600.0):
+        self.base_url = base_url.rstrip('/')
+        self.api_key = api_key
+        self.timeout = float(timeout)
+
+    # ------------------------------------------------------------------ transport
+
+    def _request(self, method: str, path: str, payload: dict | None = None, stream: bool = False):
+        data = json.dumps(payload).encode() if payload is not None else None
+        req = urllib.request.Request(self.base_url + path, data=data, method=method)
+        req.add_header('Content-Type', 'application/json')
+        if self.api_key:
+            req.add_header('Authorization', f'Bearer {self.api_key}')
+        try:
+            resp = urllib.request.urlopen(req, timeout=self.timeout)
+        except urllib.error.HTTPError as e:
+            body = e.read().decode('utf-8', 'replace')[:600]
+            raise LLMError(f'{method} {path}: HTTP {e.code} {body}') from e
+        except urllib.error.URLError as e:
+            raise LLMError(f'cannot reach llama-server at {self.base_url} — is it running? ({e.reason})') from e
+        return resp
+
+    def alive(self) -> bool:
+        try:
+            with self._request('GET', '/health') as r:
+                return r.status == 200
+        except LLMError:
+            return False
+
+    def wait_ready(self, seconds: float = 180.0, on_tick: Callable[[float], None] | None = None) -> bool:
+        """llama.cpp answers 503 while the model is loading; poll until it is up."""
+        t0 = time.time()
+        while time.time() - t0 < seconds:
+            try:
+                with self._request('GET', '/health') as r:
+                    if r.status == 200:
+                        return True
+            except LLMError:
+                pass
+            if on_tick:
+                on_tick(time.time() - t0)
+            time.sleep(0.5)
+        return False
+
+    def props(self) -> dict:
+        try:
+            with self._request('GET', '/props') as r:
+                return json.loads(r.read().decode())
+        except Exception:
+            return {}
+
+    def model_alias(self) -> str:
+        try:
+            with self._request('GET', '/v1/models') as r:
+                d = json.loads(r.read().decode())
+            data = d.get('data') or []
+            return data[0].get('id', '') if data else ''
+        except Exception:
+            return ''
+
+    # ------------------------------------------------------------------ chat
+
+    def chat(self, messages: list[dict], tools: list[dict] | None = None, temperature: float = 0.7,
+             top_p: float = 0.95, top_k: int = 40, max_tokens: int = 1024,
+             thinking: bool = True, stop: list[str] | None = None,
+             should_stop: Callable[[], bool] | None = None) -> Iterator[Chunk]:
+        """Stream one completion. `should_stop` is polled between chunks — that is how the
+        "send a prompt while it paints" box interrupts a running generation."""
+        payload = {'messages': messages, 'stream': True, 'temperature': float(temperature),
+                   'top_p': float(top_p), 'top_k': int(top_k), 'max_tokens': int(max_tokens),
+                   'cache_prompt': True}
+        if tools:
+            payload['tools'] = tools
+            payload['tool_choice'] = 'auto'
+        if stop:
+            payload['stop'] = list(stop)
+        if not thinking:
+            payload['chat_template_kwargs'] = {'enable_thinking': False}
+        resp = self._request('POST', '/v1/chat/completions', payload, stream=True)
+        calls: dict[int, dict] = {}
+        with resp:
+            for raw in resp:
+                if should_stop is not None and should_stop():
+                    yield Chunk(done=True, text='', reasoning='')
+                    return
+                line = raw.decode('utf-8', 'replace').strip()
+                if not line or not line.startswith('data:'):
+                    continue
+                body = line[5:].strip()
+                if body == '[DONE]':
+                    break
+                try:
+                    d = json.loads(body)
+                except json.JSONDecodeError:
+                    continue
+                if d.get('error'):
+                    raise LLMError(str(d['error']))
+                choice = (d.get('choices') or [{}])[0]
+                delta = choice.get('delta') or {}
+                out = Chunk(text=delta.get('content') or '', reasoning=delta.get('reasoning_content') or '')
+                for tc in delta.get('tool_calls') or []:
+                    i = int(tc.get('index', 0))
+                    slot = calls.setdefault(i, {'name': '', 'arguments': ''})
+                    fn = tc.get('function') or {}
+                    if fn.get('name'):
+                        slot['name'] = fn['name']
+                    if fn.get('arguments'):
+                        slot['arguments'] += fn['arguments']
+                if choice.get('finish_reason'):
+                    out.done = True
+                if d.get('usage'):
+                    out.usage = d['usage']
+                if out.text or out.reasoning or out.done:
+                    yield out
+        done_calls = [{'name': c['name'], 'arguments': c['arguments']} for c in calls.values() if c['name']]
+        if done_calls:
+            yield Chunk(tool_calls=done_calls, done=True)
+
+    def complete(self, messages: list[dict], **kw) -> Chunk:
+        """Non-streaming convenience: all the text and all the tool calls in one answer."""
+        text, reasoning, calls = [], [], []
+        for c in self.chat(messages, **kw):
+            text.append(c.text)
+            reasoning.append(c.reasoning)
+            calls += c.tool_calls
+        return Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls, done=True)
+
+    # ------------------------------------------------------------------ pictures
+
+    def image_message(self, text: str, image_png: bytes, role: str = 'user') -> dict:
+        """A message with one picture, in the OpenAI multimodal shape llama.cpp accepts."""
+        import base64
+        b64 = base64.b64encode(image_png).decode()
+        return {'role': role, 'content': [{'type': 'text', 'text': text},
+                                          {'type': 'image_url',
+                                           'image_url': {'url': f'data:image/png;base64,{b64}'}}]}

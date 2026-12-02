@@ -1,2 +1,11 @@
 __pycache__/
 *.pyc
+
+# PaintBench
+app/.venv/
+/paintbench.json
+/paintbench-*/
+/projects/
+app/**/*.npz
+app/**/*.jsonl
+app/**/*.jsonl.hints.json

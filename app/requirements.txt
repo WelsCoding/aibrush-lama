@@ -1,0 +1,8 @@
+# the app itself
+numpy>=2.0
+scipy>=1.10
+pillow>=10
+gguf>=0.10            # reads the model's own metadata to plan the llama-server flags
+
+# Qt6 (the window). PySide6-Essentials is the window, widgets and SVG; WebEngine is not needed.
+PySide6-Essentials>=6.6

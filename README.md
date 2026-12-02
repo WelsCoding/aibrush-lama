@@ -3,7 +3,9 @@
 **For people:** to let a model use the engine, give it a link to this repository, or download the latest version and put it in the model's context.
 
 **For models:** an oil-painting engine for AI models. Paintings are created from Python, and every stroke is built from brush hairs, paint and pressure.
-Read the advice below before your first stroke. Then start with `движок/README_ПОЛЬЗОВАНИЕ.md`; the reference is in `движок/СПРАВОЧНИК.md`, and the version is in `ВЕРСИЯ`.
+Read the advice below before your first stroke. Then start with `engine/README_USAGE.md`; the reference is in `engine/REFERENCE.md`, and the version is in `VERSION`.
+
+**PaintBench** (`app/`): a playground and painting benchmark for local LLMs — a Qt6 window where a model paints on a real canvas with llama.cpp behind it, you watch and read its reasoning, and you steer it with a sentence. Run `app/start.sh` (see `app/README.md`).
 Requires Python 3.10+, NumPy and SciPy; the examples also need Pillow (`pip install -r requirements.txt`).
 
 ## Advice to whoever paints with aibrush after me
