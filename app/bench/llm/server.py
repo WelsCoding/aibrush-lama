@@ -42,6 +42,13 @@ class Chunk:
     # later request — the session is dead from there on.
     incomplete_calls: int = 0
     usage: dict = field(default_factory=dict)
+    # How big the prompt actually was, and how much of the answer llama.cpp made, when the server
+    # says so (`usage` or `timings` in the stream). The app used to have only a character count and
+    # a guess at 3.5 characters to the token — and on a prompt full of point lists and JSON that
+    # guess was 20 % short, which is exactly how a prompt ends up at 8105 of 8192 tokens with no
+    # room left to write a tool call. `prompt_tokens` is the truth for the *next* fitting.
+    prompt_tokens: int = 0
+    predicted_tokens: int = 0
 
 
 def _is_json_object(text: str) -> bool:
@@ -192,8 +199,24 @@ class LlamaServer:
             payload['stop'] = list(stop)
         if not thinking:
             payload['chat_template_kwargs'] = {'enable_thinking': False}
-        resp = self._request('POST', '/v1/chat/completions', payload, stream=True)
+
+        def open_stream(with_usage: bool):
+            body = dict(payload)
+            if with_usage:
+                # ask for the real token counts on the last chunk of the stream (OpenAI's
+                # `stream_options`); a build that does not know it is retried without
+                body['stream_options'] = {'include_usage': True}
+            return self._request('POST', '/v1/chat/completions', body, stream=True)
+
+        try:
+            resp = open_stream(True)
+        except LLMError as e:
+            if 'stream_options' in str(e) or 'include_usage' in str(e):
+                resp = open_stream(False)
+            else:
+                raise
         calls: dict[int, dict] = {}
+        prompt_tokens, predicted_tokens = 0, 0
         with resp:
             for raw in resp:
                 if should_stop is not None and should_stop():
@@ -227,8 +250,26 @@ class LlamaServer:
                     out.done = True
                 if d.get('usage'):
                     out.usage = d['usage']
+                # llama.cpp says how many tokens it was given and how many it made — in `usage`
+                # when asked, in `timings` otherwise. Either one is worth more than a guess.
+                usage = d.get('usage') or {}
+                timings = d.get('timings') or {}
+                got_prompt = usage.get('prompt_tokens') or timings.get('prompt_n') or 0
+                got_made = usage.get('completion_tokens') or timings.get('predicted_n') or 0
+                if got_prompt:
+                    prompt_tokens = int(got_prompt)
+                if got_made:
+                    predicted_tokens = int(got_made)
+                out.prompt_tokens = prompt_tokens
+                out.predicted_tokens = predicted_tokens
                 if out.text or out.reasoning or out.done:
                     yield out
+                elif usage or timings:
+                    # the counts arrive on their own chunk (`"choices": []`) — no text, no finish,
+                    # and the most useful number in the stream
+                    if prompt_tokens or predicted_tokens:
+                        yield Chunk(usage=usage, prompt_tokens=prompt_tokens,
+                                    predicted_tokens=predicted_tokens)
         done_calls, broken = [], 0
         for c in calls.values():
             if not c['name']:
@@ -244,16 +285,19 @@ class LlamaServer:
     def complete(self, messages: list[dict], **kw) -> Chunk:
         """Non-streaming convenience: all the text and all the tool calls in one answer."""
         text, reasoning, calls = [], [], []
-        finish, incomplete = '', 0
+        finish, incomplete, prompt, made = '', 0, 0, 0
         for c in self.chat(messages, **kw):
             text.append(c.text)
             reasoning.append(c.reasoning)
             calls += c.tool_calls
             incomplete += int(c.incomplete_calls or 0)
+            prompt = int(c.prompt_tokens or prompt)
+            made = int(c.predicted_tokens or made)
             if c.finish_reason and not (finish == 'length' and c.finish_reason == 'tool_calls'):
                 finish = c.finish_reason
         return Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls, done=True,
-                     finish_reason=finish, incomplete_calls=incomplete)
+                     finish_reason=finish, incomplete_calls=incomplete, prompt_tokens=prompt,
+                     predicted_tokens=made)
 
     # ------------------------------------------------------------------ pictures
 

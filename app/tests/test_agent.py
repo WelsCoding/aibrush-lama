@@ -568,3 +568,154 @@ class TestASessionAlreadyPoisonedCanBeContinued(unittest.TestCase):
         self.assertFalse([m for m in a.messages if m.get('role') == 'tool'])
         assistants = [m for m in a.messages if m.get('role') == 'assistant']
         self.assertFalse([m for m in assistants if m.get('tool_calls')])
+
+
+class FullWindowServer:
+    """A llama-server whose window the conversation has filled.
+
+    The report, in numbers: `n_tokens 8191, n_ctx 8192, truncated 1`, an answer of 87 tokens —
+    "Now the legs — I'll do them with several strokes." — and no call, thirteen steps in a row. The
+    agent believed the prompt was 20 % smaller than it was, so it kept sending it whole.
+
+    This server is honest in the way llama.cpp is: it counts the tokens of the prompt it was actually
+    given — about two characters to the token on dense JSON, which is a good deal more than the app's
+    estimate. It cuts the answer off when that prompt leaves no room for one, and reports the size so
+    the agent can learn from it.
+    """
+
+    def __init__(self, window=4096):
+        self.window = window
+        self.asked = []
+
+    def context_tokens(self):
+        return self.window
+
+    def chat(self, messages, **kw):
+        prompt = len(json.dumps(messages)) // 2
+        self.asked.append({'max_tokens': kw.get('max_tokens'),
+                           'tool_choice': kw.get('tool_choice', 'auto'),
+                           'messages': len(messages), 'prompt': prompt})
+        if prompt + 200 > self.window:                 # no room for an answer
+            yield Chunk(text="Now the legs — I'll do them with", done=True, finish_reason='length',
+                        prompt_tokens=prompt, predicted_tokens=8)
+            return
+        yield Chunk(text='', done=True, prompt_tokens=prompt, tool_calls=[{
+            'name': 'stroke', 'arguments': json.dumps({'points': [[10, 10], [200, 100]],
+                                                       'color': [90, 120, 160]})}])
+
+
+class TestWhenThePromptHasFilledTheWindow(unittest.TestCase):
+    """The report from the desktop: it painted for a while, then stopped — every step was cut off.
+
+    The prompt was 8105 of 8192 tokens: there was room for 87 tokens of answer and no room for a
+    call. Asking again the same way (which is what the turn did) could only truncate the same way,
+    and the turn ended with "the model kept answering without calling a tool" — with 171 strokes on
+    the canvas. It has to measure, shorten, and ask again with room to answer.
+    """
+
+    def a_long_turn(self, window=4096):
+        p = a_painting()
+        server = FullWindowServer(window)
+        a = Agent(p, server, max_steps=8, max_tokens=900)
+        a.messages += [
+            {'role': 'assistant', 'content': 'blocking in the sky',
+             'tool_calls': [{'id': 'call_0_0', 'type': 'function',
+                             'function': {'name': 'wash', 'arguments': '{"region": [0, 0, 300, 120]}'}}]},
+            {'role': 'tool', 'tool_call_id': 'call_0_0',
+             'content': json.dumps({'ok': True, 'strokes': 12,
+                                    'points': [[i, i * 2] for i in range(120)]})},
+        ] * 12
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        return a, server, seen, len(a.messages)
+
+    def test_it_is_told_the_prompt_was_full_and_asks_again_with_room(self):
+        a, server, seen, _ = self.a_long_turn()
+        r = a.run('Paint the sheet.')
+        self.assertGreater(len(a.painting.strokes), 0)            # it painted in the end
+        self.assertNotEqual(r.stop_reason, 'no room')
+        self.assertEqual(a.prompt_tokens, server.asked[-1]['prompt'])   # the server's word, not a guess
+        self.assertGreater(a._fudge, 1.0)                         # the guess was too small, and is fixed
+        self.assertTrue(any('filled the context' in d.get('text', '') for k, d in seen if k == 'note'))
+        # once the server has said how big the prompt was, the answer is never asked to be longer
+        # than the room that is left (the first request cannot know: that is what it is measuring)
+        for ask in server.asked[1:]:
+            self.assertLessEqual(ask['max_tokens'] + ask['prompt'], server.window + 32)
+
+    def test_the_history_is_shortened_rather_than_sent_whole_again(self):
+        a, server, seen, before = self.a_long_turn()
+        a.run('Paint the sheet.')
+        self.assertLess(len(a.messages), before)
+
+    def test_the_answer_is_not_mistaken_for_a_sign_off(self):
+        a, server, seen, _ = self.a_long_turn()
+        r = a.run('Paint the sheet.')
+        self.assertNotEqual(r.stop_reason, 'finished')
+        self.assertFalse([d for k, d in seen if k == 'nudge'])     # cut off is not a stall either
+
+    def test_a_window_that_cannot_be_fitted_ends_with_no_room_and_says_so(self):
+        """A 4096-token window and a 4000-token opening: nothing can be dropped, so it says so."""
+        p = a_painting()
+        server = FullWindowServer(4096)
+        a = Agent(p, server, max_steps=8, max_tokens=900)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('x' * 12000)                                     # a prompt that fills the window alone
+        self.assertEqual(r.stop_reason, 'no room')
+        errors = [d['text'] for k, d in seen if k == 'error']
+        self.assertTrue(errors and 'fits the model' in errors[0])
+        self.assertEqual(len(p.strokes), 0)
+
+
+class TestAnAnswerThatOnlyAnnouncesTheNextStroke(unittest.TestCase):
+    """171 strokes in: "Now the legs — I'll do them with several strokes." — and the turn ended.
+
+    That sentence is not a sign-off, it is the sentence before a call that never came. Ending the
+    turn there is why a "continue" was needed to get a working session back.
+    """
+
+    def test_the_turn_goes_on_and_the_stroke_is_painted(self):
+        p = a_painting()
+        server = ScriptedServer([
+            call('wash', region=[0, 0, 300, 120], color=[120, 150, 190]),
+            Chunk(text="Now the legs — I'll do them with several strokes.", done=True),
+            call('stroke', points=[[40, 120], [260, 200]], color=[80, 60, 40]),
+            Chunk(text='The painting is finished — a deer in a winter field.', done=True),
+        ])
+        a = Agent(p, server, max_steps=8)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('paint a deer')
+        self.assertEqual(r.stop_reason, 'finished')
+        self.assertEqual(r.steps, 4)
+        self.assertEqual(r.tool_calls, ['wash', 'stroke'])
+        self.assertTrue(any(k == 'nudge' for k, _ in seen))
+
+    def test_the_model_is_told_to_make_the_call_it_announced(self):
+        p = a_painting()
+        server = ScriptedServer([
+            call('wash', region=[0, 0, 300, 120], color=[120, 150, 190]),
+            Chunk(text="Now the legs — I'll do them with several strokes.", done=True),
+            call('stroke', points=[[40, 120], [260, 200]], color=[80, 60, 40]),
+        ])
+        Agent(p, server, max_steps=8).run('paint')
+        from bench.agent import ANNOUNCED
+        reminder = server.sent[2][-1]
+        self.assertEqual(reminder['content'], ANNOUNCED)
+        self.assertIn('Make the call now', reminder['content'])
+        # …and the server is asked to require a call, as after any stall
+        self.assertEqual(server.sent[2][0]['role'], 'system')      # the reminder is the last message
+
+    def test_a_turn_that_keeps_announcing_pauses_and_says_press_continue(self):
+        p = a_painting()
+        announce = Chunk(text="Next, I'll put in the far hills.", done=True)
+        server = ScriptedServer([call('wash', region=[0, 0, 300, 120], color=[120, 150, 190])]
+                                + [announce] * 6)
+        a = Agent(p, server, max_steps=12)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('paint')
+        self.assertEqual(r.stop_reason, 'paused')
+        notes = [d['text'] for k, d in seen if k == 'note']
+        self.assertTrue(any('press Continue' in n for n in notes))
+        self.assertGreater(len(p.strokes), 0)                     # what was painted stays

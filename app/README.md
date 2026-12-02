@@ -179,12 +179,29 @@ way truncates the same way. That answer is not counted as a stall: thinking is t
 of the turn and the same request is made again.
 
 **5. The conversation outgrows the context.** Pictures of the canvas and whole tool answers are re-sent
-with every step; after enough steps llama-server refuses the request as too long, mid-painting. The
-window is read once per turn from `/props` (`n_ctx`), the history is measured against it (*4 characters
-to the token* — a rough count, with a safety margin), and before each request the oldest steps are
-dropped until the prompt fits in `context − max_tokens − 512`. Only the newest two pictures stay in
-the history (the reference always does). A `finish_reason` of `length` in the middle of a painting
-compacts the history again, harder, instead of pressing on.
+with every step; after enough steps there is no room left in the window at all, mid-painting. The
+window is read once per turn from `/props` (`n_ctx`), and before each request the oldest steps are
+dropped until the prompt fits with the answer's room reserved
+(`context − min(max_tokens, 1024) − 128`). Only the newest two pictures stay in the history (the
+reference always does).
+
+*How big the prompt is* is the whole trick, and a flat *"3.5 characters to the token"* got it wrong:
+a painting prompt is mostly point lists and JSON, which tokenize at more like 1.5–2 characters, so a
+prompt the app believed was 6700 tokens was really **8105 of 8192**, and the answer had 87 tokens of
+room. Two answers to that:
+
+* the estimate counts digits and punctuation a second time, which is what tells prose from a point
+  list without a tokenizer;
+* **the server is asked, and believed.** llama.cpp reports `usage.prompt_tokens` (when
+  `stream_options` is asked for and the build has it) or `timings.prompt_n`, and when it reports
+  neither, an answer that stops far short of `max_tokens` with `finish_reason: length` *is* the
+  measurement: the prompt was as big as the window. The agent keeps the ratio between the guess and
+  the truth and fits every later request with it. It also never asks for more answer than the room
+  that is left, so a model cannot be asked to write a call into a gap of 87 tokens.
+
+A `finish_reason` of `length` in the middle of a painting compacts the history again, harder, instead
+of pressing on; if nothing is left to drop, the turn ends as **`no room`** — with the number, and with
+what to do about it (Settings → Model & llama.cpp → *Context*), rather than thirteen steps of nothing.
 
 **6. The context is full in the middle of a tool call.** This is the nastiest one, and it cost a
 session: with `n_tokens 8191 / n_ctx 8192` llama.cpp streamed a `stroke` whose arguments stopped
@@ -208,6 +225,20 @@ unknown name comes back with the list of the fourteen tools and the nearest matc
 stroke?"*), wrong or missing arguments with that tool's own parameter list, and a `next` line saying
 what to do — fix it, or use another tool. When every call of an answer failed, a sign-off sentence is
 not taken as "finished": the model is told the tool did not work and asked to paint some other way.
+
+**8. The model says what it is about to paint and calls nothing.** `Now the legs — I'll do them with
+several strokes.` and then the answer ends. After a turn has already painted, that used to read as a
+sign-off: the turn finished with 171 strokes on the canvas and the *next* stroke only happened if the
+human typed "continue". An answer that announces an action is not a sign-off — it is a stall with a
+different flavour:
+
+* the model gets the sentence it just wrote handed back: *"that sentence was not the call — make the
+  call now"*, and the server is asked for `tool_choice: "required"`;
+* it happens at most twice; the third time the turn ends as **`paused`**, which says in the log that
+  nothing is lost and that Continue picks it up. The canvas keeps every stroke either way.
+
+A **`no tools`** turn says how many strokes are on the canvas — it used to say *"nothing was
+painted"* after 171 of them, which is the sort of message that sends you looking in the wrong place.
 
 `./start.sh --doctor` asks a running llama-server to call one trivial tool and tells you which of the
 first two causes you have — before you start a painting. `app/PAINTBENCH.md` (or `$PAINTBENCH_DOC`) is
@@ -282,7 +313,7 @@ cd app
 PYTHONPATH=.:tests python -m unittest discover -s tests
 ```
 
-119 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
+133 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
 stop, project round-trip), GGUF→flags (dense, MoE, KV cache, localhost-only), the HTTP client against
 a fake llama-server, `ServerManager` against a fake `llama-server` binary on disk (comes up, dies
 while loading, goes away), the backend thread (a slow load never blocks the window; a second start
@@ -299,12 +330,18 @@ release — the client yields the assembled tool calls *after* the chunk carryin
 agent that breaks on the first `done` drops every call and paints nothing while every unit test passes.
 Also: a model that answers in prose and never calls a
 tool, a server that rejects `tool_choice: "required"`, calls written into the text, a `Stop` pressed
-between turns, and the three ways a turn can legitimately end (`finished`, `no tools`, `budget`).
+between turns, and the ways a turn can end (`finished`, `no tools`, `paused`, `no room`,
+`budget`, `stopped`).
 
 The context failure is covered from both ends: a fake llama-server that streams a `stroke` whose
 arguments stop mid-object and reports `finish_reason: length` (the client must count it as incomplete
 and hand over no call), and a session that *already* contains such a call, whose server answers `500
 Failed to parse tool call arguments` to everything (the agent must clean the history, retry, and paint).
+A third fake fills the window: it reports the prompt exactly as llama.cpp does, cuts the answer off
+when there is no room for one, and the turn only paints once the agent has learned the real size,
+dropped history and asked again — with an answer budget that fits in what is left. Plus the
+announcement that is not a sign-off, the pause after three of them, and the `usage`/`timings`/refused-
+`stream_options` paths of the client.
 Alongside: a tool that gets a wrong name, a wrong argument and arguments that are not JSON, and the
 sign-off that is not allowed to end a turn in which every call failed.
 

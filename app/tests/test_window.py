@@ -254,6 +254,38 @@ class TestTheLogPane(unittest.TestCase):
         self.assertIn('nothing was painted', text)
         self.assertIn('kept answering without calling a tool', text)
 
+    def test_an_error_from_the_loop_reaches_the_log(self):
+        """The loop's own diagnosis used to be dropped here: the turn ended with no explanation."""
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w.log.clear()
+        w._on_event('error', {'text': "the conversation no longer fits the model's context"})
+        self.assertIn('fits the model', w.log.toPlainText())
+
+    def test_a_turn_stopped_mid_painting_says_the_sheet_is_not_lost(self):
+        """171 strokes on the canvas and 'nothing was painted' in the log is the report's confusion."""
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w.log.clear()
+        w._on_event('turn_end', {'steps': 13, 'seconds': 775.1, 'strokes': 171, 'reason': 'no tools'})
+        text = w.log.toPlainText()
+        self.assertIn('171 strokes', text)
+        self.assertIn('press Continue', text)
+        self.assertNotIn('nothing was painted', text)
+        self.assertNotIn('never called a tool', text)          # that note is for an empty sheet only
+
+    def test_a_paused_turn_says_press_continue(self):
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w.log.clear()
+        w._on_event('turn_end', {'steps': 9, 'seconds': 60.0, 'strokes': 40, 'reason': 'paused'})
+        self.assertIn('press Continue', w.log.toPlainText())
+
+    def test_a_turn_with_no_room_says_how_to_get_it(self):
+        w = MainWindow(Settings(backend='mock', canvas_width=240, canvas_height=180))
+        w.log.clear()
+        w._on_event('turn_end', {'steps': 4, 'seconds': 12.0, 'strokes': 30, 'reason': 'no room'})
+        text = w.log.toPlainText()
+        self.assertIn('context', text)
+        self.assertIn('16384', text)
+
 
 class _AnythingEvent:
     def accept(self):

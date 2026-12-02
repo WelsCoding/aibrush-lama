@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import json
 import queue
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -74,6 +75,13 @@ TOOL_FAILED = """Your last tool call did not run, and nothing changed on the can
 Read the reason in the tool answer above. Then do something that works: correct the arguments and call
 the same tool again (fewer points, a colour as [r, g, b], a region inside the canvas), or use a
 different tool. Describing the painting does not paint it — the next thing you write must be a call."""
+
+ANNOUNCED = """You said what you were about to paint, and then the answer ended — so nothing happened on the
+canvas. That sentence was not the call.
+
+Make the call now, in this answer: one JSON object with "name" and "arguments", for the very thing you
+just described. Do not say it again, do it. You are not finished with this painting unless you have
+called `critique` and then `save_project`."""
 
 NUDGE_SEVERE = """Still nothing on the canvas ({n} answers in a row without a tool call). Stop describing the
 painting and start it.
@@ -148,8 +156,16 @@ class Agent:
         # history is fitted to it *before* sending: a prompt that grows past the context is truncated
         # mid-answer, and a tool call cut in half is what poisons a session.
         self.context_tokens = 0
+        # How big the last prompt really was, as the server reported it — and how far the guess
+        # was off. The estimate alone was 20 % short on a painting prompt (all those point
+        # lists), so a prompt believed to be 6700 tokens was really 8105 of 8192 and the answer
+        # had 87 tokens of room: no call, every step, for thirteen steps.
+        self.prompt_tokens = 0
+        self._fudge = 1.0                # measured / estimated tokens, learned from the server
+        self._sent: list[dict] | None = None
         self._repaired = False           # the history has been repaired once this turn
         self._repair_rounds = 0          # cut-off answers this turn (bounded: two)
+        self._announced = 0              # answers that said what they would do and called nothing
         self._tool_worked = False        # did any tool of this turn actually do something?
         self._init_messages()
 
@@ -168,13 +184,6 @@ class Agent:
     def new_reference(self) -> None:
         """A different reference (or the first one): send its picture with the next turn."""
         self._reference_sent = False
-        # How many tokens one request may spend, as the server reports it (0 = it will not say). The
-        # history is fitted to it *before* sending: a prompt that grows past the context is truncated
-        # mid-answer, and a tool call cut in half is what poisons a session.
-        self.context_tokens = 0
-        self._repaired = False           # the history has been repaired once this turn
-        self._repair_rounds = 0          # cut-off answers this turn (bounded: two)
-        self._tool_worked = False        # did any tool of this turn actually do something?
 
     def system_note(self, text: str) -> None:
         """Append a note to the system message (a new reference, a change of budget)."""
@@ -229,7 +238,9 @@ class Agent:
         self._stop.clear()
         self._interrupt.clear()
         self._silent = 0
+        self._announced = 0
         self._wrapping_up = False
+        self._sent = None
         self._repaired = False
         self._repair_rounds = 0
         self._tool_worked = False
@@ -251,6 +262,19 @@ class Agent:
                 break
             self._drain_steers()
             self._fit_history()
+            if self._room_left() < 256:
+                # Nothing left to drop and still no room for an answer: sending it would only give
+                # the model a prompt with nowhere to write its call — the very state that made the
+                # turn burn thirteen steps without painting. Say it, with what to do about it.
+                report.stop_reason = 'no room'
+                self.on_event('error', {
+                    'text': f'the conversation no longer fits the model\'s context '
+                            f'({self.context_tokens} tokens, {self.prompt_tokens or "?"} of them in '
+                            f'the prompt): even after dropping the oldest steps there is no room left '
+                            f'for an answer. Settings → Model & llama.cpp → "Context" (llama.cpp '
+                            f'-c, e.g. 16384) buys room; so does a new session — the canvas is '
+                            f'kept either way.'})
+                break
             try:
                 msg, chunk = self._one_completion()
             except StopIteration:
@@ -263,6 +287,7 @@ class Agent:
                 self.on_event('text', {'text': chunk.text})
             if chunk.reasoning.strip():
                 self.on_event('reasoning', {'text': chunk.reasoning})
+            self._learn_size(chunk)         # what the server says the prompt really was
             if chunk.incomplete_calls and not chunk.tool_calls:
                 # the answer stopped in the middle of the arguments (usually: the context was full).
                 # Nothing is recorded: llama.cpp re-parses every recorded call, and half an object
@@ -283,25 +308,59 @@ class Agent:
                 self.on_event('note', {'text': f'{chunk.incomplete_calls} tool call(s) in that answer '
                                                f'were cut off — not run'})
             if not chunk.tool_calls:
-                if chunk.finish_reason == 'length' and self.thinking and self.mock is None:
-                    # Cut off at `max_tokens` before it got to the call. With a thinking template the
-                    # reasoning alone can eat the whole budget, and asking again the same way would
-                    # truncate the same way — the turn then burns every step and paints nothing.
-                    self.thinking = False
-                    self.on_event('note', {'text': f'the answer was cut off after {self.max_tokens} '
-                                                   f'tokens before it called a tool — asking again '
-                                                   f'with thinking off'})
-                    continue
-                if chunk.finish_reason == 'length' and self.mock is None and self._repair_rounds < 2:
-                    # thinking is already off: the conversation is what does not fit. Drop its
-                    # oldest steps and ask the same question again rather than repeat the truncation
-                    self._repair_rounds += 1
-                    self._fit_history(force=0.5)
-                    continue
+                if chunk.finish_reason == 'length' and self.mock is None:
+                    # The answer was cut off before it could call anything — and it is never a
+                    # sign-off, however many times it happens: a model that was stopped mid-sentence
+                    # said nothing about being finished.
+                    if self._cut_by_the_window(chunk):
+                        # The prompt had filled the window, so the answer had no room at all: the
+                        # report's `n_tokens 8191, truncated 1`, 87 tokens of answer, "Now the legs —
+                        # I'll do them with several strokes." and no call. Shorten the conversation —
+                        # the measurement above now says by how much — and ask the same thing again.
+                        if self._repair_rounds < 2:
+                            self._repair_rounds += 1
+                            self._fit_history(force=0.5)
+                            note = (f'the prompt had filled the context ({self.context_tokens} tokens, '
+                                    f'{self.prompt_tokens or "?"} used): the answer had '
+                                    f'{max(0, self.context_tokens - (self.prompt_tokens or 0))} tokens '
+                                    f'of room and was cut off before it could call a tool — dropped '
+                                    f'history and asked again')
+                            self.on_event('note', {'text': note})
+                            continue
+                        report.stop_reason = 'no room'
+                        self.on_event('error', {
+                            'text': f'the conversation no longer fits the model\'s context '
+                                    f'({self.context_tokens} tokens): even after dropping the oldest '
+                                    f'steps there is no room left for an answer. Settings → Model & '
+                                    f'llama.cpp → "Context" (llama.cpp -c, e.g. 16384) buys room; '
+                                    f'so does a new session — the canvas is kept either way.'})
+                        break
+                    if self.thinking:
+                        # Cut off at `max_tokens` before it got to the call. With a thinking
+                        # template the reasoning alone can eat the whole budget, and asking again
+                        # the same way would truncate the same way.
+                        self.thinking = False
+                        self.on_event('note', {'text': f'the answer was cut off after '
+                                                       f'{self.max_tokens} tokens before it called a '
+                                                       f'tool — asking again with thinking off'})
+                        continue
+                    if self._repair_rounds < 2:
+                        # thinking is already off: the conversation is what does not fit. Drop its
+                        # oldest steps and ask again rather than repeat the truncation.
+                        self._repair_rounds += 1
+                        self._fit_history(force=0.5)
+                        continue
+                    report.stop_reason = 'no room'
+                    self.on_event('error', {'text': f'the model was cut off at {self.max_tokens} '
+                                                    f'tokens before it called a tool, three times over '
+                                                    f'— raise the context or lower the answer length in '
+                                                    f'Settings.'})
+                    break
                 self.messages.append({'role': 'assistant', 'content': chunk.text or ''})
-                if report.tool_calls and self._tool_worked:
-                    # it has already touched the canvas this turn: the last answer is a sign-off, not a
-                    # stall. (An answer with no tool call *before* any tool is the stall this guards.)
+                announced = _announces_more(chunk.text)
+                if report.tool_calls and self._tool_worked and not announced:
+                    # it has already touched the canvas this turn, it is not on its way to another
+                    # action and it did not get cut off: that is a sign-off, not a stall.
                     report.stop_reason = 'finished'
                     break
                 if self.mock is not None:
@@ -309,14 +368,35 @@ class Agent:
                 if self._wrapping_up:
                     report.stop_reason = 'finished'
                     break             # it saved the project and is telling us about it
+                if announced and report.tool_calls and self._tool_worked:
+                    # "Now the legs — I'll do them with several strokes." and then nothing. That is
+                    # the report: the model talked itself out of the call, the answer read as a
+                    # sign-off, and the turn was over until the human typed "continue". It gets told
+                    # to make the call instead, twice; then the turn pauses *honestly* rather than
+                    # pretending the painting is finished.
+                    self._announced += 1
+                    if self._announced > 2:
+                        report.stop_reason = 'paused'
+                        self.on_event('note', {
+                            'text': f'the model keeps saying what it is about to paint and then '
+                                    f'calling no tool ({self._announced} answers) — the turn is '
+                                    f'paused with nothing lost: press Continue (or send a prompt) and '
+                                    f'it goes on from here'})
+                        break
+                    self.on_event('nudge', {'text': f'it announced a step and called no tool '
+                                                    f'({self._announced}) — asking for the call itself'})
+                    self.messages.append({'role': 'user', 'content': ANNOUNCED})
+                    continue
                 self._silent += 1
                 if self._silent > self.max_silent:
                     report.stop_reason = 'no tools'
+                    painted = f'{len(self.painting.strokes)} strokes are on the canvas' if \
+                        self.painting.strokes else 'nothing was painted'
                     self.on_event('error', {
-                        'text': f'nothing was painted: {self._silent} answers in a row, none with a '
-                                f'tool call. The model talks about painting instead of calling the '
-                                f'tools. Check that llama-server was built with tool support (it needs '
-                                f'a recent llama.cpp) and that the model has a tool-calling template — '
+                        'text': f'{self._silent} answers in a row, none with a tool call ({painted}). '
+                                f'The model talks about painting instead of calling the tools. Check '
+                                f'that llama-server was built with tool support (it needs a recent '
+                                f'llama.cpp) and that the model has a tool-calling template — '
                                 f'Qwen2.5/3 instruct, Mistral and most recent models do.'})
                     break
                 self.on_event('nudge', {'text': f'no tool call in that answer ({self._silent}) — asking it '
@@ -332,6 +412,7 @@ class Agent:
                 self.messages.append({'role': 'user', 'content': reminder})
                 continue
             self._silent = 0
+            self._announced = 0
             if self._wrapping_up and not (set(c['name'] for c in chunk.tool_calls) - _AFTER_SAVE):
                 # it saved the project and is now only admiring it — `critique`, `look`, another
                 # `save_project`: that is the end of a turn, not a reason to keep it running
@@ -414,45 +495,129 @@ class Agent:
 
     # ------------------------------------------------------------------ the context
 
-    def _estimate_tokens(self, messages: list[dict] | None = None) -> int:
-        """A rough size of the conversation in tokens (~3.5 characters each, a picture is 1024)."""
-        total = 0
+    def _text_tokens(self, text: str) -> float:
+        """A rough token count for a piece of text, counting the dense spans twice.
+
+        Prose runs about 3.6 characters to the token. A point list, a JSON answer or a run of numbers
+        is far denser — `[361, 237], [605, 444]` is barely 1.5 characters to the token — and a
+        painting conversation is mostly the dense kind. One flat rate under-counted a real prompt by
+        20 %, which is how a prompt "inside the budget" turns out to be 8105 of 8192 tokens with no
+        room left for an answer. Counting digits and punctuation a second time tells the two apart
+        without a tokenizer.
+        """
+        if not text:
+            return 0.0
+        dense = sum(1 for ch in text if ch.isdigit() or ch in '[]{}(),:"/_-+=*<>|')
+        return (len(text) + dense) / 3.6
+
+    def _estimate_tokens(self, messages: list[dict] | None = None, *, fudged: bool = True) -> int:
+        """A rough size of the conversation in tokens (a picture is ~1024, a tool call is dense)."""
+        total = 0.0
         for m in (messages if messages is not None else self.messages):
             content = m.get('content')
             if isinstance(content, str):
-                total += len(content) / 3.5
+                total += self._text_tokens(content)
             elif isinstance(content, list):
                 for part in content:
                     if part.get('type') == 'image_url':
                         total += 1024
                     else:
-                        total += len(str(part.get('text', ''))) / 3.5
-            total += len(json.dumps(m.get('tool_calls') or [])) / 3.5
+                        total += self._text_tokens(str(part.get('text', '')))
+            total += self._text_tokens(json.dumps(m.get('tool_calls') or []))
             total += 8
+        if fudged:
+            total *= self._fudge          # what the server actually reported, learned below
         return int(total)
+
+    def _payload_tokens(self) -> int:
+        """The size of what would be *sent*, not of `self.messages`.
+
+        In catalogue mode the tool contract is appended to the system message and every tool answer
+        is re-worded, so the request is a good deal bigger than the conversation it is built from —
+        and it is the request the server truncates.
+        """
+        try:
+            sent = self._with_contract(self.messages, self._mode_for_this_answer())
+        except Exception:
+            sent = self.messages
+        return self._estimate_tokens(sent)
+
+    def _made_tokens(self, chunk) -> int:
+        """How much answer the model actually wrote (a token count, from characters)."""
+        text = (chunk.text or '') + (chunk.reasoning or '')
+        text += ''.join(str(c.get('arguments') or '') for c in (chunk.tool_calls or []))
+        return int(self._text_tokens(text))
+
+    def _cut_by_the_window(self, chunk) -> bool:
+        """Did the answer stop because the prompt had filled the context, not at `max_tokens`?
+
+        It can only have stopped for one of the two, so an answer of a fraction of the budget means
+        the window was full. This is the case in the report: `n_tokens 8191, truncated 1`, an answer
+        of 87 tokens, "Now the legs — I'll do them with several strokes." and no call.
+        """
+        if not self.context_tokens:
+            return False                 # no window to measure against: assume it was `max_tokens`
+        made = int(getattr(chunk, 'predicted_tokens', 0) or 0) or self._made_tokens(chunk)
+        return made < 0.5 * max(1, int(self.max_tokens))
+
+    def _room_left(self) -> int:
+        """How many tokens the answer may still use (a huge number when the window is unknown)."""
+        if not self.context_tokens:
+            return 10 ** 9
+        return self.context_tokens - self._payload_tokens() - 32
+
+    def _learn_size(self, chunk) -> None:
+        """Correct the size guess with what the server says the prompt really was.
+
+        llama.cpp reports it — `usage` when asked for, `timings` otherwise — and when it says nothing
+        the cut itself is the measurement: an answer stopped at the window implies a prompt of
+        `context - generated`. Either way the next request is fitted to a number rather than a guess.
+        """
+        if not self.context_tokens or self._sent is None:
+            return
+        est = max(1, self._estimate_tokens(self._sent, fudged=False))
+        real = int(getattr(chunk, 'prompt_tokens', 0) or 0)
+        if not real and chunk.finish_reason == 'length':
+            made = int(getattr(chunk, 'predicted_tokens', 0) or 0) or self._made_tokens(chunk)
+            if made < 0.5 * max(1, int(self.max_tokens)):
+                real = max(1, self.context_tokens - 1 - made)
+        if not real:
+            return
+        self.prompt_tokens = real
+        ratio = real / est
+        # only ever upward: guessing high costs a few hundred tokens of history, guessing low costs
+        # the turn. Bounded, so one odd measurement cannot empty the conversation.
+        self._fudge = min(8.0, max(1.0, ratio))
 
     def _fit_history(self, force: float = 0.0) -> int:
         """Keep the conversation inside the context *before* the server truncates it.
 
         Left alone, every step re-sends all the tool answers and the pictures of a canvas that has
         been painted over ten times, until llama.cpp cuts the answer off at the context limit — which
-        is how a tool call arrives half written. Returns how many messages were dropped.
+        is how a tool call arrives half written, and how a prompt ends up with no room for a call at
+        all. The room the answer needs is reserved here, not borrowed from the prompt.
+        Returns how many messages were dropped.
         """
         if not self.context_tokens:
             return 0
-        budget = max(1024, self.context_tokens - int(self.max_tokens) - 512)
+        reserve = min(int(self.max_tokens), 1024) + 128
+        budget = max(768, self.context_tokens - reserve)
         if force:                       # the answer was cut off: aim well below the limit
             budget = max(512, int(budget * float(force)))
         dropped = 0
-        while self._estimate_tokens() > budget and len(self.messages) > 3:
+        while self._payload_tokens() > budget and len(self.messages) > 3:
             before = len(self.messages)
-            self._compact(keep=max(4, len(self.messages) - 1))
+            # `keep` counts the messages after the system one and the opening turn, so the target has
+            # to be below *that* length or the loop silently drops nothing (it did: a 4076-token
+            # prompt was called "inside the budget" and sent whole, twice)
+            self._compact(keep=max(2, len(self.messages) - 3))
             if len(self.messages) >= before:      # nothing left to drop
                 break
             dropped += before - len(self.messages)
         if dropped:
             self.on_event('note', {'text': f'the turn ran out of context: dropped {dropped} of the '
-                                           f'oldest steps to stay inside {self.context_tokens} tokens'})
+                                           f'oldest steps to stay inside {self.context_tokens} tokens '
+                                           f'and leave room for the answer'})
         return dropped
 
     def _learn_context(self) -> None:
@@ -531,15 +696,22 @@ class Agent:
         text, reasoning, calls = [], [], []
         finish = ''
         incomplete = 0
+        prompt_tokens = predicted_tokens = 0
         self._interrupt.clear()
         stop = lambda: self._interrupt.is_set() or self._stop.is_set()      # noqa: E731
         # After a silent answer, ask the server to *require* a tool call: some templates answer prose
         # forever when the choice is left to them. Not every build accepts 'required', so fall back.
         # In prompt mode the answer is *only* a call, so the model may keep native tools too — a
         # template that can emit them will, and nothing is lost if it does not.
-        choice = 'required' if (self._silent and self._tool_choice) else 'auto'
+        choice = 'required' if ((self._silent or self._announced) and self._tool_choice) else 'auto'
+        # Never ask for more answer than the window has left: an answer cut off by the context is an
+        # answer that could not reach its tool call. `_fit_history` leaves the room; this is what
+        # makes the request honour it.
+        ask = int(self.max_tokens)
+        if self.context_tokens:
+            ask = max(64, min(ask, self._room_left()))
         kw = dict(tools=tools, tool_choice=choice, temperature=self.temperature,
-                  max_tokens=self.max_tokens, thinking=self.thinking, mode='native',
+                  max_tokens=ask, thinking=self.thinking, mode='native',
                   should_stop=stop)
 
         def set_mode():
@@ -552,9 +724,10 @@ class Agent:
         set_mode()
 
         def once():
-            nonlocal finish, incomplete
+            nonlocal finish, incomplete, prompt_tokens, predicted_tokens
             got = []
-            for c in self.server.chat(self._with_contract(self.messages, mode), **kw):
+            self._sent = self._with_contract(self.messages, mode)     # what the server really sees
+            for c in self.server.chat(self._sent, **kw):
                 got.append(c)
                 if c.text:
                     text.append(c.text)
@@ -568,6 +741,8 @@ class Agent:
                     if not (finish == 'length' and c.finish_reason == 'tool_calls'):
                         finish = c.finish_reason
                 incomplete += int(getattr(c, 'incomplete_calls', 0) or 0)
+                prompt_tokens = int(getattr(c, 'prompt_tokens', 0) or prompt_tokens)
+                predicted_tokens = int(getattr(c, 'predicted_tokens', 0) or predicted_tokens)
                 calls.extend(c.tool_calls)
                 # NOT `break` on the finish_reason chunk: the assembled tool calls are yielded after
                 # the stream ends, so breaking on the first `done` throws the calls away. That was a
@@ -578,8 +753,9 @@ class Agent:
 
         def retry(**changes):
             """Throw away the partial answer and ask again with different arguments."""
-            nonlocal finish
+            nonlocal finish, prompt_tokens, predicted_tokens
             kw.update(changes)
+            prompt_tokens = predicted_tokens = 0
             del text[:], reasoning[:], calls[:]
             finish = ''
             once()
@@ -638,7 +814,8 @@ class Agent:
         calls = usable
         self._note_mode_result(bool(calls))
         return self.messages[-1], Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls,
-                                        done=True, finish_reason=finish, incomplete_calls=incomplete)
+                                        done=True, finish_reason=finish, incomplete_calls=incomplete,
+                                        prompt_tokens=prompt_tokens, predicted_tokens=predicted_tokens)
 
     def _mode_for_this_answer(self) -> str:
         """Which way to offer the tools this time.
@@ -745,6 +922,32 @@ def _xml_tool_calls(text: str) -> list[dict]:
                 args[key] = raw
         out.append({'name': name, 'arguments': json.dumps(args)})
     return out
+
+
+# "Now the legs — I'll do them with several strokes." / "Next I will block in the sky." / "Let me look
+# at the reference." — an answer that *announces* the next action instead of making it. It is not a
+# sign-off, however much it reads like the end of a thought: the call was simply missing, and the
+# model needs to be told to make it.
+_ANNOUNCEMENT = re.compile(
+    r"(\bi'?ll\b|\bi will\b|\bi'?m going to\b|\bi am going to\b|\bnext,?\s+(?:the|i)\b|"
+    r"\bnow (?:the|i)\b|\blet me\b|\blet'?s\b|\bgoing to\b|\babout to\b|\btime to\b|"
+    r"\bshall\b|\bstarting\b|\bwill\b)", re.IGNORECASE)
+
+
+def _announces_more(text: str) -> bool:
+    """Is this answer a sentence about the next action rather than the end of the painting?
+
+    The report: 171 strokes in, the model wrote "Now the legs — I'll do them with several strokes.",
+    called nothing, and the turn ended as a sign-off — the human had to type "continue". A sign-off
+    reads like one (done, finished, saved); this reads like the sentence before a stroke.
+    """
+    t = (text or '').strip()
+    if not t:
+        return False
+    if re.search(r"\b(finished|done|complete[d]?|that'?s (?:it|all)|i'?m (?:happy|satisfied)|"
+                 r"no more|nothing more|final(?:ly)?)\b", t, re.IGNORECASE):
+        return False
+    return bool(_ANNOUNCEMENT.search(t))
 
 
 def _looks_like_a_call(content) -> bool:

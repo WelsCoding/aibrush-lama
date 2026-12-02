@@ -452,3 +452,72 @@ class TestACutOffToolCallNeverLeavesTheClient(unittest.TestCase):
 
     def test_the_context_size_is_read_from_the_server(self):
         self.assertEqual(LlamaServer(f'http://127.0.0.1:{self.port}').context_tokens(), 4096)
+
+
+class TestTheServerTellsHowBigThePromptWas(unittest.TestCase):
+    """The guess at 3.5 characters to the token was 20 % short on a painting prompt.
+
+    A prompt filled by point lists and JSON is denser than prose, and the difference is the whole
+    failure: 8105 of 8192 tokens, 87 tokens of room, no call. llama.cpp reports the real count — in
+    `usage` when asked, in `timings` otherwise — so the client hands it to the agent.
+    """
+
+    class WithUsage(FakeLlama):
+        body = [
+            b'data: {"choices":[{"delta":{"content":"ok"}}]}\n',
+            b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n',
+            b'data: {"choices":[],"usage":{"prompt_tokens":8105,"completion_tokens":87,'
+            b'"total_tokens":8192}}\n',
+            b'data: [DONE]\n',
+        ]
+
+    class WithTimings(FakeLlama):
+        body = [
+            b'data: {"choices":[{"delta":{},"finish_reason":"length"}],'
+            b'"timings":{"prompt_n":8105,"predicted_n":87}}\n',
+            b'data: [DONE]\n',
+        ]
+
+    class RefusesStreamOptions(FakeLlama):
+        def do_POST(self):
+            n = int(self.headers.get('content-length', 0))
+            body = json.loads(self.rfile.read(n))
+            self.server.last_request = body
+            if 'stream_options' in body:
+                self.send_response(400)
+                self.end_headers()
+                self.wfile.write(b'{"error":"unknown field: stream_options"}')
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.end_headers()
+            for line in self.body:
+                self.wfile.write(line)
+            self.wfile.flush()
+
+    @classmethod
+    def a_server(cls, handler):
+        httpd = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        cls.addClassCleanup(httpd.shutdown)
+        return LlamaServer(f'http://127.0.0.1:{httpd.server_address[1]}'), httpd
+
+    def test_usage_is_read_and_the_counts_passed_on(self):
+        s, httpd = self.a_server(self.WithUsage)
+        got = s.complete([{'role': 'user', 'content': 'go'}])
+        self.assertEqual(got.prompt_tokens, 8105)
+        self.assertEqual(got.predicted_tokens, 87)
+        self.assertEqual(httpd.last_request['stream_options'], {'include_usage': True})
+
+    def test_timings_are_read_when_usage_is_not_there(self):
+        s, _ = self.a_server(self.WithTimings)
+        got = s.complete([{'role': 'user', 'content': 'go'}])
+        self.assertEqual(got.prompt_tokens, 8105)
+        self.assertEqual(got.predicted_tokens, 87)
+        self.assertEqual(got.finish_reason, 'length')
+
+    def test_a_build_that_refuses_stream_options_is_asked_again_without_it(self):
+        s, httpd = self.a_server(self.RefusesStreamOptions)
+        got = s.complete([{'role': 'user', 'content': 'go'}])
+        self.assertEqual(got.reasoning, 'think')
+        self.assertNotIn('stream_options', httpd.last_request)

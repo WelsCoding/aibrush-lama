@@ -400,8 +400,11 @@ class MainWindow(QMainWindow):
                 self.log.end_stream(reasoning=data.get('text', ''))
             else:
                 self.log.add(kind, data.get('text', ''))
-        elif kind == 'nudge':
-            self.log.add('note', data.get('text', ''))
+        elif kind in ('nudge', 'error'):
+            # `nudge` is the app telling the model off, `error` is the app telling *you* something —
+            # and it used to be dropped on the floor here, which is how a turn could end with no
+            # word about why (no room in the context, calls cut off, nothing painted).
+            self.log.add('note' if kind == 'nudge' else 'error', data.get('text', ''))
         elif kind == 'tool':
             name, answer = data.get('name', ''), data.get('answer', {})
             self.log.add('tool', f'{name} → {json.dumps(answer, ensure_ascii=False)[:300]}')
@@ -427,11 +430,17 @@ class MainWindow(QMainWindow):
             # call it made came back with `ok: false`, and the answers above say why
             self.log.add('note', 'the turn ended with nothing on the canvas — the tool calls it made '
                                  'were refused; the lines above say why')
-        if data.get('reason') == 'no tools':
+        if data.get('reason') == 'no tools' and not data.get('strokes'):
             self.log.add('note', 'that is not a problem with this painting: the model never called a '
                                  'tool. Settings → The painter → "Tools are offered as: written '
                                  'catalogue" asks for one JSON call per answer in the prompt, which '
                                  'works with templates that do not emit calls at all.')
+        if data.get('reason') == 'no tools' and data.get('strokes'):
+            # it was painting and then stopped calling tools — the sheet is not finished, and the
+            # turn is not lost: the conversation is kept, so a "continue" picks it up where it was
+            self.log.add('note', f'the model stopped calling tools with {data.get("strokes")} strokes '
+                                 f'on the canvas — it is not finished, nothing is lost: press '
+                                 f'Continue (or send a prompt) and it goes on from here.')
 
     def _on_finished(self, report: dict) -> None:
         self.send.setEnabled(True)
@@ -648,9 +657,13 @@ def _is_a_bare_call(text: str) -> bool:
 
 
 _WHY = {'finished': 'the painting is saved and signed off',
-        'no tools': 'the model kept answering without calling a tool — nothing was painted',
+        'no tools': 'the model kept answering without calling a tool',
         'budget': 'the step budget ran out (Settings → Max steps a turn)',
-        'stopped': 'stopped by you'}
+        'stopped': 'stopped by you',
+        'paused': 'the model kept saying what it would paint and then not calling the tool — '
+                  'press Continue to go on from here',
+        'no room': 'the conversation outgrew the model\'s context — raise it in Settings '
+                   '(llama.cpp -c, e.g. 16384) or start a new session; the canvas is kept'}
 
 
 def _head(text: str) -> QLabel:
