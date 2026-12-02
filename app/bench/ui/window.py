@@ -58,7 +58,6 @@ class MainWindow(QMainWindow):
         self.worker: PaintWorker | None = None
         self.server = ServerManager(on_log=self._on_server_log)
         self._log_lines: list[str] = []
-        self._log_text: list[str] = []
 
         self.setWindowTitle('PaintBench — aibrush')
         self.resize(1600, 1000)
