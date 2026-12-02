@@ -711,9 +711,9 @@ class Canvas:
                 with_.removed[name] = self._layers[name]
         del self._layers[name]
 
-    def poryadok_sloev(self, names):
+    def layer_order(self, names):
         """A new order of the layers from the bottom up — all the names, each once; in the journal — the row {"layer_order": the names}."""
-        self._taken('poryadok_sloev')
+        self._taken('layer_order')
         names = [str(and_) for and_ in names]
         if sorted(names) != sorted(self._layers) or len(set(names)) != len(names):
             raise ValueError(f'layer_order: all the layers are needed once each — there are {list(self._layers)}, given {names}')

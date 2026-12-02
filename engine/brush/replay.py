@@ -655,12 +655,12 @@ def _repeat(journal_rows, width, height, ground, scale, preset, seed, print_, st
                         continue
                     if 'layer_order' in z_:
                         exists = [str(and_) for and_ in z_['layer_order'] if str(and_) in h_._layers]
-                        h_.poryadok_sloev(exists + [and_ for and_ in h_._layers if and_ not in exists])
+                        h_.layer_order(exists + [and_ for and_ in h_._layers if and_ not in exists])
                         continue
                 if 'layer_drop' in z_:
                     h_.remove_layer(z_['layer_drop'])
                 else:
-                    h_.poryadok_sloev(z_['layer_order'])
+                    h_.layer_order(z_['layer_order'])
             except (KeyError, ValueError) as e:
                 raise ValueError(f'journal, row {number}: {e}') from None
             continue
