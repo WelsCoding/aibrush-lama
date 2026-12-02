@@ -1843,9 +1843,9 @@ class Canvas:
         return response
 
     def _write_path_journal(self, path):
-        """М-10 (а): путь журнала, которым описан холст, — в файл рядом `<путь>.путь_журнала` (полный и относительно `.npz`):
-        `загрузить` без `журнал=` возьмёт его для чтения. Не в сам `.npz`: тот же холст — тот же файл байт в байт, с каким
-        бы журналом и где он ни писался (повтор, два процесса). Журнала нет — прежний файл рядом убирается."""
+        """M-10 (a): the path of the journal that describes the canvas — into a file next to it `<path>.path_journal` (full and relative to the `.npz`):
+        `load` without `journal=` will take it for reading. Not into the `.npz` itself: the same canvas — the same file byte for byte, with whatever
+        journal and wherever it was written (a replay, two processes). There is no journal — the former file next to it is removed."""
         if not isinstance(path, (str, os.PathLike)):
             return
         nearby = os.fspath(path) + '.path_journal'
@@ -1862,11 +1862,11 @@ class Canvas:
 
     @classmethod
     def load(cls, path, over=False, journal=None, cores=None, hints=None):
-        """Холст из файла `сохранить`. сверх=True (К3) — ответ (холст, словарь, массивы): что положил в файл пишущий
-        (`сохранить(…, сверх=)`); словарь None — в файле этого нет. журнал (А-1) — путь журнала, с которым холст писался:
-        журнал обрезается до строки {"saved": …} этого файла и пишется дальше (правка этапа 5 с `этап4.npz` — строки
-        этапов 5… уходят). Без `журнал=` (М-10 (а)) — журнал из `<путь>.путь_журнала` только для чтения (`журнал_путь`). В журнале такой строки нет — ValueError. ядра, подсказки — как у `Холст(…)`; с журналом подсказки
-        берут свой счёт на этом сохранении (`<журнал>.подсказки.json`)."""
+        """A canvas from a file of `save`. over=True (K3) — the answer (canvas, dict, arrays): what the writer has put into the file
+        (`save(…, over=)`); the dict None — there is none of it in the file. journal (A-1) — the path of the journal with which the canvas was written:
+        the journal is cut to the row {"saved": …} of this file and written on (an edit of stage 5 from `stage4.npz` — the rows of
+        stages 5… go away). Without `journal=` (M-10 (a)) — the journal from `<path>.path_journal` only for reading (`journal_path`). There is no such row in the journal — ValueError. cores, hints — as at `Canvas(…)`; with a journal the hints
+        take their count at this saving (`<journal>.hints.json`)."""
         with np.load(path) as d_:
             meta = json.loads(str(d_['meta']))
             fields = {}
@@ -1925,9 +1925,9 @@ class Canvas:
 
     @property
     def journal_path(self):
-        """М-10 (а): путь журнала, которым описан холст — тот, что он пишет (`журнал=`), или взятый для чтения из `.npz`
-        (`загрузить` без `журнал=`, пока на холст не легло новых мазков); None — журнала нет. По нему читают
-        `однообразие`, `регулярность`, `виды`, `манера`; его же — `python3 -m кисть.повтор <путь>`."""
+        """M-10 (a): the path of the journal that describes the canvas — the one it writes (`journal=`), or the one taken for reading from the `.npz`
+        (`load` without `journal=`, while no new passes have landed on the canvas); None — there is no journal. By it are read
+        `sameness`, `regularity`, `views`, `manner`; the same for it — `python3 -m brush.replay <path>`."""
         zh_ = getattr(self, 'journal', None)
         if zh_ is not None:
             return zh_.path
@@ -1938,11 +1938,11 @@ class Canvas:
 
     # ----------------------------------------------------------------- сборка
     def relief(self, y0=0, y1=None, x0=0, x1=None, full_level=False, grain=True):
-        """Суммарная толщина краски по слоям: толщина копится от слоя к слою.
+        """The total thickness of the paint over the layers: the thickness accumulates from layer to layer.
 
-        Верхний слой заливает неровности нижнего: под его краской рельеф нижних слоёв берётся
-        ослабленным (на ЗАЛИВКА = 70 % при полном покрытии) — иначе борозды нижнего мазка
-        проступают сквозь верхний и он кажется прозрачным. полный=True — простая сумма."""
+        The top layer fills the unevenness of the lower one: under its paint the relief of the lower layers is taken
+        weakened (at FILL = 70 % at full coverage) — otherwise the grooves of the lower pass
+        show through the upper one and it seems transparent. full_level=True — a simple sum."""
         y1 = self.height if y1 is None else y1
         x1 = self.width if x1 is None else x1
         h = np.zeros((y1 - y0, x1 - x0), np.float32)
@@ -1957,10 +1957,10 @@ class Canvas:
         return h
 
     def _height_grain(self, y0, y1, x0, x1):
-        """М-9: высота зерна грунта под строками y0:y1, столбцами x0:x1 массива холста — из запаса полосами по
-        `_ПОЛОСА_ЗЕРНА` строк во всю ширину: зерно не меняется, а вывод большого холста считал его заново на каждую
-        полосу и каждый взгляд. Значения те же бит в бит (`Зерно.высота` поточечна). Запас — этого процесса: в копию и
-        в pickle не идёт."""
+        """M-9: the height of the grain of the ground under the rows y0:y1, the columns x0:x1 of the array of the canvas — from the supply in bands of
+        `_BAND_GRAIN` rows over the whole width: the grain does not change, and the output of a large canvas counted it anew for every
+        band and every look. The values are the same bit for bit (`Grain.height` is pointwise). The supply — of this process: it does not go into a copy and
+        not into a pickle."""
         z_ = self.__dict__.get('_supply_grain')
         if z_ is None or z_[0] is not self._grain or z_[1] != (self.x0, self.y0, self.width, self.height):
             z_ = self._supply_grain = (self._grain, (self.x0, self.y0, self.width, self.height), {})
@@ -1975,15 +1975,15 @@ class Canvas:
         return parts[0].copy() if len(parts) == 1 else np.concatenate(parts)
 
     def _without_ditches(self, y0, y1, x0, x1):
-        """К9. Поправка к наклону рельефа (по x, по y) для света, или None, если слои не лежат друг на друге.
+        """K9. A correction to the slope of the relief (by x, by y) for the light, or None if the layers do not lie on each other.
 
-        `рельеф` берёт толщу нижних слоёв под краской верхнего ослабленной — так заливаются их борозды. Но у кромки
-        верхнего слоя от этого встаёт ступень, которой на холсте нет: тонкая плёнка будто роет в толстом слое канаву
-        во всю свою ширину, и стенка канавы под светом — белый контур вокруг бледного хода. Наклон рельефа — это
-        наклон толщины слоёв (ослабленный под краской выше) и та самая ступень: толщина слоя на перепад его
-        закрытости. Ступень здесь и считается, чтобы свет её вычел; под самой краской и на открытом месте она —
-        ровно ноль, там свет прежний бит в бит. Поле счёта — тот же 1 px, что у света. Ступень от кромки некроющего слоя
-        (у слоя есть `пропуск`) не вычитается."""
+        `relief` takes the thickness of the lower layers under the paint of the upper one weakened — that is how their grooves are filled. But at the edge
+        of the upper layer a step rises from this that the canvas does not have: a thin film seems to dig in the thick layer a ditch
+        of its whole width, and the wall of the ditch under the light — a white contour around a pale stroke. The slope of the relief is the
+        slope of the thickness of the layers (weakened under the paint above) and that very step: the thickness of a layer at a fall of its
+        being covered. The step is counted here so that the light subtracts it; under the paint itself and in an open place it is
+        exactly zero, there the light is the former bit for bit. The field of the count — the same 1 px as at the light. The step from the edge of a non-covering layer
+        (the layer has `skip`) is not subtracted."""
         layers = list(self.layers.values())
         open_, veil, kx, ky = None, None, None, None    # доля рельефа, не залитая кроющими слоями выше и некроющими
         for i in range(len(layers) - 1, 0, -1):
@@ -2009,15 +2009,15 @@ class Canvas:
         return None if kx is None else (kx, ky)
 
     def picture(self, light=True, force=None, region=None, shadow=0.0, surface=None):
-        """Готовая картинка, линейный свет, float32 (В, Ш, 3). область = (x0, y0, x1, y1) холста: считается только она
-        (со светом — с полем 2 · `свет.поле_перелива()` + 1 px), и она равна тому же месту полной картинки. У участка свет
-        у его края считается без соседей: брать область не ближе этого поля к краю участка (если тот не край холста).
-        тень — сила падающей тени по рельефу (п. 20): 0 — нет, картинка как была; True — рабочая сила
-        (`свет.ТЕНЬ_РАБОЧАЯ`); с тенью поле области — `свет.ПОЛЕ_ТЕНИ` px больше.
-        Г-2: со светом светлая краска возвращает свет, ушедший с наклонов (`свет.ПЕРЕОТРАЖЕНИЕ`), а свет выше белого
-        переливается к соседям (`свет.перелить`) — белила под светом не серят. поверхность — ключ вывода
-        ('matte', 'semi_matte', 'varnish'; None — умолчание: слабый узкий блик без дымки): блик и насыщение под плёнкой масла; без света ключ
-        ничего не меняет; журнал, слои и холст не трогает."""
+        """A ready picture, linear light, float32 (H, W, 3). region = (x0, y0, x1, y1) of the canvas: only it is counted
+        (with the light — with a margin of 2 · `light.bleed_field()` + 1 px), and it equals the same place of the full picture. At a section the light
+        at its edge is counted without neighbours: take a region not nearer than this margin to the edge of the section (if that is not the edge of the canvas).
+        shadow — the strength of the cast shadow by the relief (item 20): 0 — none, the picture as it was; True — the working strength
+        (`light.SHADOW_WORKING`); with the shadow the margin of the region — `light.SHADOW_FIELD` px bigger.
+        G-2: with the light light paint returns the light that has left the slopes (`light.REFLECTION`), and light above white
+        bleeds over to the neighbours (`light.bleed`) — white lead under the light does not grey. surface — the key of the output
+        ('matte', 'semi_matte', 'varnish'; None — the default: a weak narrow specular without a haze): the specular and the saturation under a film of oil; without the light the key
+        changes nothing; it does not touch the journal, the layers and the canvas."""
         _light.surface_output(surface)
         if region is None and not self.__dict__.get('_in_eye'):
             p_ = self._p_()
@@ -2026,7 +2026,7 @@ class Canvas:
         return self._picture(light, force, region, shadow, surface)
 
     def _picture(self, light, force, region, shadow, surface, in_bands=True):
-        """`картинка` без подсказки вывода; полосами=False — область одним куском (полоса `png`)."""
+        """`picture` without the hint of the output; in_bands=False — the region in one piece (the band of `png`)."""
         gy, gx = self._region(region)
         x0, y0, x1, y1 = gx.start, gy.start, gx.stop, gy.stop
         if not (light and (self.layers or getattr(self, '_grain', None) is not None)):
@@ -2046,7 +2046,7 @@ class Canvas:
         return self._picture_light(x0, y0, x1, y1, force, shadow, surface)
 
     def _picture_light(self, x0, y0, x1, y1, force, shadow, surface):
-        """Картинка со светом строк y0:y1, столбцов x0:x1 массива холста одним куском (`картинка`)."""
+        """The picture with the light of the rows y0:y1, the columns x0:x1 of the array of the canvas in one piece (`picture`)."""
         with in_mm(self.px_on_mm):          # Д-8: высота рельефа и перелив в px этого холста
             pp = _light.field_flow()
             field = (_light.FIELD_SHADOWS if shadow else 1) + 2 * pp
@@ -2064,7 +2064,7 @@ class Canvas:
         return np.ascontiguousarray(k_[y0 - ca:y0 - ca + (y1 - y0), x0 - da:x0 - da + (x1 - x0)])
 
     def _color(self, y0, y1, x0, x1):
-        """Цвет красок без света, линейный, float32 (В, Ш, 3), строки y0:y1, столбцы x0:x1 массива холста."""
+        """The colour of the paints without light, linear, float32 (H, W, 3), the rows y0:y1, the columns x0:x1 of the array of the canvas."""
         k_ = np.empty((y1 - y0, x1 - x0, 3), np.float32)
         k_[:] = self.ground
         for with_ in self.layers.values():
@@ -2077,10 +2077,10 @@ class Canvas:
     # -------------------------------------------------------------------- глаза (кисть/глаз.py): только читают
     def view(self, region=None, scale=1.0, light=True, force=None, nearby=None, path=None, without=None, until=None,
                surface=None):
-        """Холст глазами: sRGB 8 бит (uint8) области, увеличенный в `масштаб` раз; рядом — образец тем же местом и
-        масштабом; путь — PNG 8 бит; без=[слои] / до='layer' — как без этих слоёв или только ниже слоя (Б-5);
-        поверхность — Г-2, ключ вывода ('matte', 'semi_matte', 'varnish'). Ответ — `Ряд` (тот же uint8) с полем `подсказки`:
-        новые с прошлой выдачи (М-2+М-4-2). Подробно — `кисть.глаз.взгляд`."""
+        """The canvas through the eyes: sRGB 8 bits (uint8) of the region, enlarged `scale` times; next to it — the sample with the same place and
+        scale; path — a PNG of 8 bits; without=[layers] / until='layer' — as without these layers or only below a layer (B-5);
+        surface — G-2, the key of the output ('matte', 'semi_matte', 'varnish'). The answer — `Row` (the same uint8) with the field `hints`:
+        the new ones since the last output (M-2+M-4-2). In detail — `brush.eye.view`."""
         from . import eye
         top = not self.__dict__.get('_in_eye')
         with self._eye('view'):
@@ -2093,35 +2093,35 @@ class Canvas:
         return row
 
     def grid(self, sample=None, step=None, region=None, scale=1.0, laying='as_is', nearby=False, path=None, light=True):
-        """М-6: сетка в px холста с подписями поверх холста или образца, уложенного на холст (укладка 'as_is' — как
-        `рядом` у `взгляд`, 'fit', 'crop', 'stretch'); рядом=True — «холст | образец». Тем же масштабом и
-        областью, что `взгляд`. Только картинка. Ответ — `Ряд` uint8 с полем `укладка`. Подробно — `кисть.глаз.сетка`."""
+        """M-6: a grid in px of the canvas with labels over the canvas or over a sample laid on the canvas (the laying 'as_is' — as
+        `nearby` at `view`, 'fit', 'crop', 'stretch'); nearby=True — "the canvas | the sample". With the same scale and
+        region as `view`. Only a picture. The answer — `Row` uint8 with the field `laying`. In detail — `brush.eye.grid`."""
         from . import eye
         with self._eye('grid'):
             return eye.grid(self, sample, step, region, scale, laying, nearby, path, light)
 
     def views(self, region=None, journal=None, without=None, until=None, size=500, path=None, light=True, target=None):
-        """К-6: один лист видов холста — прищур, тон, насыщенность, тепло-холод, края, толщина, сырость, направления и
-        размеры мазков (из журнала) — и словарь их массивов; цель — её прищур рядом. Подробно — `кисть.глаз.виды`."""
+        """K-6: one sheet of the views of the canvas — the squint, the tone, the saturation, the warm-cold, the edges, the thickness, the wetness, the directions and
+        the sizes of the passes (from the journal) — and a dict of their arrays; the target — its squint next to it. In detail — `brush.eye.views`."""
         from . import eye
         with self._eye('views'):
             return eye.views(self, region, journal, without, until, size, path, light, target)
 
     def overview(self, target, region=None, crop_count=4, window=300, size=800, path=None, light=True, without=None, until=None):
-        """Б-10: лист — область издали с рамками мест наибольшей разности с целью и эти места 1:1 «холст | цель».
-        Подробно — `кисть.глаз.обзор`."""
+        """B-10: a sheet — the region from afar with frames of the places of the greatest difference with the target and these places 1:1 "the canvas | the target".
+        In detail — `brush.eye.overview`."""
         from . import eye
         with self._eye('overview'):
             return eye.overview(self, target, region, crop_count, window, size, path, light, without, until)
 
     def sameness(self, subject=None, stage=None, region=None, strokes=None, layer=None, sample=None, journal=None,
                     path=None, cell=None):
-        """К-12: зеркало однообразия — что у мазков зоны одинаково (длины, наклоны, ширины, профили нажима, кисти,
-        цвета, нагрузка) и оценка «один приём с дрожанием» 0–1 со строкой словами; Б-9 — похожи ли места на сетку или
-        на равномерный случай. Зона — по журналу холста (или `журнал` — путь .jsonl): объект, этап, слой, область
-        (центр мазка), мазки (номера строк или строки). Без отбора (область — можно) — и места: каждый объект по клеткам
-        `клетка` мм (50), худшие с рамкой и словами, что узко; `путь` — PNG-карта мест поверх холста. Подробно —
-        `кисть.однообразие`."""
+        """K-12: the mirror of sameness — what is alike at the passes of a zone (the lengths, the tilts, the widths, the profiles of pressure, the brushes,
+        the colours, the load) and the score "one technique with a tremor" 0–1 with a string in words; B-9 — whether the places are like a grid or
+        like an even chance. The zone — by the journal of the canvas (or `journal` — the path of a .jsonl): the subject, the stage, the layer, the region
+        (the centre of a pass), the passes (the numbers of the rows or the rows). Without a selection (a region — it is possible) — and the places: every subject by cells
+        of `cell` mm (50), the worst with a frame and the words of what is narrow; `path` — a PNG map of the places over the canvas. In detail —
+        `brush.sameness`."""
         from . import sameness as O_
         from . import eye
         with self._eye('sameness'):
@@ -2132,15 +2132,15 @@ class Canvas:
                                  path, cell, background)
 
     def regularity(self, subject=None, stage=None, region=None, strokes=None, layer=None, journal=None):
-        """Б-9: мерка регулярности мест, наклонов, длин и шага мазков зоны — 'grid', 'chance' 0–1 и 'word'.
-        Подробно — `кисть.однообразие.регулярность_мазков`."""
+        """B-9: a measure of the regularity of the places, the tilts, the lengths and the step of the passes of a zone — 'grid', 'chance' 0–1 and 'word'.
+        In detail — `brush.sameness.regularity_strokes`."""
         from . import sameness as O_
         with self._eye('regularity'):
             return O_.regularity(self._path_journal(journal, 'regularity'), subject, stage, region, strokes, layer)
 
     def _journal_for_reading(self):
-        """Путь журнала холста или, если холст взял журнал из `.npz`, а лист писался дальше этого сохранения, — байты
-        журнала до строки этого сохранения (мазков, которых на холсте нет, мерки не видят). None — журнала нет."""
+        """The path of the journal of the canvas or, if the canvas has taken the journal from a `.npz` and the sheet was written on past this saving, — the bytes
+        of the journal up to the row of this saving (the passes that the canvas does not have, the measures do not see). None — there is no journal."""
         zh_ = self.journal_path
         ch_ = self.__dict__.get('_journal_read')
         if zh_ is None or getattr(self, 'journal', None) is not None or ch_ is None or ch_[3] is None:
@@ -2164,26 +2164,26 @@ class Canvas:
         return zh_
 
     def gap_map(self, region=None, layer=None, threshold=0.5, area=4, hole_count=50, path=None, scale=1, without=None, until=None):
-        """Б-3: карта просвета — доля грунта (или того, что под слоем `слой`), видная сквозь краску, по пикселю — и дыры
-        (место от `порог`, от `площадь` px) списком с рамкой, центром и площадью; `путь` — PNG «холст | карта».
-        Подробно — `кисть.просвет`."""
+        """B-3: the map of the showing through — the share of the ground (or of what is under the layer `layer`) seen through the paint, per pixel — and the holes
+        (a place from `threshold`, from `area` px) in a list with a frame, a centre and an area; `path` — a PNG "the canvas | the map".
+        In detail — `brush.gap`."""
         from .gap import gap_map
         with self._eye('gap_map'):
             return gap_map(self, region, layer, threshold, area, hole_count, path, scale, without, until)
 
     def sweep(self, strokes, region=None, target=None, path=None, scale=1, cores=None, measure_kind=None, **parameter):
-        """Б-8: пачка мазков на нескольких значениях параметра (`нагрузка=[0.006, 0.012, 0.025]`) — варианты в процессах
-        (`варианты`), лист «до | варианты» и замеры каждого; холст не тронут, выбранный — `х.взять(п[k])`.
-        Подробно — `кисть.перебор`."""
+        """B-8: a batch of passes at several values of a parameter (`load=[0.006, 0.012, 0.025]`) — the variants in processes
+        (`variants`), the sheet "before | the variants" and the measures of each; the canvas is not touched, the chosen one — `h.take(p[k])`.
+        In detail — `brush.sweep`."""
         from .sweep import sweep
         with self._eye('sweep'):
             return sweep(self, strokes, region, target, path, scale, cores, measure_kind, **parameter)
 
     def manner(self, region=None, sample=None, region_sample=None, px_on_mm_sample=None, subject=None, stage=None,
                layer=None, journal=None, light=True, window=8.0, path=None, without=None, until=None):
-        """К-4: мерка манеры области по картинке — палитра и замесы, разброс тона и цвета в пятне, края жёсткие и
-        мягкие, направления и крупность factуры; мазки — по журналу; с `образец` — его мерка той же линейкой и разница.
-        Подробно — `кисть.манера`."""
+        """K-4: a measure of the manner of a region by the picture — the palette and the mixtures, the spread of the tone and the colour in a spot, the edges hard and
+        soft, the directions and the size of the texture; the passes — by the journal; with `sample` — its measure by the same ruler and the difference.
+        In detail — `brush.manner`."""
         from .manner import manner
         with self._eye('manner'):
             m_ = manner(self, region, sample, region_sample, px_on_mm_sample, subject, stage, layer, journal, light,
@@ -2194,45 +2194,45 @@ class Canvas:
         return m_
 
     def mean(self, region=None, light=False):
-        """Средний цвет области: {'L', 'C', 'h', 'rgb', 'hex'}, L — серая шкала 0–255. Подробно — `кисть.глаз.средний`."""
+        """The mean colour of a region: {'L', 'C', 'h', 'rgb', 'hex'}, L — the grey scale 0–255. In detail — `brush.eye.mean`."""
         from . import eye
         with self._eye('mean'):
             return eye.mean(self, region, light)
 
     def transition(self, region, axis='x', step=8, light=False):
-        """Спад тона поперёк стыка (У-1): профиль L, ширина 10–90 %, наибольшая ступень на `шаг` px. Подробно — `кисть.глаз.переход`."""
+        """The fall of the tone across a joint (U-1): the profile L, the width 10–90 %, the greatest step at `step` px. In detail — `brush.eye.transition`."""
         from . import eye
         with self._eye('transition'):
             return eye.transition(self, region, axis, step, light)
 
     def difference(self, target, region=None, light=False, window=None, worst=5, path=None, palette_scale=10.0):
-        """Холст против цели (картинка, холст, `.npz`, функция f(x, y)): карта dL и сводка — среднее, σ, худшие окна.
-        Подробно — `кисть.глаз.разность`."""
+        """The canvas against a target (a picture, a canvas, a `.npz`, a function f(x, y)): a map of dL and a summary — the mean, σ, the worst windows.
+        In detail — `brush.eye.difference`."""
         from . import eye
         with self._eye('difference'):
             return eye.difference(self, target, region, light, window, worst, path, palette_scale)
 
     def windows(self, target, width, n=3, region=None, tolerance=2.0, light=False):
-        """Мерка «окно N ширин» против цели. Подробно — `кисть.глаз.окна`."""
+        """The measure "a window of N widths" against a target. In detail — `brush.eye.windows`."""
         from . import eye
         with self._eye('windows'):
             return eye.windows(self, target, width, n, region, tolerance, light)
 
     def grey(self, target, n=200, region=None, light=False):
-        """Мерка «серая N» против цели. Подробно — `кисть.глаз.серая`."""
+        """The measure "grey N" against a target. In detail — `brush.eye.grey`."""
         from . import eye
         with self._eye('grey'):
             return eye.grey(self, target, n, region, light)
 
     def darker(self, region, background, light=False, until=None):
-        """Мерка «объект темнее фона на X»: фон — прямоугольник холста или цель; до='layer' — фон на холсте только со
-        слоями ниже него (У-2). Подробно — `кисть.глаз.темнее`."""
+        """The measure "the subject darker than the background by X": the background — a rectangle of the canvas or the target; until='layer' — the background on the canvas only with
+        the layers below it (U-2). In detail — `brush.eye.darker`."""
         from . import eye
         with self._eye('darker'):
             return eye.darker(self, region, background, light, until)
 
     def grooves(self, region=None, width=12, light=True, force=None):
-        """Мерка «борозды, L»: то, что уже `ширина` px, со светом рельефа. Подробно — `кисть.глаз.борозды`."""
+        """The measure "grooves, L": what is already `width` px, with the light of the relief. In detail — `brush.eye.grooves`."""
         from . import eye
         with self._eye('grooves'):
             return eye.grooves(self, region, width, light, force)
@@ -2243,7 +2243,7 @@ class Canvas:
 
     # -------------------------------------------------------------------- PNG
     def png(self, path, light=True, force=None, shadow=0.0):
-        """Готовая картинка, PNG RGB 16 бит (sRGB). тень — сила падающей тени (п. 20), 0 — нет."""
+        """A ready picture, a PNG RGB of 16 bits (sRGB). shadow — the strength of the cast shadow (item 20), 0 — none."""
         p_ = self._p_()
         if p_ is not None and not self.__dict__.get('_in_eye'):
             p_.output(self)                       # 5б: С4 — холст выведен целиком
@@ -2255,11 +2255,11 @@ class Canvas:
             _write_png(path, self.height, self.width, 3, _along_order(band, self._in_bands(), self._threads()))
 
     def _bands_pictures(self, y0, y1, width):
-        """М-9: строки области картинки со светом — полосами [(a, b), …] или None (одним куском, как прежде). Полосой —
-        если область больше `_ОБЛАСТЬ_ЦЕЛИКОМ` px (счёт света держит в памяти около 180 байт на px: холст 6400×4000
-        целиком — 4,6 ГБ) или, при потоках больше одного, больше `_ОБЛАСТЬ_ПОТОКАМ` (меньшую быстрее посчитать одним
-        куском: у каждой полосы своё поле света). Полоса — та же картинка того же места (поля света берёт сама),
-        значения бит в бит."""
+        """M-9: the rows of the region of the picture with the light — in bands [(a, b), …] or None (in one piece, as before). In bands —
+        if the region is bigger than `_REGION_ENTIRELY` px (the count of the light holds about 180 bytes per px in memory: a canvas 6400×4000
+        whole — 4.6 GB) or, with more than one thread, bigger than `_REGION_STREAMS` (a smaller one is quicker to count in one
+        piece: every band has its own margin of light). A band — the same picture of the same place (it takes the margins of light itself),
+        the values bit for bit."""
         line_count, n = y1 - y0, self._threads()
         if line_count < 2 or width < 1 or line_count * width <= (_REGION_ENTIRELY if n == 1 else _REGION_STREAMS):
             return None
@@ -2269,9 +2269,9 @@ class Canvas:
         return [(a, min(y1, a + h)) for a in range(y0, y1, h)]
 
     def _threads(self):
-        """М-9: сколько потоков считают полосы вывода и сжимают поля — ядра холста (как у мазков), не больше ядер, что
-        даны процессу, и не больше `_ПОТОКОВ_ВЫВОДА`: каждый держит рабочие массивы своей полосы (и арену памяти),
-        а сверх четырёх вывод упирается в сжатие, которое идёт одним потоком."""
+        """M-9: how many threads count the bands of the output and compress the fields — the cores of the canvas (as at the passes), not more than the cores that
+        are given to the process, and not more than `_THREADS_OUTPUT`: every one holds the working arrays of its band (and the arena of memory),
+        and beyond four the output runs into the compression, which goes on one thread."""
         n = self.__dict__.get('_core_count')
         if n is None:
             from .cores import number_cores
