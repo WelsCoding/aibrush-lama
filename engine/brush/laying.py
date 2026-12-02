@@ -1,4 +1,4 @@
-"""Укладка на холст: перенос краски по гребням, растр, запись в слой."""
+"""The laying onto the canvas: the transfer of paint along the crests, the raster, the writing into a layer."""
 import numpy as np
 
 from .fast import clamp, cover, along_counts, along_ridge, between_steps
@@ -24,7 +24,7 @@ from .knife import stroke_t_knife
 
 
 def _blur(a, raz=1):
-    """Размытие [1 2 1]/4 по обеим осям, раз проходов. За краем — ноль."""
+    """The blur [1 2 1]/4 along both axes, `passes` times. Beyond the edge — zero."""
     for _ in range(raz):
         b = a * 0.5
         b[1:] += a[:-1] * 0.25
@@ -36,7 +36,7 @@ def _blur(a, raz=1):
 
 
 def _box(a, r):
-    """Среднее по квадрату (2r+1)^2 через накопленные суммы. За краем — ноль."""
+    """The mean over a square (2r+1)^2 through the accumulated sums. Beyond the edge — zero."""
     k = 2 * r + 1
     c = np.cumsum(cover(a, ((r + 1, r), (0, 0))), axis=0)
     a = (c[k:] - c[:-k]) / k
@@ -44,13 +44,13 @@ def _box(a, r):
     return (c[:, k:] - c[:, :-k]) / k
 
 
-# ------------------------------------------------------------------------- растр
+   # raster
 def _splashes2(xs, ys, bw, bh, weights, piece=1 << 20, at_once=True):
-    """Разложить отсчёты (xs, ys — в пикселях прямоугольника мазка) на сетку вдвое мельче
-    ядром 3x3 (квадратичный B-сплайн) и сложить 2x2. Ответ — список полей (bh, bw).
-    Отсчёты идут кусками по `кусок` (v4, 1д): ядро 3x3 одного куска держит 9 × кусок чисел, а не 9 × все отсчёты мазка
-    (спираль ореола R 440 — 24,7 млн отсчётов, 1,66 ГБ на одно поле). Складывает `np.add.at` по порядку отсчётов — те же
-    суммы в том же порядке, что `np.bincount` всех разом: бит в бит."""
+    """To spread the samples (xs, ys — in the pixels of the rectangle of a pass) onto a grid twice finer
+    with a 3x3 kernel (a quadratic B-spline) and to fold 2x2. The answer — a list of fields (bh, bw).
+    The samples go in pieces of `piece` (v4, 1d): the 3x3 kernel of one piece holds 9 × piece numbers, and not 9 × all the samples of a pass
+    (the spiral of a halo R 440 — 24.7 million samples, 1.66 GB per one field). It adds by `np.add.at` in the order of the samples — the same
+    sums in the same order as `np.bincount` all at once: bit for bit."""
     fw, fh = 2 * bw, 2 * bh
     shifts = np.array([-fw - 1, -fw, -fw + 1, -1, 0, 1, fw - 1, fw, fw + 1], dtype=np.intp)
     if at_once and len(xs) <= piece and len(weights) > 1 and bw > 1 and _at_once():
@@ -74,7 +74,7 @@ def _splashes2(xs, ys, bw, bh, weights, piece=1 << 20, at_once=True):
         idx = ((iy * fw + ix)[:, None] + shifts[None, :]).ravel()
         del xr, yr, ix, iy, fx, fy, wx, wy
         for i, w in enumerate(vk):
-            if a == 0 and len(xs) <= piece:              # Е-3: один кусок — `np.bincount` по нулям: те же суммы в том же порядке
+            if a == 0 and len(xs) <= piece:   # E-3: one piece — `np.bincount` over the zeros: the same sums in the same order
                 fields[i] = np.bincount(idx, (w9 * w[:, None]).ravel(), fw * fh)
             else:
                 np.add.at(fields[i], idx, (w9 * w[:, None]).ravel())
@@ -82,7 +82,7 @@ def _splashes2(xs, ys, bw, bh, weights, piece=1 << 20, at_once=True):
 
 
 def _good_counts(xs, ys, fw, fh, weights):
-    """Отсчёты внутри сетки `_брызги2` с их долями ядра 3x3 — те же числа, что в её цикле (один кусок)."""
+    """The samples inside the grid `_splashes2` with their shares of the 3x3 kernel — the same numbers as in its loop (one piece)."""
     xr = xs * 2.0 - 0.5
     yr = ys * 2.0 - 0.5
     ix = np.rint(xr).astype(np.intp)
@@ -95,7 +95,7 @@ def _good_counts(xs, ys, fw, fh, weights):
     fy = yr - iy
     wx = (0.5 * (0.5 - fx) ** 2, 0.75 - fx * fx, 0.5 * (0.5 + fx) ** 2)
     wy = (0.5 * (0.5 - fy) ** 2, 0.75 - fy * fy, 0.5 * (0.5 + fy) ** 2)
-    w9 = np.empty((len(ix), 9))                       # `(wy[:, :, None] * wx[:, None, :]).reshape(-1, 9)` по столбцам
+    w9 = np.empty((len(ix), 9))   # `(wy[:, :, None] * wx[:, None, :]).reshape(-1, 9)` by columns
     for a in range(3):
         for b in range(3):
             np.multiply(wy[a], wx[b], out=w9[:, 3 * a + b])
@@ -103,10 +103,10 @@ def _good_counts(xs, ys, fw, fh, weights):
 
 
 def _splashes_at_once(xs, ys, bw, bh, weights, shifts):
-    """Е-2: `_брызги2` одним кусом — все поля за один проход. Отсчёт — столбец разреженной матрицы с девятью ячейками
-    сетки (CSC готова без сортировки), `csc_matvecs` идёт по отсчётам по порядку и в каждую ячейку прибавляет
-    `доля ядра × вес` всех полей разом, с нуля — те же произведения и те же суммы в том же порядке, что `np.bincount`
-    каждого поля: бит в бит (сверка — `_разом`). Восемь проходов `bincount` и восемь умножений 9 × N — один проход."""
+    """E-2: `_splashes2` in one piece — all the fields in one pass. A sample — a column of a sparse matrix with nine cells
+    of the grid (the CSC is ready without a sort), `csc_matvecs` goes by the samples in order and adds into every cell
+    `the share of the kernel × the weight` of all the fields at once, from zero — the same products and the same sums in the same order as `np.bincount`
+    of every field: bit for bit (the check — `_at_once`). Eight passes of `bincount` and eight multiplications 9 × N — one pass."""
     fw, fh = 2 * bw, 2 * bh
     ix, iy, w9, weights = _good_counts(xs, ys, fw, fh, weights)
     n, K, M = len(ix), len(weights), fw * fh
@@ -116,7 +116,7 @@ def _splashes_at_once(xs, ys, bw, bh, weights, shifts):
         Wn[:, i] = w
     Y = np.zeros((M, K))
     _SP.csc_matvecs(M, n, K, np.arange(0, 9 * n + 1, 9, dtype=np.intp), idx, w9.ravel(), Wn.ravel(), Y.ravel())
-    g = Y.reshape(bh, 2, bw, 2, K)                         # bw > 1: `_сложить_2x2` поэлементно
+    g = Y.reshape(bh, 2, bw, 2, K)   # bw > 1: `_fold_2x2` elementwise
     with_ = (g[:, 0, :, 0] + g[:, 0, :, 1]) + (g[:, 1, :, 0] + g[:, 1, :, 1])
     return [np.ascontiguousarray(with_[..., i]) for i in range(K)]
 
@@ -125,14 +125,14 @@ _SP, _SP_GODEN = None, None
 
 
 def _at_once():
-    """Можно ли `_брызги_разом`: есть `scipy.sparse._sparsetools` и на пробе она даёт те же байты, что `np.bincount`
-    (сборка с FMA или иным порядком сумм — нет, и тогда считает прежний путь)."""
+    """Whether `_splashes_at_once` is possible: there is `scipy.sparse._sparsetools` and on a probe it gives the same bytes as `np.bincount`
+    (a build with FMA or another order of the sums — no, and then the former path counts)."""
     global _SP, _SP_GODEN
     if _SP_GODEN is None:
         try:
             from scipy.sparse import _sparsetools as sp
             _SP = sp
-            t_ = np.arange(3000.0)                              # проба без случайных чисел: дробные места, разброс порядков
+            t_ = np.arange(3000.0)   # a probe without random numbers: fractional places, a spread of the orders
             xs, ys = 6.0 + 7.0 * np.sin(t_ * 0.7311), 4.0 + 5.0 * np.cos(t_ * 1.1173)
             weights = [np.sin(t_ * (0.37 + 0.21 * j)) * 10.0 ** np.round(8.0 * np.sin(t_ * (0.53 + j))) for j in range(3)]
             weights[2][::7] = 0.0
@@ -147,8 +147,8 @@ def _at_once():
 
 
 def _fold_2x2(f, bh, bw):
-    """`f.reshape(bh, 2, bw, 2).sum(axis=(1, 3))` бит в бит (Е-3): numpy при bw > 1 складывает пары строк, (a + b) + (c + d);
-    при bw = 1 — своим порядком, там — им же."""
+    """`f.reshape(bh, 2, bw, 2).sum(axis=(1, 3))` bit for bit (E-3): numpy with bw > 1 adds pairs of rows, (a + b) + (c + d);
+    with bw = 1 — by its own order, there — by the same one."""
     if bw == 1:
         return f.reshape(bh, 2, bw, 2).sum(axis=(1, 3))
     g = f.reshape(bh, 2, bw, 2)
@@ -156,7 +156,7 @@ def _fold_2x2(f, bh, bw):
 
 
 def _ryadom_s_plenkoi(film):
-    """Пиксели не дальше 2 px от плёнки (маска) — вынесено из `положить_мазок` как было."""
+    """The pixels not farther than 2 px from the film (the mask) — taken out of `put_stroke` as it was."""
     bh, bw = film.shape
     tight = cover(film, 2)
     nearby = np.zeros((bh, bw), dtype=bool)
@@ -166,9 +166,9 @@ def _ryadom_s_plenkoi(film):
 
 
 def _wet_below(lower, take, wet_h, Co):
-    """Сырая краска, с которой мазок мешается: своя (сыр_h, цвет Cо) и нижних слоёв, если просили (`мешать_ниже`);
-    схватившаяся плёнка подвижна лишь отчасти. Ответ — (толщина, цвет смеси по толщине, [(слой, толщина, сырая,
-    цвет)] нижних). Вынесено из `положить_мазок` (Ф-1: функция на потолке строк)."""
+    """The wet paint with which a pass mixes: its own (wet_h, the colour Co) and of the lower layers, if it was asked (`mix_below`);
+    a set film is mobile only in part. The answer — (the thickness, the colour of the mixture by the thickness, [(layer, thickness, wet,
+    colour)] of the lower ones). Taken out of `put_stroke` (F-1: the function at the ceiling of the lines)."""
     wet_c, low_side = Co, []
     for ns in lower:
         hn, wn = take(ns.thickness), take(ns.wetness)
@@ -187,9 +187,9 @@ def _wet_below(lower, take, wet_h, Co):
 
 
 def _color_without_coverage(C, A, h, Co, ho, c_, V, eps):
-    """Ф-1: плёнка мутности 0 не кроет (покрытие 0), но лежит краской своего цвета: её подбирает и с ней мешается
-    следующий ход. Где покрытия нет, а толщина есть, цвет — смесь лежащей и новой краски по толщине; там, где покрытие
-    есть, цвет прежний."""
+    """F-1: a film of a turbidity of 0 does not cover (the coverage 0) but lies as paint of its own colour: the next stroke picks it up and
+    mixes with it. Where there is no coverage but there is thickness, the colour — a mixture of the lying and the new paint by the thickness; where there is
+    coverage, the colour is the former one."""
     empty = (A <= eps) & (h > eps)
     if not empty.any():
         return C
@@ -201,26 +201,26 @@ def _color_without_coverage(C, A, h, Co, ho, c_, V, eps):
 
 
 def _on_gap(p_, hol, local, color, thickness, turbidity, Co):
-    """П. 10, инструмент 3: не кроющая краска — мутная доля плёнки кроет своим цветом (покрытие), остальная темнит лежащее
-    на просвет: и краску своего слоя (Cо — ответ), и то, что под слоем (п — массив пропуска слоя). Сколько — решает
-    толщина плёнки в этом месте."""
+    """Item 10, instrument 3: non-covering paint — the turbid share of the film covers with its own colour (the coverage), the rest darkens what lies
+    at the showing through: both the paint of its own layer (Co — the answer) and what is under the layer (sk — the array of the skip of the layer). How much — is decided by
+    the thickness of the film in this place."""
     T_ = skip_film(color, thickness, turbidity)
     p_[hol] = p_[hol] * T_[local]
     return None if Co is None else Co * T_
 
 
 def _gap_behind_thickness(p_, hol, local, was, became):
-    """П. 10, инструмент 3 (3а-2): кисть сняла или разровняла сырую не кроющую краску слоя — её пропуск идёт за толщиной:
-    где слой стал тоньше, нижнее светлеет, где толще — темнеет (пропуск — степень толщины, `краска.пропуск_плёнки`)."""
+    """Item 10, instrument 3 (3a-2): the brush has taken off or levelled the wet non-covering paint of a layer — its skip goes with the thickness:
+    where the layer has become thinner, the lower one lightens, where thicker — darkens (the skip — a power of the thickness, `paint.skip_film`)."""
     share = np.where(was > 1e-6, clamp(became / np.maximum(was, 1e-6), 0.0, 2.0), 1.0)
     p_[hol] = np.power(p_[hol], share[local][..., None])
 
 
 def _drains(V, low_side, runny=1.0):
-    """П. 10, инструмент 3: жидкая (не кроющая) краска после кисти оплывает. Своё (3а-2): за ворсом она смыкается — щель
-    в волосок шириной затягивается, борозды собственных волосков выравниваются (чем жиже, тем ровнее), широкие полосы
-    хода остаются. Лежащее: с гребней рельефа `низ` стекает в его ямки — в ямке слой толще, на гребне тоньше. Ровняется
-    толщина краски, краски столько же; за свой след не течёт."""
+    """Item 10, instrument 3: fluid (non-covering) paint flows down after the brush. Its own (3a-2): behind the pile it closes up — a slit
+    of a hair wide draws together, the grooves of its own hairs level out (the thinner, the evener), the wide bands of the
+    stroke remain. What lies: from the crests of the relief `low` it runs down into its pits — in a pit the layer is thicker, on a crest thinner. What is levelled is
+    the thickness of the paint, the paint is the same amount; it does not flow past its own trace."""
     all_total = V.sum()
     exists = ((V > 0.0) | (_blur((V > 0.0) * 1.0) >= 0.5)) * 1.0
     even_const = _blur(V, CH_._KIND[5]) / np.maximum(_blur(exists, CH_._KIND[5]), 1e-6)
@@ -232,7 +232,7 @@ def _drains(V, low_side, runny=1.0):
 
 
 def _sag(V, color, low_side, runny):
-    """`_стекает` для плёнки мазка: в затянутую щель краска пришла от соседей — и цвет их (`цвет` правится на месте)."""
+    """`_drains` for the film of a pass: paint has come into a drawn-together slit from the neighbours — and their colour (`color` is corrected in place)."""
     V2 = _drains(V, low_side, runny)
     pulled = (V2 > 0.0) & ~(V > 0.0)
     if pulled.any():
@@ -242,7 +242,7 @@ def _sag(V, color, low_side, runny):
 
 
 def _frame(a, field=0):
-    """К4: срезы наименьшего прямоугольника с маской `a`, раздвинутого на `поле` px (в пределах массива); None — маска пуста."""
+    """K4: the slices of the smallest rectangle with the mask `a`, widened by `field` px (within the array); None — the mask is empty."""
     ys, xs = np.flatnonzero(a.any(axis=1)), np.flatnonzero(a.any(axis=0))
     if not len(ys):
         return None
@@ -250,9 +250,9 @@ def _frame(a, field=0):
 
 
 def _circle(a, R):
-    """К4: маска `a`, раздвинутая кругом радиуса `R` px (пиксель в ответе, если в круге вокруг него есть пиксель маски).
-    За краем — пусто. Считается только вокруг маски: по строке — расстояние до ближнего её пикселя, по столбцу — хорды
-    круга."""
+    """K4: the mask `a` widened by a circle of the radius `R` px (a pixel is in the answer if there is a pixel of the mask in the circle around it).
+    Beyond the edge — empty. It is counted only around the mask: by a row — the distance to the nearest pixel of it, by a column — the chords of the
+    circle."""
     result = np.zeros(a.shape, dtype=bool)
     Ri = int(R)
     frame = _frame(a, Ri)
@@ -277,9 +277,9 @@ def _circle(a, R):
 
 
 def _meniscus(film, R):
-    """К4: плёнка текучей краски (маска), сомкнутая мениском радиуса `R` px: без плёнки остаётся только то место, куда
-    встаёт круг такого радиуса, не задев её. Щель и дыра уже 2R затягиваются целиком; клин между двумя кромками залит до
-    вогнутой дуги радиуса R; за общую касательную двух кромок и за наружную кромку краска не идёт."""
+    """K4: the film of fluid paint (the mask), closed up by a meniscus of the radius `R` px: without the film only the place remains where
+    a circle of such a radius stands without touching it. A slit and a hole narrower than 2R close up wholly; a wedge between two edges is filled up to
+    a concave arc of the radius R; past the common tangent of two edges and past the outer edge the paint does not go."""
     m = int(R) + 1
     frame = _frame(film, m)
     result = np.zeros(film.shape, dtype=bool)
@@ -291,8 +291,8 @@ def _meniscus(film, R):
 
 
 def _pour(grain, where, passes=64):
-    """К4: связные куски маски `где`, в которых есть хоть один пиксель `зерно` (от него весь кусок): проходы по строкам и
-    столбцам — отрезок маски, задетый зерном, берётся весь; не больше `проходов` пар проходов."""
+    """K4: the connected pieces of the mask `where` in which there is at least one pixel of `grain` (the whole piece from it): passes by the rows and
+    the columns — a segment of the mask touched by the grain is taken whole; not more than `passes` pairs of passes."""
     already = grain & where
     if not already.any():
         return already
@@ -314,11 +314,11 @@ def _pour(grain, where, passes=64):
 
 
 def _seam(own_paint, foreign_side, trace_own, trace_foreign, W):
-    """К4: место между плёнкой своего текучего хода и лежащей сырой текучей плёнкой, которое затягивает краска. Решает не
-    пиксель, а шов целиком: вдоль зоны, где обе кромки рядом, краска смыкается, если следы двух кистей (где ворс доставал
-    до холста) хоть где-то сошлись вплотную, — от этого места мениск идёт по всему шву и заливает его карманы до ширины
-    двух радиусов `_МЕНИСК`; где кромки расходятся клином, залив кончается вогнутой дугой. Шов, где следы не сошлись нигде
-    (зазор оставлен рукой), остаётся зазором с кромками, как легли."""
+    """K4: the place between the film of its own fluid stroke and a lying wet fluid film, which the paint closes up. It is decided not by a
+    pixel but by the seam whole: along the zone where both edges are near, the paint closes up if the traces of the two brushes (where the pile reached
+    the canvas) have come together close at least somewhere — from this place the meniscus goes along the whole seam and fills its pockets up to the width of
+    two radii `_MENISCUS`; where the edges part as a wedge, the filling ends in a concave arc. A seam where the traces have not come together anywhere
+    (the gap was left by the hand) stays a gap with edges, as they lay."""
     R = max(CH_._MENISCUS[0] * W, CH_._MENISCUS[1])
     both_sides = own_paint | foreign_side
     zone = _circle(own_paint, R + 1.0) & _circle(foreign_side, R + 1.0)
@@ -327,47 +327,47 @@ def _seam(own_paint, foreign_side, trace_own, trace_foreign, W):
         return None
     seam = _pour(meeting, zone)
     slit = _meniscus(both_sides, R) & ~both_sides
-    slit = _pour(seam, slit)                  # карман шва берётся весь, и там, где он отошёл от одной из кромок
-    # дыра, замкнутая краской со всех сторон (выемка кромки одного хода против кромки другого), — не клин: наружу она не
-    # открыта, краска идёт в неё с обоих берегов на длину выравнивания `_РОВНО`
+    slit = _pour(seam, slit)   # the pocket of the seam is taken whole, and there where it has come away from one of the edges
+   # a hole closed by paint on all sides (a hollow of the edge of one stroke against the edge of another) — not a wedge: outwards it is not
+   # open, the paint goes into it from both shores for the length of the levelling `_EVEN`
     holes = _holes(both_sides | slit, max(CH_._EVEN * W, R))
     if holes is not None:
-        slit |= _pour(_circle(foreign_side, 1.5), _pour(_circle(own_paint | slit, 1.5), holes))     # дыра шва: у неё оба берега
+        slit |= _pour(_circle(foreign_side, 1.5), _pour(_circle(own_paint | slit, 1.5), holes))   # a hole of the seam: it has both shores
     return slit if slit.any() else None
 
 
 def _holes(film, R):
-    """К4: дыры плёнки текучей краски, замкнутые ею со всех сторон (наружу, к грунту за кромкой, не открыты), — та их
-    часть, куда не встаёт круг радиуса `R` px; None — таких нет."""
+    """K4: the holes of the film of fluid paint, closed by it on all sides (not open outwards, to the ground beyond the edge), — the part of them
+    where a circle of the radius `R` px does not stand; None — there are none."""
     background = ~film
     edge = np.zeros_like(background)
     edge[0], edge[-1], edge[:, 0], edge[:, -1] = True, True, True, True
     holes = background & ~_pour(edge, background)
     if not holes.any():
         return None
-    frame = _frame(holes, 2 * (int(R) + 1))        # мениск — только вокруг дыр
+    frame = _frame(holes, 2 * (int(R) + 1))   # the meniscus — only around the holes
     holes[frame] &= _meniscus(film[frame], R)
     return holes if holes.any() else None
 
 
 def _level_seam(V2, exists, slit, nearby, foreign_side, r, W, share):
-    """К4: текучая краска двух берегов расходится по шву до общего уровня. Своя плёнка (`V2`, маска `есть` — уже со швом
-    `щель`) и лежащая (`рядом`, маска `чужая`, где её не накрыл свой ход) у шва — один слой: он ровняется теми же тремя
-    средними, что своя плёнка, на длине не меньше поперечника мениска (шов такой ширины краска проходит с двух берегов), на
-    `доля`. Провала в шве не остаётся: уровень в нём — общий с берегами, берега у шва на столько же ниже; краски в слое
-    столько же. Считается только в досягаемости шва — круг в полторы такие длины вокруг него, к краю сила сходит на нет. Ответ: (своя плёнка, сколько отдала лежащая — None, если нисколько)."""
+    """K4: the fluid paint of two shores spreads along the seam to a common level. Its own film (`V2`, the mask `exists` — with the seam
+    `slit` already) and the lying one (`nearby`, the mask `foreign_side`, where its own stroke has not covered it) at the seam — one layer: it is levelled by the same three
+    means as its own film, over a length of not less than the diameter of the meniscus (the paint passes a seam of such a width from two shores), by
+    `share`. No dip is left in the seam: the level in it — common with the shores, the shores at the seam are as much lower; the paint in the layer is
+    the same amount. It is counted only within the reach of the seam — a circle of one and a half such lengths around it, at the edge the force dies away. The answer: (its own film, how much the lying one has given — None, if nothing)."""
     rsh = max(r, int(np.ceil(2.0 * max(CH_._MENISCUS[0] * W, CH_._MENISCUS[1]))))
     sh_ = _frame(slit, 6 * rsh)
     e_, V = exists[sh_] > 0.0, V2[sh_]
     ch_ = foreign_side[sh_] & ~e_
     def thrice(a):
         return _box(_box(_box(a, rsh), rsh), rsh)
-    # досюда краска шва дотекает: круг вокруг шва, а не квадрат, и сходит на нет плавно — границы по осям холста нет
+   # up to here the paint of the seam flows: a circle around the seam, not a square, and it dies away smoothly — there is no border along the axes of the canvas
     rk = max(1, rsh // 2)
     force = _box(_box(_box(_circle(slit[sh_], 1.5 * rsh) * 1.0, rk), rk), rk) * (e_ | ch_)
     U = np.where(e_, V, nearby[sh_] * ch_)
     Un = U + (thrice(U) / np.maximum(thrice((e_ | ch_) * 1.0), 1e-6) - U) * force * share
-    Un = Un - force * U * ((Un.sum() - U.sum()) / max((force * U).sum(), 1e-12))     # краски столько же: остаток — туда же, по той же силе
+    Un = Un - force * U * ((Un.sum() - U.sum()) / max((force * U).sum(), 1e-12))   # the paint is the same amount: the remainder — to the same place, by the same force
     Un = np.maximum(Un, 0.0)
     V2 = V2.copy()
     V2[sh_] = np.where(e_, Un, V)
@@ -377,19 +377,19 @@ def _level_seam(V2, exists, slit, nearby, foreign_side, r, W, share):
 
 
 def _even(V, color, W, share, tau, nearby=None, c_ryadom=None, touches=None, trace=None, paints=None):
-    """П. 15: слой текучей кроющей краски за ворсом ровняется на длине в `_РОВНО` ширины кисти (не меньше 2 px) —
-    три средних по квадрату; краски столько же, за свою плёнку она не течёт. Пигмент течёт с ней: цвет сходится к среднему
-    по той же длине (`цвет` правится на месте). Дыра в своей плёнке уже `_РОВНО_ЩЕЛЬ` затягивается (`_мениск`). К4: с
-    лежащей сырой текучей плёнкой своего слоя (`рядом` — её толщина, `ц_рядом` — цвет, `след` — след текучей кисти в слое,
-    `трогает` — след своего ворса) ход смыкается швом целиком (`_шов`) — своя краска затекает в него при выравнивании,
-    пигмент в шве — обеих сторон; кромка у грунта — где легла."""
+    """Item 15: the layer of fluid covering paint behind the pile is levelled over a length of `_EVEN` widths of the brush (not less than 2 px) —
+    three means over a square; the paint is the same amount, past its own film it does not flow. The pigment flows with it: the colour converges to the mean
+    over the same length (`color` is corrected in place). A hole in its own film narrower than `_EVEN_SLIT` closes up (`_meniscus`). K4: with
+    a lying wet fluid film of its own layer (`nearby` — its thickness, `c_nearby` — the colour, `trace` — the trace of the fluid brush in the layer,
+    `touches` — the trace of its own pile) the stroke closes up by the seam whole (`_seam`) — its own paint runs into it at the levelling,
+    the pigment in the seam — of both sides; the edge at the ground — where it has landed."""
     r = max(2, int(round(CH_._EVEN * W)))
-    own_paint = V > 0.69 * tau                         # плёнка, что кроет хотя бы наполовину; редкая кайма тоньше лежит как легла
-    n = max(2, int(round(CH_._EVEN_SLIT * W)))       # дыра в своей плёнке не шире этого затягивается; кромка плёнки — где была
+    own_paint = V > 0.69 * tau   # the film that covers at least half; a sparse rim thinner than that lies as it has landed
+    n = max(2, int(round(CH_._EVEN_SLIT * W)))   # a hole in its own film not wider than this closes up; the edge of the film — where it was
     exists = _meniscus(own_paint, 0.5 * n)
-    holes = _holes(exists, max(CH_._EVEN * W, CH_._MENISCUS[1]))       # дыра внутри своей плёнки: краска идёт в неё со всех сторон на длину выравнивания
+    holes = _holes(exists, max(CH_._EVEN * W, CH_._MENISCUS[1]))   # a hole inside its own film: the paint goes into it from all sides for the length of the levelling
     if holes is not None: exists |= holes
-    foreign_side = ((nearby > 0.69 * tau) & (trace > 0.5)) if nearby is not None and trace is not None else None   # текучая с текучей: без следа текучей кисти лежащий ход — не берег
+    foreign_side = ((nearby > 0.69 * tau) & (trace > 0.5)) if nearby is not None and trace is not None else None   # fluid with fluid: without the trace of a fluid brush the lying stroke — not a shore
     slit = _seam(own_paint, foreign_side, touches > CH_._MENISCUS[2], trace > CH_._MENISCUS[2], W) if foreign_side is not None and foreign_side.any() else None
     if slit is not None:
         exists = exists | slit
