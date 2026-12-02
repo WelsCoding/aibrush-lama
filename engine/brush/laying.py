@@ -1970,8 +1970,8 @@ def _all(xs, ys, weights, X, Y, D, ii, jj):
     """D1b, row 7: the tip of a crest lays paint over the whole path it has gone in a step. A sample of a pass — a point at the end of
     the step of the path; at the body of a stroke the step is 0.5 px, and the points merge. When the tips catch up with a stopped brush (`_reached`,
     `_stood`), a tip in a step goes 1–1.6 px over the canvas, and the points lay in cross rows — a ladder at the edges
-    of the end face. A sample whose tip has gone farther than `_SOLID[0]` px from the place at the previous step (X, Y — the places of the tips (N, nm),
-    D — the paint, ii, jj — its own samples) is divided evenly among the samples over `_SOLID[1]` px back along the passed segment;
+    of the end face. A sample whose tip has gone farther than `_ALL[0]` px from the place at the previous step (X, Y — the places of the tips (N, nm),
+    D — the paint, ii, jj — its own samples) is divided evenly among the samples over `_ALL[1]` px back along the passed segment;
     it itself stays in its place (len(ii) of the first samples — its own, the ones written after them with the film of the slits and the roll — are not touched). The new samples — into the end: where there is nothing to divide,
     the fields are added in the former order, bit for bit."""
     before = np.maximum(ii - 1, 0); walked = (ii > 0) & (D[before, jj] > 0.0)   # from where the tip has come in a step
