@@ -927,8 +927,8 @@ def _pointed(W, sharp=1.0):
 def _belly(W, round_, p_r=None):
     """Item 10: the pressure from which the trace of a narrow brush in one paint goes with the whole width. A flat and a round one up to 6 px —
     `_TREMOR[4]`; the tuft of a round brush opens to the belly earlier, the thicker it is (by 9 px — at `_ROUND[0]`), further its
-    держит обойма: след круглой 9–12 px при нажиме листа выходит названной ширины, а не в две трети.
-    С `p_р` — ответ другой: нажим (N,), по которому расходится ворс (у круглой — в счёте раннего брюшка, не выше 0,85)."""
+    holds the ferrule: the trace of a round 9–12 px at the pressure of the sheet comes out the named width, and not at two thirds.
+    With `p_r` — another answer: the pressure (N,) by which the pile parts (at a round one — in the count of the early belly, not above 0.85)."""
     full_coef = CH_._TREMOR[4] - (CH_._TREMOR[4] - CH_._ROUND[0]) * float(clamp((W - CH_._ROUND[1]) / CH_._ROUND[2], 0.0, 1.0)) * bool(round_)
     if p_r is None:
         return full_coef
@@ -936,10 +936,10 @@ def _belly(W, round_, p_r=None):
 
 
 def _burden_belly(with_, W, alive):
-    """П. 10: круглая узкая кисть в одну краску, раскрытая до брюшка (`_брюшко`: с 6 px, к 9 px — целиком), кладёт
-    краем следа бок брюшка, а краска у круглой кисти — в брюшке: крайние гребни несут не `0,55` от середины, как у
-    пучка на кончике, а `_КРУГЛАЯ[3]`. Иначе у следа 9–12 px плёнка у краёв, едва запас тронут, тоньше видимой, и тело
-    выходит уже названного (круглая 12 — как круглая 9). Ответ — нагрузка гребней (nr,), в среднем 1."""
+    """Item 10: a round narrow brush in one paint, opened to the belly (`_belly`: from 6 px, by 9 px — wholly), lays with the
+    edge of the trace the side of the belly, and the paint at a round brush is in the belly: the outermost crests carry not `0.55` of the middle, as at a
+    tuft on the tip, but `_ROUND[3]`. Otherwise at a trace of 9–12 px the film at the edges, as soon as the reserve is touched, is thinner than the visible one, and the body
+    comes out narrower than the named one (a round 12 — as a round 9). The answer — the burden of the crests (nr,), on the mean 1."""
     share = alive * float(clamp((W - CH_._ROUND[1]) / CH_._ROUND[2], 0.0, 1.0))
     if share <= 0:
         return with_.load_side
@@ -950,20 +950,20 @@ def _burden_belly(with_, W, alive):
 
 
 def _settle(gap_map, with_, alive, p, ds, W, rng):
-    """П. 10: щель между прядями узкой кисти в одну краску (`Просвет`, правится здесь: модель узкой кисти).
-    Где кисть села каплей, краска держит пряди вместе, щель закрыта; каплю стягивает ходом за `_КАПЛЯ_УЗК[9]` ширины:
-    корень следа плоской 9–12 px не расходится двумя зубцами. Дальше ворс собран в остриё и пряди то расходятся, то
-    сходятся сами — щель открыта кусками в `_ЩЕЛЬ_УЗК[0..1]` ширины хода и закрыта между ними (свой поток случая);
-    плёнкой поперёк открытой щели краска у узкой кисти не встаёт: перемычки `Просвет.затекла` через каждые 5–14 px
-    читались «лесенкой» между двумя прядями (круглая 9 px по сухому)."""
+    """Item 10: the slit between the strands of a narrow brush in one paint (`Gap`, corrected here: the model of the narrow brush).
+    Where the brush has sat as a drop, the paint holds the strands together, the slit is closed; the drop is drawn together by the stroke over `_DROP_NAR[9]` of the width:
+    the root of the trace of a flat 9–12 px does not part into two teeth. Further on the pile is gathered into the tip and the strands now part, now
+    come together by themselves — the slit is open in pieces of `_SLIT_NAR[0..1]` of the width of the stroke and closed between them (its own stream of the chance);
+    with a film across an open slit the paint at a narrow brush does not stand up: the bridges `Gap.seeped` every 5–14 px
+    read as a "ladder" between two strands (a round 9 px over the dry)."""
     u_posadki = alive * np.exp(-np.cumsum(ds * (p > 0.03)) / (CH_._DROP_NAR[9] * W))
     SHCH_ = CH_._SLIT_NAR
     n = gap_map.seam_open.shape[1]
     z = clamp((_noise(rng, len(p), n, 0.5 * (SHCH_[0] + SHCH_[1]) * max(W, SHCH_[2]) / ds) - SHCH_[3]) / SHCH_[4] + 0.5, 0.0, 1.0)
-    diverged = 1.0 - alive * (1.0 - z * z * (3.0 - 2.0 * z))                       # (N, щелей и боков)
+    diverged = 1.0 - alive * (1.0 - z * z * (3.0 - 2.0 * z))   # (N, the slits and the sides)
     gap_map.numb = gap_map.numb * (1.0 - alive)
     seam_open = gap_map.seam_open * diverged * (1.0 - u_posadki)[:, None]
-    # края у открытой щели кладут тоньше — тот же счёт, что в `Просвет`, с новой `открыта`
+   # the edges at an open slit lay thinner — the same count as in `Gap`, with the new `opened`
     pr_m, ns, opening = with_.strand[with_.ridge_center], with_.ns, max(CH_._MERGE_GAP[2], 1e-6)
     u_p = clamp(1.0 - (gap_map.is_right[pr_m] - with_.u) / opening, 0.0, 1.0)
     u_l = clamp(1.0 - (with_.u - gap_map.lev[pr_m]) / opening, 0.0, 1.0)
@@ -973,100 +973,100 @@ def _settle(gap_map, with_, alive, p, ds, W, rng):
 
 
 def _point(with_, W, p_r, dist, palette_knife, alive=False, round_=False, sharp=1.0, merged=0.0):
-    """Порог касания гребней (N, nr) и множитель ширины следа (N,) — с острым кончиком узкой кисти (п. 10).
-    Ворс узкой кисти собран в остриё: пряди одной длины и отходят от холста по гребню от краёв к середине, а не прядью
-    разом (кончик травинки 9–12 px выходил уступом); на слабом нажиме след сходится к оси, а не идёт двумя-тремя
-    иглами на половине ширины; сужает его сбор ворса, а не уход гребней по одному. Широкая кисть — как было."""
+    """The threshold of the touch of the crests (N, nr) and the multiplier of the width of the trace (N,) — with the sharp tip of a narrow brush (item 10).
+    The pile of a narrow brush is gathered into the tip: the strands are of one length and leave the canvas crest by crest from the edges to the middle, and not as a strand
+    all at once (the tip of a blade of grass 9–12 px came out as a ledge); at a weak pressure the trace converges to the axis, and not goes as two or three
+    needles at half the width; the gathering of the pile narrows it, and not the crests going one by one. A wide brush — as it was."""
     resp_ = 0.0 if palette_knife else _pointed(W, sharp)
     if resp_ <= 0 and merged <= 0:
         return _A_PRESSURE * dist ** 1.15 + with_.threshold[None, :], 1.0
     avg = np.bincount(with_.strand, weights=with_.threshold, minlength=with_.ns) / np.maximum(np.bincount(with_.strand, minlength=with_.ns), 1)
-    if resp_ <= 0:      # п. 16: текучая краска слепила пряди кисти на ребре (`_ось_подъёма`) — короткая прядь не отходит раньше соседей
+    if resp_ <= 0:   # item 16: the fluid paint has stuck the strands of the brush together on the edge (`_axis_lift`) — a short strand does not leave earlier than its neighbours
         return _A_PRESSURE * dist ** 1.15 + (with_.threshold - merged * (avg - avg.min())[with_.strand])[None, :], 1.0
     z = clamp(p_r / CH_._SHARP[3], 0.0, 1.0)
     convergence = (1.0 - z) ** 2
     if alive:
-        # кисть в одну краску: остриё мягкое, след ширится с нажимом на всём ходе, а не только у самого схода —
-        # ширина травинки идёт за рукой (иначе тело следа — лента по линейке, «проволока»)
+   # a brush in one paint: the tip is soft, the trace widens with the pressure over the whole stroke, and not only at the very exit —
+   # the width of the blade of grass goes with the hand (otherwise the body of the trace — a band by a ruler, a "wire")
         convergence = (1.0 - clamp(p_r / _belly(W, round_), 0.0, 1.0)) ** CH_._TREMOR[3]
     return (_A_PRESSURE * (1.0 - resp_ * CH_._SHARP[5]) * dist ** 1.15 + (with_.threshold - resp_ * CH_._SHARP[2] * avg[with_.strand])[None, :],
             1.0 - resp_ * (1.0 - CH_._SHARP[4]) * convergence)
 
 
 def _tremor(rng, p, W, ds, thick, no, sharp=1.0):
-    """П. 10: узкую кисть с тонкой краской рука держит на весу, кончик мягкий — нажим вдоль хода то и дело слабеет
-    (выше заданного не идёт); с ним идут ширина следа (`_остриё`) и отдача краски. Только кисть в одну краску; густая
-    краска держит ворс обоймой, широкая кисть и набор — как было (свой поток случая, прежние не сдвигаются).
-    Ответ: насколько кисть живая (0 — нет), нажим и нажим руки, каким он пришёл (по нему меряется вход, `_посадка`)."""
+    """Item 10: a narrow brush with thin paint the hand holds in the air, the tip is soft — the pressure along the stroke now and then weakens
+    (it does not go above the given one); with it go the width of the trace (`_pointed`) and the giving back of the paint. Only a brush in one paint; thick
+    paint holds the pile by the ferrule, a wide brush and a set — as it was (its own stream of the chance, the former ones are not shifted).
+    The answer: how far the brush is alive (0 — no), the pressure and the pressure of the hand as it came (by it the entry is measured, `_LANDING`)."""
     alive = 0.0 if (no or len(p) < 3) else _pointed(W, sharp) * (1.0 - thick)
     if alive <= 0:
         return 0.0, p, p
     noise = _noise(np.random.default_rng(rng.bit_generator.seed_seq.spawn(1)[0]), len(p), 1, max(CH_._TREMOR[1] * W, CH_._TREMOR[2]) / ds)[:, 0]
-    # капля посадки: полная кисть садится каплей и касается холста через неё — там, где она села, след ложится как под
-    # нажимом, какой бы лёгкой ни была рука, и сходит к нажиму руки за ширину-две хода (обратный ход начинается пятном)
+   # the drop of the landing: a full brush sits down as a drop and touches the canvas through it — where it has sat, the trace lies as under
+   # the pressure, however light the hand, and goes to the pressure of the hand over a width or two of the stroke (the return stroke starts with a spot)
     K_ = CH_._DROP_NAR
     drop = min(K_[0], K_[7] * float(p.max())) * np.exp(-np.cumsum(ds * (p > 0.03)) / max(K_[1] * W, K_[2])) * clamp(p / 0.03, 0.0, 1.0)
-    # севшая каплей кисть обратно в остриё не собирается, пока рука ещё набирает нажим: след от пятна посадки идёт
-    # в тело без перехвата (у кисти 6–9 px капля сходила раньше, чем рука набирала нажим, — «спичка»)
+   # a brush sat as a drop does not gather back into the tip while the hand is still gathering pressure: the trace goes from the spot of the landing
+   # into the body without a catch (at a brush of 6–9 px the drop went away before the hand gathered the pressure — a "match")
     retains = K_[8] * np.maximum.accumulate(drop) * (np.arange(len(p)) <= int(np.argmax(p)))
     return alive, np.maximum(p * (1.0 - alive * CH_._TREMOR[0] * clamp(noise + 0.5, 0.0, 2.0)), alive * np.maximum(drop, retains)), p
 
 
 def _wider_point(W):
-    """П. 10: насколько узкая кисть шире острия `_КАПЛЯ_УЗК[10]` px (0 — остриё, 1 — вдвое шире и больше): остриё 3 px
-    кладёт как было (по сырому не тонет), у кисти шире краска к концу хода идёт из запаса скупее и плёнка тоньшает."""
+    """Item 10: how far a narrow brush is wider than the tip `_DROP_NAR[10]` px (0 — the tip, 1 — twice wider and more): a tip of 3 px
+    lays as it was (over the wet it does not sink), at a brush wider the paint towards the end of the stroke comes out of the reserve more sparingly and the film thins."""
     return float(clamp(W / CH_._DROP_NAR[10] - 1.0, 0.0, 1.0))
 
 
 def _full(W, charge, full_level, belly_vol=0.0):
-    """П. 10 (v3.17): насколько кончик узкой кисти сыт (nr,): 1, пока в брюшке больше `_КАПЛЯ_УЗК[13]` набранного — краску
-    к кончику тянет из брюшка, и короткое касание полной кисти (ход в 2–5 ширин) кладёт её до конца; дальше — по остатку
-    в степени `_КАПЛЯ_УЗК[5]`: беднеет длинный ход. (Степень остатка шла с первого пикселя: касание в ширину кисти теряло
-    седьмую часть краски, в три ширины — больше трети.) Остриё 3 px (`_шире_острия` = 0) — по остатку, как было.
-    3б (v3.31): `брюшком` — насколько круглая кисть раскрыта до брюшка (`_раскрыта`). Она кладёт самим брюшком: часть
-    запаса, из которого кормится кончик, уже на холсте, и сытая фаза короче — порог идёт к 1 на долю `_КАПЛЯ_УЗК[14]`:
-    след 9–12 px по сухому беднеет к концу длинного хода, а не держит плёнку до кончика (покрытие конца к началу было
-    0,73–0,78 при пороге 0,75)."""
+    """Item 10 (v3.17): how far the tip of a narrow brush is fed (nr,): 1 while there is more than `_DROP_NAR[13]` of what is loaded in the belly — the paint
+    is drawn to the tip from the belly, and a short touch of a full brush (a stroke of 2–5 widths) lays it to the end; further — by the remainder
+    in the power `_DROP_NAR[5]`: a long stroke grows poor. (The power of the remainder went from the first pixel: a touch of the width of the brush lost
+    a seventh of the paint, of three widths — more than a third.) A tip of 3 px (`_wider_point` = 0) — by the remainder, as it was.
+    3b (v3.31): `belly` — how far a round brush is opened to the belly (`_open`). It lays with the belly itself: a part
+    of the reserve from which the tip is fed is already on the canvas, and the fed phase is shorter — the threshold goes to 1 by the share `_DROP_NAR[14]`:
+    the trace of 9–12 px over the dry grows poor towards the end of a long stroke, and does not hold the film up to the tip (the coverage of the end against the beginning was
+    0.73–0.78 at a threshold of 0.75)."""
     sh_ = _wider_point(W)
     threshold = CH_._DROP_NAR[13] + (1.0 - CH_._DROP_NAR[13]) * CH_._DROP_NAR[14] * belly_vol
     return clamp(charge / (full_level * (1.0 - (1.0 - threshold) * sh_)), 0.0, 1.0) ** (1.0 + (CH_._DROP_NAR[5] - 1.0) * sh_)
 
 
 def _open(k_, W, alive):
-    """3б: доля, на которую круглая узкая кисть раскрыта до брюшка (0 — плоская и пучок до `_КРУГЛАЯ[1]` px, 1 — с 9 px;
-    та же, что в `_ноша_брюшка`)."""
+    """3b: the share by which a round narrow brush is opened to the belly (0 — a flat one and a tuft up to `_ROUND[1]` px, 1 — from 9 px;
+    the same as in `_burden_belly`)."""
     return alive * float(clamp((W - CH_._ROUND[1]) / CH_._ROUND[2], 0.0, 1.0)) * (k_.shape == 'round_')
 
 
 def _full_gives(alive, W, p):
-    """П. 10 (v3.17): сытый кончик отдаёт краску сам — капля смачивает холст, какой бы лёгкой ни была рука, как у щетины
-    (корень из нажима); круче за нажимом (`_КАПЛЯ_УЗК[4]`) краска идёт, когда брюшко пустеет и её надо выжимать.
-    Ответ — показатель (Nc,): отдача гребня делится на exp(показатель · сытость) (`_сыт`). Иначе лёгкое касание полной
-    кисти (нажим 0,45) клало плёнку в 0,56 полной вместо 0,75 — светлые касания копии тускнели."""
+    """Item 10 (v3.17): a fed tip gives the paint itself — the drop wets the canvas, however light the hand, as at bristle
+    (the root of the pressure); steeper after the pressure (`_DROP_NAR[4]`) the paint goes when the belly empties and it has to be squeezed out.
+    The answer — the exponent (Nc,): the giving of a crest is divided by exp(the exponent · the fedness) (`_full_gives`). Otherwise a light touch of a full
+    brush (a pressure of 0.45) laid a film at 0.56 of the full instead of 0.75 — the light touches of the copy grew dull."""
     return CH_._DROP_NAR[4] * alive * _wider_point(W) * np.log(clamp(p, 0.03, None) / 0.8)
 
 
 def _narrow_paint(alive, W, p=None, charge=None, full_level=None, belly_vol=0.0):
-    """П. 10, краска узкой кисти в одну краску (живая > 0; иначе — как было, бит в бит). По тому, что дано:
-    p — отдача от нажима: мягкий кончик отдаёт краску с нажимом круче, чем щетина широкой (тон идёт за рукой);
-    заряд — сколько своей краски идёт из запаса в каплю: у узкой кисти — по мере запаса (плёнка тоньшает вдоль
-    хода постепенно, а не держится до последней четверти запаса);
-    ни то ни другое — во сколько раз короче запас: плёнка узкой кисти толще закона ширины (`_ПОЛ_ПЛЁНКИ`), а запас
-    острия шире `_КАПЛЯ_УЗК[10]` px в px хода не растёт."""
+    """Item 10, the paint of a narrow brush in one paint (alive > 0; otherwise — as it was, bit for bit). By what is given:
+    p — the giving by the pressure: a soft tip gives paint with the pressure steeper than the bristle of a wide one (the tone goes with the hand);
+    charge — how much of its own paint goes from the reserve into the drop: at a narrow brush — as the reserve goes (the film thins along
+    the stroke gradually, and does not hold to the last quarter of the reserve);
+    neither one nor the other — how many times shorter the reserve is: the film of a narrow brush is thicker than the law of the width (`_HALF_FILM`), and the reserve
+    of a tip wider than `_DROP_NAR[10]` px does not grow in px of the stroke."""
     if p is not None:
         return np.sqrt(p / 0.8) if alive <= 0 else (p / 0.8) ** (0.5 + CH_._DROP_NAR[4] * alive)
     if charge is not None:
         was = np.minimum(charge * 2.5, 1.0)
-        # остаток запаса — против того, с чем гребень начал (`полный`), а не против среднего набора: набор гуляет на ±20 %,
-        # и в кубе бедно набранная кисть клала с первого пикселя треть плёнки — след 9–12 px выходил уже названного
-        # п. 10 (v3.17): краску к кончику тянет из брюшка, и пока в брюшке больше `_КАПЛЯ_УЗК[13]` набранного, кончик сыт —
-        # короткое касание полной кисти (ход в 2–5 ширин) кладёт краску до конца; беднеет длинный ход (куб остатка шёл
-        # с первого пикселя: касание в ширину кисти теряло седьмую часть краски, в три ширины — больше трети)
+   # the remainder of the reserve — against what the crest started with (`full`), and not against the mean load: the load wanders by ±20 %,
+   # and in the cube a poorly loaded brush laid a third of the film from the first pixel — a trace of 9–12 px came out narrower than the named one
+   # item 10 (v3.17): the paint is drawn to the tip from the belly, and while there is more than `_DROP_NAR[13]` of what is loaded in the belly, the tip is fed —
+   # a short touch of a full brush (a stroke of 2–5 widths) lays the paint to the end; a long stroke grows poor (the cube of the remainder went
+   # from the first pixel: a touch of the width of the brush lost a seventh of the paint, of three widths — more than a third)
         return was if alive <= 0 else was + alive * (_full(W, charge, full_level, belly_vol) - was)
     if alive <= 0:
         return 1.0
-    # запас острия в px хода не растёт с шириной (`_КАПЛЯ_УЗК[10]`): след 9–12 px тоньшает к концу хода, как след 3 px,
-    # а не держит плёнку до кончика (по сухому читался наклейкой)
+   # the reserve of the tip does not grow in px of the stroke with the width (`_DROP_NAR[10]`): a trace of 9–12 px thins towards the end of the stroke like a trace of 3 px,
+   # and does not hold the film up to the tip (over the dry it read as a sticker)
     Wo = min(W, CH_._DROP_NAR[10])
     return 1.0 - alive * (1.0 - min(Wo / CH_._HALF_FILM, 1.0) ** CH_._DROP_NAR[6] * (Wo / W) ** 0.5)
 
