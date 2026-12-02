@@ -36,7 +36,20 @@ class Chunk:
     tool_calls: list = field(default_factory=list)   # finished tool calls: {'name', 'arguments'}
     done: bool = False
     finish_reason: str = ''                         # 'stop' | 'length' | 'tool_calls' | …
+    # A call whose JSON never arrived whole (the answer was cut off at the context limit, or the
+    # model wrote half an object). It must never enter the conversation: llama.cpp re-parses the
+    # arguments of every assistant tool call, and one that is not JSON makes it answer 500 to every
+    # later request — the session is dead from there on.
+    incomplete_calls: int = 0
     usage: dict = field(default_factory=dict)
+
+
+def _is_json_object(text: str) -> bool:
+    """Are these tool-call arguments a complete JSON object?"""
+    try:
+        return isinstance(json.loads(text or '{}'), dict)
+    except (json.JSONDecodeError, TypeError):
+        return False
 
 
 class LlamaServer:
@@ -115,6 +128,23 @@ class LlamaServer:
                 return json.loads(r.read().decode())
         except Exception:
             return {}
+
+    def context_tokens(self) -> int:
+        """The context one request may use, as the server reports it (0 when it will not say).
+
+        llama.cpp fits the context to the GPU when the app does not pin one, so the number is not
+        known in advance — and a conversation that grows past it is truncated mid-answer, which is
+        how a tool call ends up half written.
+        """
+        p = self.props()
+        for key in ('n_ctx', 'context_length'):
+            if isinstance(p.get(key), (int, float)):
+                return int(p[key])
+        settings = p.get('default_generation_settings') or {}
+        for key in ('n_ctx', 'n_ctx_per_seq'):
+            if isinstance(settings.get(key), (int, float)):
+                return int(settings[key])
+        return 0
 
     def model_alias(self) -> str:
         try:
@@ -199,18 +229,31 @@ class LlamaServer:
                     out.usage = d['usage']
                 if out.text or out.reasoning or out.done:
                     yield out
-        done_calls = [{'name': c['name'], 'arguments': c['arguments']} for c in calls.values() if c['name']]
-        if done_calls:
-            yield Chunk(tool_calls=done_calls, done=True, finish_reason='tool_calls')
+        done_calls, broken = [], 0
+        for c in calls.values():
+            if not c['name']:
+                continue
+            if _is_json_object(c['arguments']):
+                done_calls.append({'name': c['name'], 'arguments': c['arguments']})
+            else:
+                broken += 1
+        if done_calls or broken:
+            yield Chunk(tool_calls=done_calls, done=True, finish_reason='tool_calls',
+                        incomplete_calls=broken)
 
     def complete(self, messages: list[dict], **kw) -> Chunk:
         """Non-streaming convenience: all the text and all the tool calls in one answer."""
         text, reasoning, calls = [], [], []
+        finish, incomplete = '', 0
         for c in self.chat(messages, **kw):
             text.append(c.text)
             reasoning.append(c.reasoning)
             calls += c.tool_calls
-        return Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls, done=True)
+            incomplete += int(c.incomplete_calls or 0)
+            if c.finish_reason and not (finish == 'length' and c.finish_reason == 'tool_calls'):
+                finish = c.finish_reason
+        return Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls, done=True,
+                     finish_reason=finish, incomplete_calls=incomplete)
 
     # ------------------------------------------------------------------ pictures
 

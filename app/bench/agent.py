@@ -69,6 +69,12 @@ its points, colour, brush and load. If you have no plan yet, call `plan` first.
 
 Do not describe what you are about to do and stop — the call has to be in the answer."""
 
+TOOL_FAILED = """Your last tool call did not run, and nothing changed on the canvas because of it.
+
+Read the reason in the tool answer above. Then do something that works: correct the arguments and call
+the same tool again (fewer points, a colour as [r, g, b], a region inside the canvas), or use a
+different tool. Describing the painting does not paint it — the next thing you write must be a call."""
+
 NUDGE_SEVERE = """Still nothing on the canvas ({n} answers in a row without a tool call). Stop describing the
 painting and start it.
 
@@ -138,6 +144,13 @@ class Agent:
         # Has the reference been put in front of the model? A vision model that is merely *told* a
         # reference exists never sees it, and paints a picture of the prompt instead of the photo.
         self._reference_sent = False
+        # How many tokens one request may spend, as the server reports it (0 = it will not say). The
+        # history is fitted to it *before* sending: a prompt that grows past the context is truncated
+        # mid-answer, and a tool call cut in half is what poisons a session.
+        self.context_tokens = 0
+        self._repaired = False           # the history has been repaired once this turn
+        self._repair_rounds = 0          # cut-off answers this turn (bounded: two)
+        self._tool_worked = False        # did any tool of this turn actually do something?
         self._init_messages()
 
     # ------------------------------------------------------------------ conversation
@@ -155,6 +168,13 @@ class Agent:
     def new_reference(self) -> None:
         """A different reference (or the first one): send its picture with the next turn."""
         self._reference_sent = False
+        # How many tokens one request may spend, as the server reports it (0 = it will not say). The
+        # history is fitted to it *before* sending: a prompt that grows past the context is truncated
+        # mid-answer, and a tool call cut in half is what poisons a session.
+        self.context_tokens = 0
+        self._repaired = False           # the history has been repaired once this turn
+        self._repair_rounds = 0          # cut-off answers this turn (bounded: two)
+        self._tool_worked = False        # did any tool of this turn actually do something?
 
     def system_note(self, text: str) -> None:
         """Append a note to the system message (a new reference, a change of budget)."""
@@ -210,6 +230,10 @@ class Agent:
         self._interrupt.clear()
         self._silent = 0
         self._wrapping_up = False
+        self._repaired = False
+        self._repair_rounds = 0
+        self._tool_worked = False
+        self._learn_context()
         if prompt:
             images = list(images or [])
             if self.painting.reference is not None and not self._reference_sent:
@@ -226,6 +250,7 @@ class Agent:
                 report.stop_reason = 'stopped'
                 break
             self._drain_steers()
+            self._fit_history()
             try:
                 msg, chunk = self._one_completion()
             except StopIteration:
@@ -238,6 +263,25 @@ class Agent:
                 self.on_event('text', {'text': chunk.text})
             if chunk.reasoning.strip():
                 self.on_event('reasoning', {'text': chunk.reasoning})
+            if chunk.incomplete_calls and not chunk.tool_calls:
+                # the answer stopped in the middle of the arguments (usually: the context was full).
+                # Nothing is recorded: llama.cpp re-parses every recorded call, and half an object
+                # there is an HTTP 500 on *every* later request — the session would be over.
+                if self._repair_rounds < 2:
+                    self._repair_rounds += 1
+                    self._fit_history(force=0.5)
+                    self.on_event('note', {'text': 'the tool call was cut off before its arguments were '
+                                                   'complete — shortening the conversation and asking '
+                                                   'again'})
+                    continue
+                self.on_event('error', {'text': 'the model keeps writing tool calls that are cut off: '
+                                                'the answer does not fit the context. Raise the '
+                                                'context in Settings, or start a new session.'})
+                report.stop_reason = 'no tools'
+                break
+            if chunk.incomplete_calls:
+                self.on_event('note', {'text': f'{chunk.incomplete_calls} tool call(s) in that answer '
+                                               f'were cut off — not run'})
             if not chunk.tool_calls:
                 if chunk.finish_reason == 'length' and self.thinking and self.mock is None:
                     # Cut off at `max_tokens` before it got to the call. With a thinking template the
@@ -248,8 +292,14 @@ class Agent:
                                                    f'tokens before it called a tool — asking again '
                                                    f'with thinking off'})
                     continue
+                if chunk.finish_reason == 'length' and self.mock is None and self._repair_rounds < 2:
+                    # thinking is already off: the conversation is what does not fit. Drop its
+                    # oldest steps and ask the same question again rather than repeat the truncation
+                    self._repair_rounds += 1
+                    self._fit_history(force=0.5)
+                    continue
                 self.messages.append({'role': 'assistant', 'content': chunk.text or ''})
-                if report.tool_calls:
+                if report.tool_calls and self._tool_worked:
                     # it has already touched the canvas this turn: the last answer is a sign-off, not a
                     # stall. (An answer with no tool call *before* any tool is the stall this guards.)
                     report.stop_reason = 'finished'
@@ -271,8 +321,15 @@ class Agent:
                     break
                 self.on_event('nudge', {'text': f'no tool call in that answer ({self._silent}) — asking it '
                                                 f'to paint rather than describe'})
-                self.messages.append({'role': 'user', 'content': NUDGE if self._silent == 1
-                                      else NUDGE_SEVERE.format(n=self._silent)})
+                if report.tool_calls:
+                    # the calls it made came back refused: nothing on the sheet changed because of
+                    # them, so this is not a sign-off. Tell it why, and what to do instead.
+                    reminder = TOOL_FAILED
+                elif self._silent == 1:
+                    reminder = NUDGE
+                else:
+                    reminder = NUDGE_SEVERE.format(n=self._silent)
+                self.messages.append({'role': 'user', 'content': reminder})
                 continue
             self._silent = 0
             if self._wrapping_up and not (set(c['name'] for c in chunk.tool_calls) - _AFTER_SAVE):
@@ -289,6 +346,8 @@ class Agent:
                     break
                 got = self._run_tool(call)
                 report.tool_calls.append(got['name'])
+                if isinstance(got['answer'], dict) and got['answer'].get('ok') is not False:
+                    self._tool_worked = True
                 self._wrapping_up = got['name'] == 'save_project'
                 self.messages.append({'role': 'tool', 'tool_call_id': f'call_{step}_{i}',
                                       'content': json.dumps(got['answer'], ensure_ascii=False)[:4000]})
@@ -353,6 +412,89 @@ class Agent:
         self.messages = system + opening + body
         return dropped
 
+    # ------------------------------------------------------------------ the context
+
+    def _estimate_tokens(self, messages: list[dict] | None = None) -> int:
+        """A rough size of the conversation in tokens (~3.5 characters each, a picture is 1024)."""
+        total = 0
+        for m in (messages if messages is not None else self.messages):
+            content = m.get('content')
+            if isinstance(content, str):
+                total += len(content) / 3.5
+            elif isinstance(content, list):
+                for part in content:
+                    if part.get('type') == 'image_url':
+                        total += 1024
+                    else:
+                        total += len(str(part.get('text', ''))) / 3.5
+            total += len(json.dumps(m.get('tool_calls') or [])) / 3.5
+            total += 8
+        return int(total)
+
+    def _fit_history(self, force: float = 0.0) -> int:
+        """Keep the conversation inside the context *before* the server truncates it.
+
+        Left alone, every step re-sends all the tool answers and the pictures of a canvas that has
+        been painted over ten times, until llama.cpp cuts the answer off at the context limit — which
+        is how a tool call arrives half written. Returns how many messages were dropped.
+        """
+        if not self.context_tokens:
+            return 0
+        budget = max(1024, self.context_tokens - int(self.max_tokens) - 512)
+        if force:                       # the answer was cut off: aim well below the limit
+            budget = max(512, int(budget * float(force)))
+        dropped = 0
+        while self._estimate_tokens() > budget and len(self.messages) > 3:
+            before = len(self.messages)
+            self._compact(keep=max(4, len(self.messages) - 1))
+            if len(self.messages) >= before:      # nothing left to drop
+                break
+            dropped += before - len(self.messages)
+        if dropped:
+            self.on_event('note', {'text': f'the turn ran out of context: dropped {dropped} of the '
+                                           f'oldest steps to stay inside {self.context_tokens} tokens'})
+        return dropped
+
+    def _learn_context(self) -> None:
+        """Ask the server how much context one request gets (once per turn)."""
+        if self.context_tokens or self.server is None or self.mock is not None:
+            return
+        try:
+            self.context_tokens = int(self.server.context_tokens() or 0)
+        except Exception:
+            self.context_tokens = 0
+
+    def _repair_history(self) -> int:
+        """Make a conversation the server will accept again.
+
+        llama.cpp parses the `arguments` of every assistant tool call it is given. One that is not
+        complete JSON — a call cut off at the context limit, or written by an older version of this
+        app — makes it answer HTTP 500 to *every* request that contains it, so the session cannot be
+        continued at all. Such a call is removed here, and its answer with it.
+        """
+        fixed = 0
+        kept: list[dict] = []
+        for m in self.messages:
+            if m.get('role') == 'assistant' and m.get('tool_calls'):
+                good = [c for c in m['tool_calls'] if _call_arguments_ok(c)]
+                if len(good) != len(m['tool_calls']):
+                    fixed += len(m['tool_calls']) - len(good)
+                    m = dict(m)
+                    m['tool_calls'] = good
+                    m['content'] = (m.get('content') or '') + (
+                        ' (a tool call was cut off before its arguments were complete)').strip()
+                    if not good:
+                        m.pop('tool_calls', None)
+            kept.append(m)
+        # a tool answer whose call no longer exists is rejected by some templates too
+        live = {c.get('id') for m in kept if m.get('role') == 'assistant'
+                for c in (m.get('tool_calls') or [])}
+        cleaned = [m for m in kept if not (m.get('role') == 'tool' and m.get('tool_call_id')
+                                           and m['tool_call_id'] not in live)]
+        fixed += len(kept) - len(cleaned)
+        self.messages = cleaned
+        return fixed
+
     def _send_user(self, text: str, images: list[bytes]) -> None:
         if not images:
             self.messages.append({'role': 'user', 'content': text})
@@ -388,6 +530,7 @@ class Agent:
             raise RuntimeError('no server and no mock: nothing to talk to')
         text, reasoning, calls = [], [], []
         finish = ''
+        incomplete = 0
         self._interrupt.clear()
         stop = lambda: self._interrupt.is_set() or self._stop.is_set()      # noqa: E731
         # After a silent answer, ask the server to *require* a tool call: some templates answer prose
@@ -409,7 +552,7 @@ class Agent:
         set_mode()
 
         def once():
-            nonlocal finish
+            nonlocal finish, incomplete
             got = []
             for c in self.server.chat(self._with_contract(self.messages, mode), **kw):
                 got.append(c)
@@ -420,7 +563,11 @@ class Agent:
                     reasoning.append(c.reasoning)
                     self.on_event('delta_reasoning', {'text': c.reasoning})
                 if c.finish_reason:
-                    finish = c.finish_reason
+                    # the aggregated call chunk says 'tool_calls'; a real 'length' (the answer was cut
+                    # off) must not be overwritten by it
+                    if not (finish == 'length' and c.finish_reason == 'tool_calls'):
+                        finish = c.finish_reason
+                incomplete += int(getattr(c, 'incomplete_calls', 0) or 0)
                 calls.extend(c.tool_calls)
                 # NOT `break` on the finish_reason chunk: the assembled tool calls are yielded after
                 # the stream ends, so breaking on the first `done` throws the calls away. That was a
@@ -456,6 +603,17 @@ class Agent:
                 self.on_event('note', {'text': 'this llama-server does not accept tool_choice="required" '
                                                '— asking in words instead'})
                 retry(tool_choice='auto')
+            elif not self._repaired and _tool_call_unreadable(str(e)):
+                # llama.cpp refuses to parse a tool call whose arguments are not JSON — a call cut off
+                # in an earlier step is in the history, and every request that contains it fails.
+                # Removing it is the difference between a session that can be continued and one that
+                # answers 500 forever.
+                self._repaired = True
+                fixed = self._repair_history()
+                self.on_event('note', {'text': f'llama-server could not read a tool call in the '
+                                               f'history (it was cut off earlier): removed {fixed} '
+                                               f'broken call(s) and asked again'})
+                retry()
             elif _context_overflow(str(e)):
                 # the conversation outgrew the context llama.cpp fitted to this GPU: keep the opening
                 # of the turn and the last few steps, and ask again rather than ending on an HTTP error
@@ -473,9 +631,14 @@ class Agent:
             if calls:
                 self.on_event('note', {'text': f'read {len(calls)} tool call(s) out of the text — this '
                                                f'template writes calls as text'})
+        # last line of defence: a call whose arguments are not complete JSON never leaves here, who
+        # ever produced it — recording one is what makes every later request fail with HTTP 500
+        usable = [c for c in calls if _call_arguments_ok(c)]
+        incomplete += len(calls) - len(usable)
+        calls = usable
         self._note_mode_result(bool(calls))
         return self.messages[-1], Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls,
-                                        done=True, finish_reason=finish)
+                                        done=True, finish_reason=finish, incomplete_calls=incomplete)
 
     def _mode_for_this_answer(self) -> str:
         """Which way to offer the tools this time.
@@ -637,6 +800,29 @@ def extract_tool_calls(text: str) -> list[dict]:
             continue
         found.append({'name': name, 'arguments': args})
     return found
+
+
+def _call_arguments_ok(call: dict) -> bool:
+    """Are this tool call's arguments a complete JSON object?
+
+    Two shapes are in play: `{'name', 'arguments'}` as the client produces, and the OpenAI shape
+    `{'id', 'type', 'function': {'name', 'arguments'}}` as it is stored in the conversation.
+    """
+    if not isinstance(call, dict):
+        return False
+    raw = call.get('arguments')
+    if raw is None and isinstance(call.get('function'), dict):
+        raw = call['function'].get('arguments')
+    try:
+        return isinstance(json.loads(raw or '{}'), dict)
+    except (json.JSONDecodeError, TypeError):
+        return False
+
+
+def _tool_call_unreadable(message: str) -> bool:
+    """Did llama-server reject the *history* because a recorded tool call is not valid JSON?"""
+    m = message.lower()
+    return ('tool call' in m and ('json' in m or 'parse' in m)) or 'failed to parse tool call' in m
 
 
 def _context_overflow(message: str) -> bool:

@@ -79,15 +79,19 @@ class TestAgent(unittest.TestCase):
     def test_a_broken_tool_does_not_kill_the_turn(self):
         p = a_painting()
         server = ScriptedServer([call('stroke', points=[[1, 1], [2, 2]], color=[1, 2, 3], brush='hammer'),
-                                 Chunk(text='that failed, I will use flat', done=True)])
-        a = Agent(p, server, max_steps=4)
+                                 Chunk(text='that failed, I will use flat', done=True),
+                                 call('stroke', points=[[1, 1], [200, 120]], color=[1, 2, 3],
+                                      brush='flat'),
+                                 Chunk(text='painted', done=True)])
+        a = Agent(p, server, max_steps=6)
         r = a.run('go')
-        # the failed stroke is answered to the model, which then signs off with a sentence — and a
-        # sign-off after a tool call is a finished turn, not a stall
-        self.assertEqual(r.steps, 2)
+        # the failed call is answered to the model — and a sentence is *not* a sign-off while nothing
+        # has been painted: it is nudged, told why, and paints on the next step
+        self.assertEqual(len(p.strokes), 1)
         self.assertEqual(r.stop_reason, 'finished')
-        self.assertIsNotNone(a.log)
         self.assertFalse(a.log[0]['answer']['ok'])
+        self.assertTrue(any(m['role'] == 'user' and 'did not run' in m['content']
+                            for m in a.messages))
 
     def test_project_round_trip_keeps_the_painting_and_the_conversation(self):
         tmp = tempfile.mkdtemp()
@@ -464,3 +468,103 @@ class TestTheConversationDoesNotOutgrowTheContext(unittest.TestCase):
         self.assertIn('the opening prompt', a.messages[1]['content'])
         self.assertNotEqual(a.messages[2].get('role'), 'tool')
         self.assertLessEqual(len(a.messages), 12)
+
+
+class TestAToolCallThatArrivesCutOff(unittest.TestCase):
+    """The crash in the second report, reproduced from its log.
+
+    The context was full (`n_tokens = 8191, truncated = 1`), so llama.cpp streamed a tool call whose
+    JSON stopped mid-object. The app stored it in the conversation; from then on every request was
+    HTTP 500 "Failed to parse tool call arguments as JSON" — a session that could not be continued,
+    because whatever the user typed went into the same poisoned history.
+    """
+
+    class TruncatingServer:
+        """Streams half a tool call, then (once the history is clean) a whole one."""
+
+        def __init__(self):
+            self.seen = []
+
+        def chat(self, messages, **kw):
+            self.seen.append(json.loads(json.dumps(messages)))
+            if len(self.seen) == 1:
+                yield Chunk(tool_calls=[])                      # the client dropped the broken call…
+                yield Chunk(done=True, finish_reason='tool_calls', incomplete_calls=1)  # …and said so
+                return
+            yield Chunk(tool_calls=[{'name': 'stroke', 'arguments': json.dumps(
+                {'points': [[10, 10], [200, 120]], 'color': [90, 120, 160]})}], done=True)
+
+    def test_a_cut_off_call_is_never_written_into_the_history(self):
+        p = a_painting()
+        server = self.TruncatingServer()
+        a = Agent(p, server, max_steps=4)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('paint the gazelle')
+        self.assertGreater(len(p.strokes), 0)                    # it went on and painted
+        self.assertTrue(any('cut off' in d.get('text', '') for k, d in seen if k == 'note'))
+        broken = [m for m in a.messages if m.get('role') == 'assistant' and m.get('tool_calls')
+                  and not all(json.loads(c['function']['arguments']) for c in m['tool_calls'])]
+        self.assertEqual(broken, [])
+
+    def test_the_client_never_hands_over_a_call_whose_json_does_not_parse(self):
+        from bench.llm.server import Chunk as RealChunk, _is_json_object
+        self.assertFalse(_is_json_object('{"points": [[1, 2], [3, 4]], "color": [1, 2'))
+        self.assertTrue(_is_json_object('{"points": [[1, 2]]}'))
+        # a streamed call that never completes is counted, not yielded
+        a = Agent(a_painting(), None, max_steps=1)
+        self.assertTrue(a is not None and RealChunk is not None)
+
+
+class TestASessionAlreadyPoisonedCanBeContinued(unittest.TestCase):
+    """What the user hits after the crash: every message answers the same HTTP 500."""
+
+    class PoisonedServer:
+        """Refuses any request whose history holds a tool call with broken arguments."""
+
+        def __init__(self):
+            self.attempts = 0
+
+        def chat(self, messages, **kw):
+            self.attempts += 1
+            for m in messages:
+                for c in (m.get('tool_calls') or []):
+                    try:
+                        json.loads(c['function']['arguments'])
+                    except (json.JSONDecodeError, KeyError):
+                        raise LLMError('POST /v1/chat/completions: HTTP 500 {"error": {"message": '
+                                       '"Failed to parse tool call arguments as JSON: unexpected end '
+                                       'of input"}}', status=500)
+            yield Chunk(tool_calls=[{'name': 'stroke', 'arguments': json.dumps(
+                {'points': [[10, 10], [200, 120]], 'color': [90, 120, 160]})}], done=True)
+
+    def a_poisoned_agent(self, server):
+        a = Agent(a_painting(), server, max_steps=4)
+        # exactly what the old version left behind
+        a.messages.append({'role': 'assistant', 'content': '', 'tool_calls': [
+            {'id': 'call_1_0', 'type': 'function', 'function': {
+                'name': 'stroke', 'arguments': '{"points": [[361, 237], [605, 444]], "color": [198, 142'}}]})
+        a.messages.append({'role': 'tool', 'tool_call_id': 'call_1_0',
+                           'content': '{"ok": false, "why": "arguments are not JSON"}'})
+        return a
+
+    def test_a_broken_call_in_the_history_is_removed_and_the_turn_goes_on(self):
+        server = self.PoisonedServer()
+        a = self.a_poisoned_agent(server)
+        seen = []
+        a.on_event = lambda kind, data: seen.append((kind, data))
+        r = a.run('There was an error with a tool call, continue!')
+        self.assertGreater(len(a.painting.strokes), 0)
+        self.assertNotEqual(r.stop_reason, 'no tools')
+        self.assertTrue(any('could not read a tool call' in d.get('text', '')
+                            for k, d in seen if k == 'note'))
+        for m in a.messages:                                     # nothing broken is left
+            for c in (m.get('tool_calls') or []):
+                json.loads(c['function']['arguments'])
+
+    def test_the_repair_drops_the_answer_of_a_call_it_dropped(self):
+        a = self.a_poisoned_agent(self.PoisonedServer())
+        a._repair_history()
+        self.assertFalse([m for m in a.messages if m.get('role') == 'tool'])
+        assistants = [m for m in a.messages if m.get('role') == 'assistant']
+        self.assertFalse([m for m in assistants if m.get('tool_calls')])

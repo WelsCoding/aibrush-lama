@@ -353,20 +353,48 @@ def catalogue() -> str:
     return '\n'.join(lines)
 
 
+def _parameters(tool: Tool) -> str:
+    """The tool's own argument names, so a failure tells the model how to correct it."""
+    props = (tool.schema or {}).get('properties', {})
+    required = set((tool.schema or {}).get('required', []))
+    return ', '.join(f'{k}{"" if k in required else "?"}' for k in props) or 'no arguments'
+
+
+def _closest(name: str) -> str:
+    """The tool names nearest to a misspelling — models do write `draw` or `stoke`."""
+    import difflib
+    near = difflib.get_close_matches(str(name), list(ALL), n=3, cutoff=0.5)
+    return ', '.join(near)
+
+
 def call(p: 'painting_mod.Painting', name: str, arguments, verbose: Callable[[str], None] | None = None) -> dict:
-    """Run one tool call from the model. `arguments` may be a dict or a JSON string."""
+    """Run one tool call from the model. `arguments` may be a dict or a JSON string.
+
+    A failure is an *answer*, never an exception: the model is told what went wrong, what the tool
+    expects, and what to do instead. A tool that raises silently would end a painting session.
+    """
     if isinstance(arguments, str):
         try:
             arguments = json.loads(arguments or '{}')
         except json.JSONDecodeError as e:
-            return {'ok': False, 'why': f'arguments are not JSON: {e}'}
+            return {'ok': False, 'why': f'the arguments were not complete JSON: {e}',
+                    'next': 'the call was cut off before it finished — call the tool again, with '
+                            'fewer points if the stroke is long'}
     tool = ALL.get(str(name))
     if tool is None:
-        return {'ok': False, 'why': f'no tool {name!r}; tools: {", ".join(ALL)}'}
+        near = _closest(name)
+        return {'ok': False, 'why': f'there is no tool {name!r}',
+                'next': (f'did you mean {near}? ' if near else '') +
+                        f'the tools are: {", ".join(ALL)}'}
     try:
         answer = tool.run(p, **(arguments or {}))
+    except TypeError as e:                                  # a wrong or missing argument
+        return {'ok': False, 'why': f'{e}'.split('(')[0].strip() + f' (for {name})',
+                'next': f'{name} takes: {_parameters(tool)}'}
     except Exception as e:                                  # the model must see the failure, not the app
-        return {'ok': False, 'why': f'{type(e).__name__}: {e}'}
+        return {'ok': False, 'why': f'{type(e).__name__}: {e}',
+                'next': f'that did not work; {name} takes: {_parameters(tool)}. Try again with valid '
+                        f'arguments, or use another tool.'}
     if verbose:
         verbose(f'[tool] {name} {json.dumps(arguments)[:160]} → {json.dumps(_thin(answer))[:200]}')
     return answer

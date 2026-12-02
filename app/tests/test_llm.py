@@ -417,3 +417,38 @@ class TestTheLaunchFlagsLetABiggerModelLoad(unittest.TestCase):
     def test_a_moe_model_with_a_budget_keeps_experts_in_ram(self):
         argv = G.plan_launch(self.moe(), '/bin', budget_vram_gb=24)['argv']
         self.assertIn('--n-cpu-moe', argv)
+
+
+class TestACutOffToolCallNeverLeavesTheClient(unittest.TestCase):
+    """The exact stream from the report: the context was full, so the arguments stop mid-object.
+
+    `{"points": [[361, 237], [605, 444]], "color": [198, 142` — the app used to pass that on as a
+    finished call, record it in the conversation, and from then on llama-server answered HTTP 500 to
+    everything.
+    """
+
+    class Broken(FakeLlama):
+        body = [
+            b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"stroke",'
+            b'"arguments":"{\\"points\\": [[361, 237], [605, 444]], \\"color\\": [198, 142"}}]}}]}\n',
+            b'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n',
+            b'data: [DONE]\n',
+        ]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = ThreadingHTTPServer(('127.0.0.1', 0), cls.Broken)
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+
+    def test_the_call_is_counted_and_not_handed_over(self):
+        got = LlamaServer(f'http://127.0.0.1:{self.port}').complete([{'role': 'user', 'content': 'go'}])
+        self.assertEqual(got.tool_calls, [])
+        self.assertEqual(got.incomplete_calls, 1)
+
+    def test_the_context_size_is_read_from_the_server(self):
+        self.assertEqual(LlamaServer(f'http://127.0.0.1:{self.port}').context_tokens(), 4096)
