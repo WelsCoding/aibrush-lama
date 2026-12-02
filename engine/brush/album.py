@@ -194,14 +194,14 @@ def _signature(num, address, ch_, px_on_mm):
     if r_['word'] is None:
         with_.append(f'width {tr(r_["width"])}, length {tr(r_["length"])} mm')
     else:
-        with_.append('the size is not a number: ' + (f'fewer than {R_.LITTLE_STROKES} whole strokes' if r_['word'].startswith('integer') else
-                                        'strokes are few' if r_['word'].startswith('размер держится') else 'the picture is finer elsewhere'))
+        with_.append('the size is not a number: ' + (f'fewer than {R_.LITTLE_STROKES} whole strokes' if r_['word'].startswith('whole strokes') else
+                                        'strokes are few' if r_['word'].startswith('the size rests') else 'the picture is finer elsewhere'))
     f_ = r_['shape']
     if f_ is not None:
         with_.append(f'entry {_ch_(f_["entry"]["length"]["p50"])}, exit {_ch_(f_["convergence"]["length"]["p50"])} wide, narrowed '
                  f'{_ch_(100 * f_["entry"]["narrowed"], 0)} and {_ch_(100 * f_["convergence"]["narrowed"], 0)} %')
     else:
-        with_.append('the shape is not a number: ' + (f'fewer than {R_.LITTLE_STROKES} visible ends' if r_['shape_word'].startswith('stroke_count') else
+        with_.append('the shape is not a number: ' + (f'fewer than {R_.LITTLE_STROKES} visible ends' if r_['shape_word'].startswith('passes with visible ends') else
                                        'the picture is finer elsewhere'))
     with_.append(f'tone in a blot {_ch_(t_["p10"])}–{_ch_(t_["p50"])}–{_ch_(t_["p90"])} L')
     if n_ is not None and n_['main']:
