@@ -1072,11 +1072,11 @@ def _narrow_paint(alive, W, p=None, charge=None, full_level=None, belly_vol=0.0)
 
 
 def _strands_paints(paints, layout, with_, Nc, step_k, rng, W):
-    """П. 10: несколько красок на узкой кисти с острым концом (след до 12 px). Ворс собран в остриё, и краски лежат на
-    нём не полосами по линейке, а прядями: граница двух красок идёт по ворсу и гуляет вдоль хода на `_ТРИ_УЗК[0]` ширины
-    (σ; длина волны `_ТРИ_УЗК[1]` ширин, не короче `_ТРИ_УЗК[2]` px) — полоса то шире, то уже, местами сходит на нет, и
-    соседние краски встречаются. Гребень, через который идёт граница, несёт обе краски по доле своей ширины.
-    Ответ: доли красок на гребнях (Nc, nr, n), в сумме 1; порядок красок поперёк кисти — как у `_раскладка`."""
+    """Item 10: several paints on a narrow brush with a sharp end (a trace up to 12 px). The pile is gathered into the tip, and the paints lie on
+    it not in bands by a ruler but in strands: the border of two paints goes by the pile and wanders along the stroke by `_THREE_NAR[0]` of the width
+    (σ; the wavelength `_THREE_NAR[1]` widths, not shorter than `_THREE_NAR[2]` px) — the band is now wider, now narrower, in places dies away, and
+    the neighbouring paints meet. A crest through which the border goes carries both paints by the share of its width.
+    The answer: the shares of the paints on the crests (Nc, nr, n), summing to 1; the order of the paints across the brush — as in `_layout`."""
     n = len(paints)
     shares = np.array([d_ for _, d_ in paints])
     order_ = rng.permutation(n) if layout == 'bands' else np.arange(n)[::-1]
@@ -1093,19 +1093,19 @@ def _strands_paints(paints, layout, with_, Nc, step_k, rng, W):
 
 
 def _narrow_pick(rng, paints, palette_knife, W, layout, thick, sharp=1.0):
-    """П. 10: свой поток случая узкой кисти (пряди, щель, краски; прежние потоки не сдвигаются) и узкий ли это набор —
-    несколько красок на кисти с острым концом (до 12 px): та же узкая кисть, что в одну краску (форма следа, капля,
-    запас, щель), краски лежат прядями ворса (`_пряди_красок`). Только тонкая краска (густо = 0): густой набор, и у узкой
-    кисти, — как был (п. 2в–2д: его держит `test_узкая_кисть_и_боковые_полосы`), как и набор широкой кисти."""
+    """Item 10: the own stream of the chance of a narrow brush (the strands, the slit, the paints; the former streams are not shifted) and whether it is a narrow set —
+    several paints on a brush with a sharp end (up to 12 px): the same narrow brush as in one paint (the form of the trace, the drop,
+    the reserve, the slit), the paints lie in strands of the pile (`_strands_paints`). Only thin paint (thick = 0): a thick set, also at a narrow
+    brush, — as it was (item 2v–2d: it is held by `test_narrow_brush_and_side_bands`), as well as the set of a wide brush."""
     return (np.random.default_rng(np.random.SeedSequence(rng.bit_generator.seed_seq.entropy, spawn_key=(41,))),
             len(paints) > 1 and not palette_knife and thick <= 0.0 and _pointed(W, sharp) >= 1.0 and layout in ('bands', 'row'))
 
 
 def _strands_narrow(with_, leaving, alive, rng, N, W, ds, round_):
-    """П. 10: ворс узкой кисти собран в остриё — прядь от пряди на весь ход не отходит (шум в 260 px на ходе в сотню —
-    постоянный сдвиг до 1,5 px: у следа 9 px выходила щель-рельса на весь ход и нахлёст с другой стороны); пряди
-    расходятся и сходятся на длине в 2–4 ширины, на доли пикселя. У круглой — и ноша брюшка (`_ноша_брюшка`, в `с.нагр`).
-    Ответ — уход прядей вбок (N, ns)."""
+    """Item 10: the pile of a narrow brush is gathered into the tip — a strand does not go away from a strand for the whole stroke (a noise of 260 px over a stroke of a hundred —
+    a constant shift up to 1.5 px: at a trace of 9 px there came out a rail-like slit for the whole stroke and an overlap on the other side); the strands
+    part and come together over a length of 2–4 widths, by shares of a pixel. At a round one — and the burden of the belly (`_burden_belly`, in `soft.burden`).
+    The answer — the going aside of the strands (N, ns)."""
     if alive <= 0:
         return leaving
     if round_:
@@ -1115,10 +1115,10 @@ def _strands_narrow(with_, leaving, alive, rng, N, W, ds, round_):
 
 
 def _share_drop(coef_drop, k, step_k, W, passed):
-    """П. 10, узкий набор: соседние гребни делятся каплей на кончике — краски местами смешиваются (на месте).
-    Мешает их ход: севшая кисть несёт краски, как набрала, пряди трутся друг о друга, когда их потащило, — в полную
-    силу к `_ТРИ_УЗК[5]` ширинам пути от касания (v3.17: короткое светлое касание в 2–3 краски тускнело с первой
-    ширины хода — светлая прядь делилась с тёмной соседкой, ещё не сдвинувшись)."""
+    """Item 10, a narrow set: the neighbouring crests are shared by the drop on the tip — the paints mix in places (in place).
+    The stroke mixes them: a brush that has sat carries the paints as it has loaded them, the strands rub against each other when they are dragged — to the full
+    force by `_THREE_NAR[5]` widths of the path from the touch (v3.17: a short light touch in 2–3 paints grew dull from the first
+    width of the stroke — a light strand shared with a dark neighbour before it had even moved)."""
     d = (coef_drop[1:] - coef_drop[:-1]) * ((CH_._THREE_NAR[4] * step_k / W) * float(clamp(passed / (CH_._THREE_NAR[5] * W), 0.0, 1.0))
                                           * np.minimum(k[:-1], k[1:])[:, None])
     coef_drop[:-1] += d
@@ -1126,17 +1126,17 @@ def _share_drop(coef_drop, k, step_k, W, passed):
 
 
 def _ferrule(rvet, charge, capacity, step):
-    """v3.23: заряд гребней после шага переноса — у полупустой кисти краска запаса расходится по соседям (`зерно.Рвёт.делят`)."""
+    """v3.23: the charge of the crests after a step of the transfer — at a half-empty brush the paint of the reserve spreads over the neighbours (`grain.Tears.shares`)."""
     return charge if rvet is None else rvet.shares(charge, capacity, step)
 
 
 def _v_oboime(charge, charge0, capacity, width, step):
-    """Долг-ф: ворс живой краски (`загрузка`) в одной обойме — краска запаса расходится по соседним гребням, как у скупо
-    набранной (`_Срыв.делят`, та же доля `_СРЫВ[9]` разницы на px пути): прижатый гребень отдаёт и пустеет, соседний
-    неприжатый подаёт ему свою, и кисть пустеет вся, а не серединой (были «рельсы»: края, что не касаются или касаются
-    слабее, держали краску, середина пустела — две нити по краям и пустая середина). Ровняется полнота гребня — доля
-    его полного запаса (`заряд / заряд0`: полная кисть держит в ворсе поровну на единицу ширины), а не заряд в единицах
-    хода; объём краски гребня — заряд · ёмкость · ширина гребня, его сумма по кисти не меняется."""
+    """Debt f: the pile of live paint (`brush_load`) in one ferrule — the paint of the reserve spreads over the neighbouring crests, as at a sparingly
+    loaded one (`Tears.shares`, the same share `_BREAKTHROUGH[9]` of the difference per px of the path): a pressed crest gives and grows empty, the neighbour
+    unpressed feeds it with its own, and the whole brush grows empty, and not the middle (there were "rails": the edges that do not touch or touch
+    weaker held the paint, the middle grew empty — two threads at the edges and an empty middle). What is levelled is the fullness of a crest — the share
+    of its full reserve (`charge / charge0`: a full brush holds it in the pile evenly per unit of the width), and not the charge in the units of the
+    stroke; the volume of the paint of a crest — the charge · the capacity · the width of the crest, its sum over the brush does not change."""
     if len(charge) < 2:
         return charge
     volume, full_level = capacity * width, charge0 * capacity * width
@@ -1149,43 +1149,43 @@ def _v_oboime(charge, charge0, capacity, width, step):
 
 
 def _dry(k_, load):
-    """П. 10, инструмент 2: кисть набрана полупустой — нагрузка 'dry' (не мастихин)."""
+    """Item 10, instrument 2: the brush is loaded half-empty — the load 'dry' (not a palette knife)."""
     return (k_.load if load is None else load) == 'dry' and k_.shape != 'palette_knife'
 
 
 class _Breakthrough:
-    """П. 17, поле мазка `запас` (в журнале "reserve"): сухой срыв. Кисть набрана скупо — краски в ворсе на `запас` ширин
-    кисти хода, и кончик кормится из ворса в меру того, что в нём осталось (у полной кисти кончик сыт, пока в запасе
-    есть четверть набранного, а запаса хватает на десяток ширин: на ходе в 3–5 ширин он не кончается). Капля на кончике
-    тоньшает вдоль всего хода; гребень кладёт, пока капля выше порога, — порог у каждого волоска свой: бугорок лежащей
-    краски и зерна холста ближе, ложбина дальше, на богатой прядке краски больше (`зерно.по_зерну`). Начало хода
-    плотное, дальше след рвётся на острова вдоль хода, к концу они реже и уже. Что легло, то из запаса убыло: рваный
-    след тратит краску медленнее сплошного, хвост хода длинный."""
+    """Item 17, the field of a pass `supply` (in the journal "reserve"): the dry break-off. The brush is loaded sparingly — the paint in the pile for `supply` widths
+    of the brush of the stroke, and the tip is fed from the pile in the measure of what is left in it (at a full brush the tip is fed while in the reserve
+    there is a quarter of what is loaded, and the reserve lasts for a dozen widths: over a stroke of 3–5 widths it does not run out). The drop on the tip
+    thins along the whole stroke; a crest lays while the drop is above the threshold — every hair has its own threshold: a bump of lying
+    paint and the grains of the canvas are nearer, a hollow farther, on a rich strand there is more paint (`grain.along_grain`). The beginning of the stroke is
+    dense, further the trace breaks into islands along the stroke, towards the end they are rarer and narrower. What has landed, has gone from the reserve: a broken
+    trace spends paint more slowly than a solid one, the tail of the stroke is long."""
     __slots__ = ('widths',)
 
     def __init__(self, widths):
         self.widths = float(widths)
 
     def charge(self, rng, nr):
-        """Заряд гребней (nr,): набрано, сколько сказано, — от мазка к мазку кисть целиком не гуляет."""
+        """The charge of the crests (nr,): what is loaded is what is said — from pass to pass the whole brush does not wander."""
         z = np.exp(0.10 * rng.standard_normal(nr))
         return CH_._BREAKTHROUGH[0] * z / z.mean()
 
     def supply(self, with_, W):
-        """На сколько px хода хватает единицы заряда гребня (nr,): от пряди к пряди запас ходит, в сумме по кисти — один."""
+        """How many px of the stroke a unit of the charge of a crest lasts (nr,): the reserve wanders from strand to strand, in sum over the brush — one."""
         z_ = np.sqrt(with_.supply)
         return self.widths * CH_._BREAKTHROUGH[2] * W * z_ / np.average(z_, weights=with_.halfwidth)
 
     @staticmethod
     def evener(uneven, halfwidth):
-        """Запас гребней вдоль хода (Nc, nr): краски в кисти набрано, сколько сказано, — гребни богаче и беднее вокруг
-        среднего по кисти, вся кисть разом от места к месту не богатеет и не беднеет."""
+        """The reserve of the crests along the stroke (Nc, nr): the paint in the brush is loaded as it is said — the crests are richer and poorer around
+        the mean over the brush, the whole brush at once does not grow richer or poorer from place to place."""
         return uneven + 1.0 - (uneven * halfwidth).sum(axis=1, keepdims=True) / halfwidth.sum()
 
     @staticmethod
     def shares(charge, capacity, step):
-        """Ворс в одной обойме: краска запаса расходится по соседним гребням (доля `_СРЫВ[9]` разницы на px пути) — кисть
-        пустеет вся, а не гребень за гребнем рельсами; сумма заряд·ёмкость не меняется."""
+        """The pile in one ferrule: the paint of the reserve spreads over the neighbouring crests (the share `_BREAKTHROUGH[9]` of the difference per px of the path) — the brush
+        grows empty whole, and not crest by crest in rails; the sum charge·capacity does not change."""
         if len(charge) < 2:
             return charge
         stream = min(CH_._BREAKTHROUGH[9] * step, 0.33) * (charge[:-1] - charge[1:]) * np.minimum(capacity[:-1], capacity[1:])
@@ -1196,7 +1196,7 @@ class _Breakthrough:
 
     @staticmethod
     def kapli(drop, coef_drop, full_brush, step):
-        """Краска на кончиках тоже общая: с бедной прядки, которая до холста не достаёт, она переходит на соседние
+        """The paint on the tips is common too: from a poor strand that does not reach the canvas it passes to the neighbouring
         кончики, что кладут (доля `_СРЫВ[12]` разницы на px пути), и несёт свой цвет. Иначе краска бедных прядок
         остаётся на кисти, а богатые пустеют — след гаснет разом. Ответ: капля и её краска (nr,), (nr, 24)."""
         if len(drop) < 2:
