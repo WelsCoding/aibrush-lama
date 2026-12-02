@@ -52,7 +52,10 @@ Then in **Settings → Model & llama.cpp…**:
 * the **path to `build/bin`** (the app runs `llama-server` from there),
 * the **model `.gguf`** and the **`mmproj`** (a vision projector — realistically only vision models
   can paint here: they must see their own canvas),
-* optionally a **draft model** for speculative decoding, a **VRAM budget**, a context size.
+* optionally a **draft model** for speculative decoding, a **VRAM budget**, a context size. The
+  context field takes any number (an 8B Qwen3 was trained on 256k — `262144` is a normal thing to
+  type there), `0` lets llama.cpp fit it to the GPU, and `-1` means *the model's own maximum*: the
+  trained context from the GGUF, or 50 000 when the file does not say.
 
 Press *Show the command*: the app prints exactly what it will run and why, and the flags are derived
 from the GGUF's own metadata, not from a table of model names:
@@ -66,6 +69,7 @@ from the GGUF's own metadata, not from a table of model names:
 | MoE model and a VRAM budget it does not fit | `--n-cpu-moe N` + `--moe-cache-mib` — experts stay in RAM, attention on the GPU |
 | vision model | `--image-max-tokens 1024` and `-ub 2048` — one picture cannot eat the turn |
 | context size | `--fit-ctx 8192` unless a context is set in Settings: llama.cpp fits the cache to the GPU and keeps a floor |
+| context set to `-1` | `-c <ctx_train>` — the model's own maximum, from the GGUF (50 000 when the file does not say), and the KV cache for it is estimated out loud |
 | always | `--jinja` (tools need the model's own template), `-fa on`, `--host 127.0.0.1`, `--no-webui` |
 
 `llama-server --help` is read once (and cached) so a flag this build does not know is never passed: an
@@ -337,7 +341,7 @@ cd app
 PYTHONPATH=.:tests python -m unittest discover -s tests
 ```
 
-142 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
+153 tests: the tool layer and the no-copying rule, the agent loop (tool answers, pictures, steering,
 stop, project round-trip), GGUF→flags (dense, MoE, KV cache, localhost-only), the HTTP client against
 a fake llama-server, `ServerManager` against a fake `llama-server` binary on disk (comes up, dies
 while loading, goes away), the backend thread (a slow load never blocks the window; a second start

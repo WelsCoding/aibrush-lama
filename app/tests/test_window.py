@@ -653,3 +653,35 @@ class TestTheCanvasSettingActuallyMakesTheCanvas(unittest.TestCase):
             settings_dialog.SettingsDialog = real
         self.assertEqual((w.painting.width, w.painting.height), (512, 512))
         self.assertIn('512×512', w.log.toPlainText())
+
+
+class TestTheContextFieldBelievesTheModel(unittest.TestCase):
+    """The report: a context larger than 9999 could not be entered, though an 8B Qwen3 takes 256k.
+
+    The field has to hold any number a model was trained on, and -1 has to mean "the model's own
+    maximum" — read from the GGUF, or 50 000 when the file does not say.
+    """
+
+    def a_dialog(self, ctx=0):
+        from bench.ui.settings_dialog import SettingsDialog
+        return SettingsDialog(Settings(backend='mock', ctx=ctx))
+
+    def test_a_256k_context_can_be_typed_and_applied(self):
+        from bench.llm.gguf import MAX_CONTEXT
+        dlg = self.a_dialog()
+        self.assertGreaterEqual(dlg.ctx_spin.maximum(), MAX_CONTEXT)
+        self.assertGreater(dlg.ctx_spin.maximum(), 9999)        # the number that was refused
+        self.assertLessEqual(dlg.ctx_spin.minimum(), 262144)    # the field really accepts it
+        dlg.ctx_spin.setValue(262144)
+        self.assertEqual(dlg.ctx_spin.value(), 262144)
+        s = Settings(backend='mock')
+        dlg.apply_to(s)
+        self.assertEqual(s.ctx, 262144)
+
+    def test_minus_one_is_the_models_maximum(self):
+        dlg = self.a_dialog()
+        self.assertEqual(dlg.ctx_spin.minimum(), -1)
+        dlg.ctx_spin.setValue(-1)
+        s = Settings(backend='mock')
+        dlg.apply_to(s)
+        self.assertEqual(s.ctx, -1)

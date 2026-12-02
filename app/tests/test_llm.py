@@ -521,3 +521,61 @@ class TestTheServerTellsHowBigThePromptWas(unittest.TestCase):
         got = s.complete([{'role': 'user', 'content': 'go'}])
         self.assertEqual(got.reasoning, 'think')
         self.assertNotIn('stream_options', httpd.last_request)
+
+
+class TestTheContextIsAsBigAsTheModel(unittest.TestCase):
+    """An 8B Qwen3 was trained on 256k tokens; the app used to stop the user at 9999.
+
+    `-1` is the model's own maximum: `ctx_train` from the GGUF, or 50 000 when the file does not say.
+    A number is that number, pinned; 0 is still "let llama.cpp fit it to the GPU".
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def facts(self, ctx=262144):
+        return G.read_gguf(a_gguf(self.tmp, arch='qwen3', layers=36, embed=4096, heads=32, kv_heads=8,
+                                  ctx=ctx))
+
+    def a_capable_build(self):
+        return {'--model', '--jinja', '-c', '--ctx-size', '-fa', '--flash-attn', '-ctk',
+                '--cache-type-k', '--fit-ctx', '--no-webui', '--cors-origins'}
+
+    def test_minus_one_pins_the_trained_context(self):
+        argv = G.plan_launch(self.facts(), '/bin', ctx=-1, caps=self.a_capable_build())['argv']
+        self.assertEqual(argv[argv.index('-c') + 1], '262144')
+
+    def test_minus_one_says_where_the_number_came_from(self):
+        plan = G.plan_launch(self.facts(), '/bin', ctx=-1, caps=self.a_capable_build())
+        self.assertTrue(any('own maximum' in n and '262144' in n for n in plan['notes']))
+
+    def test_minus_one_without_a_trained_context_assumes_fifty_thousand(self):
+        argv = G.plan_launch(self.facts(ctx=0), '/bin', ctx=-1, caps=self.a_capable_build())['argv']
+        self.assertEqual(argv[argv.index('-c') + 1], '50000')
+
+    def test_the_fallback_is_said_out_loud(self):
+        plan = G.plan_launch(self.facts(ctx=0), '/bin', ctx=-1, caps=self.a_capable_build())
+        self.assertTrue(any('50' in n and 'does not say' in n for n in plan['notes']))
+
+    def test_zero_still_means_fit_it_to_the_gpu(self):
+        argv = G.plan_launch(self.facts(), '/bin', ctx=0, caps=self.a_capable_build())['argv']
+        self.assertNotIn('-c', argv)
+        self.assertIn('--fit-ctx', argv)
+
+    def test_a_pinned_number_is_that_number(self):
+        argv = G.plan_launch(self.facts(), '/bin', ctx=16384, caps=self.a_capable_build())['argv']
+        self.assertEqual(argv[argv.index('-c') + 1], '16384')
+
+    def test_the_ceiling_is_not_a_thousand_and_not_a_million_nine(self):
+        self.assertGreaterEqual(G.MAX_CONTEXT, 256 * 1024)
+        self.assertEqual(G.wanted_context(self.facts(), 10 ** 9), G.MAX_CONTEXT)
+
+    def test_a_256k_context_warns_about_its_kv_cache(self):
+        plan = G.plan_launch(self.facts(), '/bin', ctx=-1, caps=self.a_capable_build(),
+                             budget_vram_gb=24)
+        self.assertTrue(any('KV cache' in n for n in plan['notes']))
+        self.assertTrue(any('Settings → Context' in n for n in plan['notes']))
+
+    def test_the_one_shot_cli_knows_minus_one_too(self):
+        argv = G.plan_cli(self.facts(), '/bin', ctx=-1)['argv']
+        self.assertEqual(argv[argv.index('-c') + 1], '262144')

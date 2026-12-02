@@ -17,6 +17,12 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# The largest context a setting may ask for, and what to assume when the GGUF does not say how much
+# the model was trained for and the user asked for its maximum. 4M tokens is more than any model this
+# app will meet was trained on — the point is that the setting must never be the thing that stops you.
+MAX_CONTEXT = 4 * 1024 * 1024
+MODEL_MAX_FALLBACK = 50000
+
 # How many tokens one image may cost. A vision model with dynamic resolution can spend thousands on
 # a single picture, and those tokens are processed before the first output token: capping it is the
 # difference between a turn that starts in seconds and one that takes minutes.
@@ -118,6 +124,25 @@ def context_for(facts: GGUFFacts, budget_ctx: int = 16384) -> int:
     return int(min(budget_ctx, max(2048, train)))
 
 
+def wanted_context(facts: GGUFFacts, ctx: int | None) -> int:
+    """The context to pin, or 0 when llama.cpp should fit it to the GPU itself.
+
+    `ctx` is the Settings value, and it has three meanings:
+
+    * `0` / `None` — let llama.cpp fit the context to the GPU (`--fit-ctx`, floor 8192);
+    * `-1` — as much as the model was trained for: `ctx_train` from the GGUF, or
+      `MODEL_MAX_FALLBACK` (50 000) when the file does not say — an 8B Qwen3 was trained on 256k and
+      there is no reason for this app to be the thing that stops at eight thousand;
+    * anything else — that many tokens, pinned.
+    """
+    if not ctx:
+        return 0
+    ctx = int(ctx)
+    if ctx < 0:
+        return int(facts.ctx_train or MODEL_MAX_FALLBACK)
+    return min(ctx, MAX_CONTEXT)
+
+
 def kv_bytes_per_token(facts: GGUFFacts, n_ctx: int, kv_type: str = 'f16') -> float:
     """Size of the KV cache: 2 (K and V) × layers × kv_heads × head_dim × bytes, in GB."""
     if not facts.layers:
@@ -195,7 +220,8 @@ def plan_launch(facts: GGUFFacts, binary_dir: str, mmproj: str | None = None, bu
     """
     facts = facts
     caps = binary_options(binary_dir) if caps is None else caps
-    want_ctx = int(ctx) if ctx else context_for(facts)
+    pinned = wanted_context(facts, ctx)
+    want_ctx = pinned or context_for(facts)
     common = [os.path.join(binary_dir, 'llama-server') if binary_dir else 'llama-server']
     args = ['-m', facts.path, '--host', host, '--port', str(int(port)),
             '--jinja']                        # the model's own chat template, tool calls included
@@ -208,9 +234,18 @@ def plan_launch(facts: GGUFFacts, binary_dir: str, mmproj: str | None = None, bu
              f'{facts.size_gb or 0:.1f} GB']
 
     # --- context: pinned only when the user asked for one, else fitted with a floor
-    if ctx:
-        args += ['-c', str(want_ctx)]
-        notes.append(f'context {want_ctx} (set in Settings; the KV cache is sized for it)')
+    if pinned and ctx and int(ctx) < 0:
+        args += ['-c', str(pinned)]
+        if facts.ctx_train:
+            notes.append(f'context {pinned} — the model\'s own maximum, read from the GGUF '
+                         f'(-1 in Settings; the KV cache is sized for it)')
+        else:
+            notes.append(f'context {pinned} — the GGUF does not say how much this model was trained '
+                         f'for, so -1 assumes {MODEL_MAX_FALLBACK}; set a number in Settings to pin '
+                         f'another')
+    elif pinned:
+        args += ['-c', str(pinned)]
+        notes.append(f'context {pinned} (set in Settings; the KV cache is sized for it)')
     elif _supports(caps, '--fit-ctx'):
         floor = max(8192, 2 * IMAGE_MAX_TOKENS)
         args += ['--fit-ctx', str(floor)]
@@ -236,11 +271,19 @@ def plan_launch(facts: GGUFFacts, binary_dir: str, mmproj: str | None = None, bu
     kv_bytes = kv_bytes_per_token(facts, want_ctx)
     vram = max(0.0, float(budget_vram_gb))
     size = facts.size_gb or 0.0
+    kv_used = kv_bytes
     if kv_bytes > (vram * 0.25 if vram else 2.0) and _supports(caps, '--cache-type-k', '-ctk'):
         args += ['-ctk', 'q8_0', '-ctv', 'q8_0']
-        notes.append(f'KV cache ≈ {kv_bytes:.2f} GB — quantised to q8_0')
+        kv_used = kv_bytes / 2                       # q8_0 is half of f16, per element
+        notes.append(f'KV cache ≈ {kv_bytes:.2f} GB at f16 for {want_ctx} tokens — quantised to q8_0, '
+                     f'≈ {kv_used:.2f} GB')
     else:
-        notes.append(f'KV cache ≈ {kv_bytes:.2f} GB')
+        notes.append(f'KV cache ≈ {kv_bytes:.2f} GB for {want_ctx} tokens')
+    if pinned and vram and kv_used > 0.6 * vram:
+        # a pinned context is a promise about memory too: llama.cpp will not shrink a cache the user
+        # asked for, it fails to load instead
+        notes.append(f'that KV cache is {kv_used:.1f} GB of a {vram:g} GB VRAM budget — a smaller '
+                     f'context is what brings it back (Settings → Context)')
 
     # --- the GPU split
     if vram and size:
@@ -292,7 +335,8 @@ def plan_cli(facts: GGUFFacts, binary_dir: str, mmproj: str | None = None, ctx: 
     argv = [os.path.join(binary_dir, 'llama-mtmd-cli') if binary_dir else 'llama-mtmd-cli', '-m', facts.path]
     if mmproj:
         argv += ['--mmproj', str(mmproj)]
-    argv += ['-c', str(int(ctx or context_for(facts))), '-ngl', 'all', '--jinja', '-fa', 'on']
+    argv += ['-c', str(int(wanted_context(facts, ctx) or context_for(facts))), '-ngl', 'all',
+             '--jinja', '-fa', 'on']
     return {'argv': argv, 'cwd': binary_dir or '.'}
 
 

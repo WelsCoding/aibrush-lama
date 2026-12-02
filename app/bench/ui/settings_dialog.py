@@ -102,8 +102,16 @@ class SettingsDialog(QDialog):
 
         row = QHBoxLayout()
         self.ctx_spin = QSpinBox()
-        self.ctx_spin.setRange(0, 1 << 20)
-        self.ctx_spin.setSpecialValueText('from the GGUF')
+        # The context is not a small number: an 8B Qwen3 was trained on 256k, and this field is the
+        # last place that should refuse to believe it. (`setRange(0, 1 << 20)` was the old shape of
+        # this line; the ceiling now comes from `gguf.MAX_CONTEXT` so it lives in one place.)
+        self.ctx_spin.setRange(-1, gguf_mod.MAX_CONTEXT)
+        self.ctx_spin.setSingleStep(1024)              # the arrows are for thousands, not ones
+        self.ctx_spin.setSpecialValueText("the model's maximum")   # shown at -1
+        self.ctx_spin.setMinimumWidth(160)             # seven digits have to be legible
+        self.ctx_spin.setToolTip("0 — let llama.cpp fit the context to the GPU (the default); "
+                                "−1 — as much as the model was trained for (from the GGUF, or 50 000 "
+                                "if the file does not say); a number — pin that many tokens.")
         self.ctx_spin.setValue(self.settings.ctx)
         row.addWidget(self.ctx_spin, 1)
         self.vram_spin = QDoubleSpinBox()
@@ -119,6 +127,13 @@ class SettingsDialog(QDialog):
         self.ram_spin.setValue(self.settings.ram_gb)
         row.addWidget(self.ram_spin, 1)
         form.addRow('Context / budgets:', _wrap(row))
+        hint = QLabel("Context: 0 — llama.cpp fits it to the GPU; −1 — the model's own maximum (from "
+                      "the GGUF; 50 000 if it does not say); a number — pin it (256 000 for a 256k "
+                      "model). More context costs KV-cache memory, and the estimate is in the command "
+                      "preview below.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet('color:#8a8d93;')
+        form.addRow('', hint)
 
         self.parallel_spin = QSpinBox()
         self.parallel_spin.setRange(1, 16)

@@ -159,11 +159,27 @@ class QWidget(_Anything):
     def setEchoMode(self, *a):
         pass
 
-    def setRange(self, *a):
-        pass
+    def setRange(self, low, high):
+        # a spin box clamps: keeping the range is what lets a test ask whether the dialog would even
+        # accept the number it is supposed to accept
+        self._min, self._max = low, high
+        if hasattr(self, '_value') and isinstance(low, int) and isinstance(high, int):
+            self._value = min(max(self._value, self._min), self._max)
 
-    def setValue(self, *a):
-        pass
+    def minimum(self):
+        return getattr(self, '_min', 0)
+
+    def maximum(self):
+        return getattr(self, '_max', 99)
+
+    def setValue(self, value):
+        v = value
+        if isinstance(v, float):
+            pass
+        self._value = v
+
+    def value(self):
+        return getattr(self, '_value', 0)
 
     def setSuffix(self, *a):
         pass

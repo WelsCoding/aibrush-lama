@@ -24,7 +24,9 @@ class Settings:
     host: str = '127.0.0.1'
     port: int = 8912
     api_key: str = ''
-    ctx: int = 0                        # 0 — decide from the GGUF
+    # 0 — let llama.cpp fit the context to the GPU; -1 — the model's own maximum (ctx_train from the
+    # GGUF, 50 000 when it does not say); a number — pin that many tokens.
+    ctx: int = 0
     vram_gb: float = 0.0                # 0 — do not plan, offload everything
     ram_gb: float = 0.0
     parallel: int = 1
