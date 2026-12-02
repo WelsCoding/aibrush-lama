@@ -1339,10 +1339,10 @@ def _tail(k_, with_, p, p_r, rec, lies, W, thick, flat, speed_smooth, share, fas
 
 
 def _width_share(k_, p, torn, lies, belly, shod_o, retains=None):
-    """Ширина следа в долях ширины кисти (N,): при обычном нажиме 0,85 след — в ширину кисти; придавленная кисть
-    расходится веером шире; на слабом нажиме ворс собирается к оси (сорванная кисть отходит плашмя). П. 18в, `держит`
-    (`_держит`): пока рука сходит с кисти плашмя на ходу, обойма держит ворс в ширину — к оси он не собирается и на
-    кончик кисть не встаёт."""
+    """The width of the trace in shares of the width of the brush (N,): at a usual pressure 0.85 the trace — the width of the brush; a pressed brush
+    parts in a fan wider; at a weak pressure the pile gathers to the axis (a torn-off brush leaves flat). Item 18v, `holds`
+    (`_holds`): while the hand comes off a brush lying flat on the move, the ferrule holds the pile to the width — it does not gather to the axis and
+    the brush does not stand up on the tip."""
     assembly = np.maximum(clamp(p / 0.15, 0.0, 1.0), torn)
     if retains is not None:
         assembly, lies = np.maximum(assembly, retains * CH_._FILM[9]), np.maximum(lies, retains * CH_._FILM[9])
@@ -1351,18 +1351,18 @@ def _width_share(k_, p, torn, lies, belly, shod_o, retains=None):
 
 
 def _holds(k_, p, W, flat, speed_smooth, share, torn, even_const, no):
-    """П. 18в: насколько рука сходит с кисти, лежащей плашмя (N,), 0…1, или None — хвоста плашмя нет. Рука снимает
-    нажим на ходу (ниже `_ПЛЁНКА[0]` набранного, в полную силу — ещё на `_ПЛЁНКА[1]` ниже): обойма идёт над холстом
-    как шла, ворс распрямляется вслед за рукой, и гребни остаются на холсте всей шириной, пока нажим не снят совсем, —
-    кисть не встаёт на кончик и не сужает след углами (`пряди._посадка`), она кладёт всё более тонкую плёнку
-    (`_Плёнка`). Вставшая (`_ТОРЕЦ`), сорванная, текучая (`ровно`), узкая с острым кончиком, а с `нет` — мастихин,
-    вытертая, сухая, скупо набранная, мягкая и не кроющая — как были."""
+    """Item 18v: how far the hand comes off a brush lying flat (N,), 0…1, or None — there is no flat tail. The hand takes the
+    pressure off on the move (below `_FILM[0]` of what is loaded, to the full force — another `_FILM[1]` lower): the ferrule goes over the canvas
+    as it went, the pile straightens after the hand, and the crests stay on the canvas with the whole width until the pressure is taken off altogether, —
+    the brush does not stand on the tip and does not narrow the trace with corners (`strands._landing`), it lays an ever thinner film
+    (`_Film`). A stopped one (`_END`), torn-off, fluid (`even_const`), narrow with a sharp tip, and with `no` — a palette knife,
+    a wiped one, a dry one, a sparingly loaded one, a soft one and a non-covering one — as they were."""
     if no or flat <= 0 or even_const > 0 or k_.shape != 'flat' or W < CH_._SHARP[0] or _pointed(W, k_.point) >= 1.0:
         return None
     convergence = np.arange(len(p)) > int(np.argmax(p))
-    # п. 18г: сорванная и смахнутая кисть хвоста плашмя не кладёт вовсе — ворс за рукой распрямиться не успевает. Жест
-    # один на весь сход: нажим сорван хоть где-то (`сорвана` — срыв до доли густоты) или рука на сходе ускоряется
-    # против хода тела (`_ПЛЁНКА[13]`, целиком — ещё на `[14]`), — кисть отходит, как отходила без хвоста
+   # item 18g: a torn-off and a flicked-off brush lays no flat tail at all — the pile has no time to straighten after the hand. The gesture
+   # is one for the whole coming off: the pressure is broken off anywhere at all (`torn` — a break-off down to a share of the thickness) or the hand speeds up at the coming off
+   # against the movement of the body (`_FILM[13]`, wholly — another `[14]`), — the brush leaves as it left without a tail
     body = speed_smooth[share >= 0.97]
     acceleration = clamp((float(speed_smooth[convergence].max(initial=0.0)) / max(float(np.median(body)) if len(body) else 1.0, 1e-6) - CH_._FILM[13]) / CH_._FILM[14], 0.0, 1.0)
     force = (1.0 - float(torn[convergence].max(initial=0.0))) * (1.0 - acceleration * acceleration * (3.0 - 2.0 * acceleration))
@@ -1372,49 +1372,49 @@ def _holds(k_, p, W, flat, speed_smooth, share, torn, even_const, no):
 
 
 class _Film:
-    """П. 18в: хвост кисти плашмя — утоньшением плёнки, а не сужением пряди. Пока рука сходит (`_держит`), гребень лежит
-    на холсте, но прижат всё слабее и краски отдаёт всё меньше. П. 18д: плёнка сначала тоньшает и светлеет, до грунта
-    сходит только у конца и там, где на волоске краски нет (`тоньше`): толщина идёт к нулю плавно, без порога. Неровность —
-    от запаса гребня (`борозда.неровный_запас`) и рельефа под кистью; по зерну холста её рвёт ещё и `зерно.по_зерну`.
-    Гребень к оси не стягивается. Случайных чисел здесь нет. `ребро` — что отдаёт волосок в хвосте на ребре (`_тает`) или None."""
+    """Item 18v: the tail of a brush flat — by the thinning of the film, and not by the narrowing of a strand. While the hand comes off (`_holds`), a crest lies
+    on the canvas, but pressed ever weaker and giving ever less paint. Item 18d: the film first thins and lightens, to the ground
+    it comes off only at the end and where there is no paint on a hair (`thinner`): the thickness goes to zero smoothly, without a threshold. The unevenness —
+    from the reserve of a crest (`groove.uneven_supply`) and the relief under the brush; by the grain of the canvas it is torn also by `grain.along_grain`.
+    The crest does not draw together to the axis. There are no random numbers here. `edge` — what a hair gives in the tail on the edge (`_melts`) or None."""
     __slots__ = ('rib', 'retains', 'pressure', 'degree', 'softly')
 
     def __init__(self, rib, retains, share, thick):
         self.rib, self.retains = rib, retains
-        self.pressure = None if retains is None else clamp(share / CH_._FILM[0], 0.0, 1.0)       # нажим в долях того, с которого рука сходит
-        self.degree = CH_._FILM[2] + (CH_._FILM[17] - CH_._FILM[2]) * _Film.thick(thick)   # слабо прижатый волосок оставляет мазню одной толщины, сколько бы краски ни нёс: густая плёнка тоньшает против своего тела круче
-        self.softly = CH_._FILM[5] + (CH_._FILM[18] - CH_._FILM[5]) * _Film.thick(thick)       # густая плёнка до грунта почти не рвётся: в бедном месте она тоньше и светлее
+        self.pressure = None if retains is None else clamp(share / CH_._FILM[0], 0.0, 1.0)   # the pressure in shares of the one from which the hand comes off
+        self.degree = CH_._FILM[2] + (CH_._FILM[17] - CH_._FILM[2]) * _Film.thick(thick)   # a weakly pressed hair leaves a smudge of one thickness, however much paint it carries: a thick film thins against its body more steeply
+        self.softly = CH_._FILM[5] + (CH_._FILM[18] - CH_._FILM[5]) * _Film.thick(thick)   # a thick film hardly tears to the ground: in a poor place it is thinner and paler
 
     @staticmethod
     def thick(thick):
-        """Насколько краска держит ворс обоймой и в хвосте (0…1): в полную меру — пастозная, до густоты `_ПЛЁНКА[12]`
-        (нагрузка около 0,6) — нет: её пряди собираются к своим осям, а плёнка тоньшает только у конца нажима."""
+        """How far the paint holds the pile by the ferrule in the tail too (0…1): to the full measure — an impasto one, up to a thickness of `_FILM[12]`
+        (a load of about 0.6) — no: its strands gather to their axes, and the film thins only at the end of the pressure."""
         return float(clamp((thick - CH_._FILM[12]) / (1.0 - CH_._FILM[12]), 0.0, 1.0))
 
     @staticmethod
     def touch(with_, p, touch_map, retains):
-        """Касание гребней на укладке (N, nr): пока рука сходит, гребень лежит, как лежал плашмя, — отходит по своей
-        длине (`_ДЛИНЫ_ПЛАШМЯ`), когда нажим снят почти совсем."""
+        """The touch of the crests at the laying (N, nr): while the hand comes off, a crest lies as it lay flat — it leaves by its own
+        length (`_LENGTHS_FLAT`), when the pressure is taken off almost altogether."""
         threshold = with_.threshold * _LENGTHS_FLAT
         z = clamp((p[:, None] - (threshold - threshold.min())[None, :] * CH_._FILM[6] - CH_._FILM[7]) / CH_._FILM[8], 0.0, 1.0)
         return touch_map + (np.maximum(z * z * (3.0 - 2.0 * z), touch_map) - touch_map) * retains[:, None]
 
     @staticmethod
     def strands(sticky, retains):
-        """Сбор прядей к своим осям (N, ns): густая краска держит пряди вместе — пока рука сходит, прядь в язык не
-        стягивается (`держит` — с долей густоты: тонкая краска пряди не держит, они собираются, как раньше)."""
+        """The gathering of the strands to their axes (N, ns): thick paint holds the strands together — while the hand comes off, a strand does not
+        draw into a tongue (`holds` — with a share of the thickness: thin paint does not hold the strands, they gather as before)."""
         return 1.0 - (1.0 - sticky) * (1.0 - CH_._FILM[10] * retains)[:, None]
 
     def thinner(self, with_, uneven, density, i0, i1, f0, f1, step_k, under):
-        """Множитель толщины плёнки по выборкам профиля (N, nm) или 1.0. П. 18д: толщина = нажим^`степень` · z^`_ПЛЁНКА[11]`,
-        z = (запас волоска − уровень) / `мягко` + 1 в пределах 0…1. Уровень растёт со снятым нажимом — `_ПЛЁНКА[4]`·снято^`[3]` — и с
-        путём, пройденным на сходящем нажиме (в полную силу — за `[19]` ширин кисти: кончик ворса отдаёт свою краску не разом;
-        быстро снятая кисть плёнку порвать не успевает). Пока уровень ниже запаса на `мягко`, плёнка цела; дальше она
-        тоньшает (степень `[11]`: широкая полоса тонкой светлой плёнки) и только при z = 0 сходит до грунта — кромка мягкая.
-        Запас — по месту волоска между осями соседних гребней, мелкая неровность (против среднего на ширину кисти вдоль
-        хода) весит в `[15]` раз больше: пятна идут и поперёк хода, и вдоль. `под(ж)` — рельеф лежащей краски под выборкой (в
-        толщинах плёнки) или None (зерно холста и рельеф по волоску у сухой кисти и с полем "ridges" считает
-        `зерно.по_зерну`), вес `[16]` растёт со снятым нажимом."""
+        """The multiplier of the thickness of the film by the samples of the profile (N, nm) or 1.0. Item 18d: the thickness = the pressure^`degree` · z^`_FILM[11]`,
+        z = (the reserve of a hair − the level) / `softly` + 1 within 0…1. The level grows with the pressure taken off — `_FILM[4]`·taken^`[3]` — and with
+        the path gone under the passing-off pressure (to the full force — over `[19]` widths of the brush: the tip of the pile gives its paint not all at once;
+        a quickly taken-off brush does not have time to tear the film). While the level is below the reserve by `softly`, the film is whole; further it
+        thins (the power `[11]`: a wide band of a thin pale film) and only at z = 0 comes off to the ground — the edge is soft.
+        The reserve — by the place of a hair between the axes of the neighbouring crests, a fine unevenness (against the mean over the width of the brush along
+        the stroke) weighs `[15]` times more: the spots go both across the stroke and along it. `under(j)` — the relief of the lying paint under the sample (in
+        thicknesses of the film) or None (the grain of the canvas and the relief by a hair at a dry brush and with the field "ridges" are counted by
+        `grain.along_grain`), the weight `[16]` grows with the pressure taken off."""
         g_, W = with_.ridge_center, with_.W
         m = 1.0 if self.rib is None else self.rib[:, g_]
         if self.retains is None:
@@ -1427,9 +1427,9 @@ class _Film:
         q = uneven * density
         n = max(int(round(W / step_k)), 2)
         cumsum = np.cumsum(cover(q, ((n // 2 + 1, n - n // 2 - 1), (0, 0)), edge=True), axis=0)
-        q = q + CH_._FILM[15] * (q - (cumsum[n:] - cumsum[:-n]) / n)                        # запас гребня в этом месте хода (Nc, nr)
+        q = q + CH_._FILM[15] * (q - (cumsum[n:] - cumsum[:-n]) / n)   # the reserve of a crest in this place of the stroke (Nc, nr)
         q = q[i0[zh_]] * f0[zh_] + q[i1[zh_]] * f1[zh_]
-        # комок краски лежит на волосках гребня и его соседа: между осями гребней запас — по месту волоска
+   # a clot of paint lies on the hairs of a crest and of its neighbour: between the axes of the crests the reserve — by the place of a hair
         j = clamp(np.searchsorted(with_.center, with_.u) - 1, 0, with_.nr - 2)
         w = clamp((with_.u - with_.center[j]) / np.maximum(with_.center[j + 1] - with_.center[j], 1e-6), 0.0, 1.0)
         q = q[:, j] * (1.0 - w) + q[:, j + 1] * w
@@ -1438,16 +1438,16 @@ class _Film:
         path = (i0[zh_] + f1[zh_].reshape(-1)) * step_k
         z = clamp((q - CH_._FILM[4] * removed ** CH_._FILM[3] * clamp((path - path[0]) / (W * CH_._FILM[19]), 0.0, 1.0)[:, None]) / self.softly + 1.0, 0.0, 1.0)
         thin_factor = np.ones((len(self.retains), len(g_)))
-        thin_factor[zh_] = 1.0 - v * (1.0 - t ** self.degree * (z * z * z if CH_._FILM[11] == 3.0 else z ** CH_._FILM[11]))   # куб — умножением: степень с дробным показателем втрое дольше
+        thin_factor[zh_] = 1.0 - v * (1.0 - t ** self.degree * (z * z * z if CH_._FILM[11] == 3.0 else z ** CH_._FILM[11]))   # the cube — by multiplication: a power with a fractional exponent takes three times longer
         return m * thin_factor
 
 
 def _reached(stood, flat, speed_smooth):
-    """П. 18: кисть плашмя, которую остановили под нажимом, доходит до последней точки пути. Пока кисть тащат, ворс
-    согнут назад и кончики отстают от обоймы; рука тормозит и давит — согнутый ворс ложится на холст всей длиной от
-    кончика до обоймы, и след кончается там, где встала кисть, а не там, куда дотянулись отставшие кончики.
-    Поднятая и сорванная кисть ворса не кладёт (`встала` = 0) — её конец как был; на ребре то же делает `_встал`.
-    Ответ — множитель отставания прядей (N,) или 1.0."""
+    """Item 18: a flat brush stopped under the pressure reaches the last point of the path. While the brush is dragged, the pile is
+    bent back and the tips lag behind the ferrule; the hand brakes and presses — the bent pile lies on the canvas with the whole length from
+    the tip to the ferrule, and the trace ends where the brush has stood, and not where the lagging tips have reached.
+    A lifted and a torn-off brush lay no pile (`stood` = 0) — its end as it was; on the edge `_stood` does the same.
+    The answer — the multiplier of the lag of the strands (N,) or 1.0."""
     if stood <= 0 or flat <= 0:
         return 1.0
     z = clamp((CH_._END[1] - speed_smooth) / (CH_._END[1] - CH_._END[2]), 0.0, 1.0) * (np.arange(len(speed_smooth)) >= int(np.argmax(speed_smooth)))
@@ -1455,7 +1455,7 @@ def _reached(stood, flat, speed_smooth):
 
 
 def _rank(a):
-    """Место числа в своём ряду от −1 (наибольшее) до 1 (наименьшее); ряд из равных чисел — нули."""
+    """The place of a number in its own row from −1 (the greatest) to 1 (the least); a row of equal numbers — zeros."""
     if len(a) < 2 or float(np.ptp(a)) <= 0:
         return np.zeros(len(a))
     return 1.0 - 2.0 * np.argsort(np.argsort(a, kind='stable'), kind='stable') / (len(a) - 1.0)
