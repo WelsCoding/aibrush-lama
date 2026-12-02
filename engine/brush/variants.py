@@ -236,7 +236,7 @@ def _scout(h_, piece, n, region):
             try:
                 piece(at_, i)
             except ValueError as e:
-                if 'шире области' in str(e) or 'wider than the region' in str(e) or str(e).startswith('variants:'):
+                if 'wider than the region' in str(e) or str(e).startswith('variants:'):
                     return i, str(e)
                 return None
             except Exception:                # noqa: BLE001 — a piece that reads the canvas may go wrong without the count: the variants will say
