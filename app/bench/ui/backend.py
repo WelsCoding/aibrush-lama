@@ -77,12 +77,20 @@ class BackendService(QObject):
         self.manager.cancel()
 
     def stop(self, on_thread: bool = True) -> None:
-        """Stop the process. From the window this runs on a thread too — SIGTERM plus a wait is seconds."""
+        """Stop the process. From the window this runs on a thread too — SIGTERM plus a wait is seconds.
+
+        The manager's epoch is read *here*, before the thread starts: a restart fires `stop()` and
+        `start()` back to back, and the late stop must not kill the server the restart brought up.
+        """
         self._generation += 1                 # whatever was loading is no longer wanted
         self.manager.cancel()                 # …and drop out of the /health wait
+        epoch = getattr(self.manager, 'epoch', None)
 
         def kill():
-            self.manager.stop()
+            if epoch is None:                 # a manager that does not keep epochs (a fake, a test)
+                self.manager.stop()
+            else:
+                self.manager.stop(epoch=epoch)
             self.stopped.emit()
 
         if not on_thread:
@@ -99,3 +107,6 @@ class BackendService(QObject):
         thread = self._thread
         if thread is not None and thread.is_alive():
             thread.join(timeout=timeout)
+        # a start that was still inside `Popen` when we asked it to stop has spawned a child after
+        # that stop returned: `ServerManager` takes it down itself, and this is the second look
+        self.manager.stop()

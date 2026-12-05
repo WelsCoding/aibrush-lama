@@ -2,6 +2,7 @@
 import json
 import os
 import socket
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -361,3 +362,220 @@ class TestTheFailingCaseEndToEnd(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestTheLaunchFlagsLetABiggerModelLoad(unittest.TestCase):
+    """`-ngl all` on a model larger than the VRAM is an out-of-memory abort.
+
+    Recent llama.cpp fits a model that does not fit by itself (`--fit`, on by default) — but only
+    when the user did not pin the layer count, and only when the context is not pinned either.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def moe(self, **kw):
+        path = a_gguf(self.tmp, name='moe.gguf', arch='qwen3moe', layers=48, experts=128, used=8,
+                      file_type=17, embed=2048, heads=32, kv_heads=4, **kw)
+        f = G.read_gguf(path)
+        f.size_gb = 72.0
+        return f
+
+    def test_without_a_budget_the_layer_count_is_left_to_llama_cpp(self):
+        f = G.read_gguf(a_gguf(self.tmp))
+        argv = G.plan_launch(f, '/bin')['argv']
+        self.assertNotIn('-ngl', argv)
+        self.assertNotIn('--n-cpu-moe', argv)
+
+    def test_a_model_larger_than_the_budget_is_not_pinned_to_the_gpu(self):
+        f = G.read_gguf(a_gguf(self.tmp))
+        f.size_gb = 40.0
+        argv = G.plan_launch(f, '/bin', budget_vram_gb=8)['argv']
+        self.assertNotIn('-ngl', argv)                     # the old code said `-ngl all` and died
+
+    def test_the_context_is_not_pinned_unless_it_was_asked_for(self):
+        f = G.read_gguf(a_gguf(self.tmp))
+        self.assertNotIn('-c', G.plan_launch(f, '/bin')['argv'])
+        self.assertIn('-c', G.plan_launch(f, '/bin', ctx=8192)['argv'])
+
+    def test_a_build_is_asked_which_options_it_has(self):
+        caps = {'--model', '--jinja', '-c', '--ctx-size', '-fa', '--flash-attn', '--fit-ctx',
+                '--image-max-tokens', '-ub', '--ubatch-size', '--no-webui', '--cors-origins'}
+        f = G.read_gguf(a_gguf(self.tmp))
+        argv = G.plan_launch(f, '/bin', '/mm.gguf', caps=caps)['argv']
+        self.assertIn('--fit-ctx', argv)                   # the fitting keeps a floor
+        self.assertIn('--image-max-tokens', argv)          # one picture cannot eat the turn
+        # …and an option the build does not list is never passed
+        self.assertNotIn('--moe-cache-mib', argv)
+
+    def test_an_old_build_is_not_handed_a_flag_it_cannot_know(self):
+        caps = {'--model', '--jinja', '-c', '--ctx-size', '-fa'}
+        argv = G.plan_launch(G.read_gguf(a_gguf(self.tmp)), '/bin', '/mm.gguf', caps=caps)['argv']
+        for flag in ('--fit-ctx', '--image-max-tokens', '--no-webui', '--cors-origins', '-ub'):
+            self.assertNotIn(flag, argv)
+
+    def test_a_moe_model_with_a_budget_keeps_experts_in_ram(self):
+        argv = G.plan_launch(self.moe(), '/bin', budget_vram_gb=24)['argv']
+        self.assertIn('--n-cpu-moe', argv)
+
+
+class TestACutOffToolCallNeverLeavesTheClient(unittest.TestCase):
+    """The exact stream from the report: the context was full, so the arguments stop mid-object.
+
+    `{"points": [[361, 237], [605, 444]], "color": [198, 142` — the app used to pass that on as a
+    finished call, record it in the conversation, and from then on llama-server answered HTTP 500 to
+    everything.
+    """
+
+    class Broken(FakeLlama):
+        body = [
+            b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"stroke",'
+            b'"arguments":"{\\"points\\": [[361, 237], [605, 444]], \\"color\\": [198, 142"}}]}}]}\n',
+            b'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n',
+            b'data: [DONE]\n',
+        ]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = ThreadingHTTPServer(('127.0.0.1', 0), cls.Broken)
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+
+    def test_the_call_is_counted_and_not_handed_over(self):
+        got = LlamaServer(f'http://127.0.0.1:{self.port}').complete([{'role': 'user', 'content': 'go'}])
+        self.assertEqual(got.tool_calls, [])
+        self.assertEqual(got.incomplete_calls, 1)
+
+    def test_the_context_size_is_read_from_the_server(self):
+        self.assertEqual(LlamaServer(f'http://127.0.0.1:{self.port}').context_tokens(), 4096)
+
+
+class TestTheServerTellsHowBigThePromptWas(unittest.TestCase):
+    """The guess at 3.5 characters to the token was 20 % short on a painting prompt.
+
+    A prompt filled by point lists and JSON is denser than prose, and the difference is the whole
+    failure: 8105 of 8192 tokens, 87 tokens of room, no call. llama.cpp reports the real count — in
+    `usage` when asked, in `timings` otherwise — so the client hands it to the agent.
+    """
+
+    class WithUsage(FakeLlama):
+        body = [
+            b'data: {"choices":[{"delta":{"content":"ok"}}]}\n',
+            b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n',
+            b'data: {"choices":[],"usage":{"prompt_tokens":8105,"completion_tokens":87,'
+            b'"total_tokens":8192}}\n',
+            b'data: [DONE]\n',
+        ]
+
+    class WithTimings(FakeLlama):
+        body = [
+            b'data: {"choices":[{"delta":{},"finish_reason":"length"}],'
+            b'"timings":{"prompt_n":8105,"predicted_n":87}}\n',
+            b'data: [DONE]\n',
+        ]
+
+    class RefusesStreamOptions(FakeLlama):
+        def do_POST(self):
+            n = int(self.headers.get('content-length', 0))
+            body = json.loads(self.rfile.read(n))
+            self.server.last_request = body
+            if 'stream_options' in body:
+                self.send_response(400)
+                self.end_headers()
+                self.wfile.write(b'{"error":"unknown field: stream_options"}')
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.end_headers()
+            for line in self.body:
+                self.wfile.write(line)
+            self.wfile.flush()
+
+    @classmethod
+    def a_server(cls, handler):
+        httpd = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        cls.addClassCleanup(httpd.shutdown)
+        return LlamaServer(f'http://127.0.0.1:{httpd.server_address[1]}'), httpd
+
+    def test_usage_is_read_and_the_counts_passed_on(self):
+        s, httpd = self.a_server(self.WithUsage)
+        got = s.complete([{'role': 'user', 'content': 'go'}])
+        self.assertEqual(got.prompt_tokens, 8105)
+        self.assertEqual(got.predicted_tokens, 87)
+        self.assertEqual(httpd.last_request['stream_options'], {'include_usage': True})
+
+    def test_timings_are_read_when_usage_is_not_there(self):
+        s, _ = self.a_server(self.WithTimings)
+        got = s.complete([{'role': 'user', 'content': 'go'}])
+        self.assertEqual(got.prompt_tokens, 8105)
+        self.assertEqual(got.predicted_tokens, 87)
+        self.assertEqual(got.finish_reason, 'length')
+
+    def test_a_build_that_refuses_stream_options_is_asked_again_without_it(self):
+        s, httpd = self.a_server(self.RefusesStreamOptions)
+        got = s.complete([{'role': 'user', 'content': 'go'}])
+        self.assertEqual(got.reasoning, 'think')
+        self.assertNotIn('stream_options', httpd.last_request)
+
+
+class TestTheContextIsAsBigAsTheModel(unittest.TestCase):
+    """An 8B Qwen3 was trained on 256k tokens; the app used to stop the user at 9999.
+
+    `-1` is the model's own maximum: `ctx_train` from the GGUF, or 50 000 when the file does not say.
+    A number is that number, pinned; 0 is still "let llama.cpp fit it to the GPU".
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def facts(self, ctx=262144):
+        return G.read_gguf(a_gguf(self.tmp, arch='qwen3', layers=36, embed=4096, heads=32, kv_heads=8,
+                                  ctx=ctx))
+
+    def a_capable_build(self):
+        return {'--model', '--jinja', '-c', '--ctx-size', '-fa', '--flash-attn', '-ctk',
+                '--cache-type-k', '--fit-ctx', '--no-webui', '--cors-origins'}
+
+    def test_minus_one_pins_the_trained_context(self):
+        argv = G.plan_launch(self.facts(), '/bin', ctx=-1, caps=self.a_capable_build())['argv']
+        self.assertEqual(argv[argv.index('-c') + 1], '262144')
+
+    def test_minus_one_says_where_the_number_came_from(self):
+        plan = G.plan_launch(self.facts(), '/bin', ctx=-1, caps=self.a_capable_build())
+        self.assertTrue(any('own maximum' in n and '262144' in n for n in plan['notes']))
+
+    def test_minus_one_without_a_trained_context_assumes_fifty_thousand(self):
+        argv = G.plan_launch(self.facts(ctx=0), '/bin', ctx=-1, caps=self.a_capable_build())['argv']
+        self.assertEqual(argv[argv.index('-c') + 1], '50000')
+
+    def test_the_fallback_is_said_out_loud(self):
+        plan = G.plan_launch(self.facts(ctx=0), '/bin', ctx=-1, caps=self.a_capable_build())
+        self.assertTrue(any('50' in n and 'does not say' in n for n in plan['notes']))
+
+    def test_zero_still_means_fit_it_to_the_gpu(self):
+        argv = G.plan_launch(self.facts(), '/bin', ctx=0, caps=self.a_capable_build())['argv']
+        self.assertNotIn('-c', argv)
+        self.assertIn('--fit-ctx', argv)
+
+    def test_a_pinned_number_is_that_number(self):
+        argv = G.plan_launch(self.facts(), '/bin', ctx=16384, caps=self.a_capable_build())['argv']
+        self.assertEqual(argv[argv.index('-c') + 1], '16384')
+
+    def test_the_ceiling_is_not_a_thousand_and_not_a_million_nine(self):
+        self.assertGreaterEqual(G.MAX_CONTEXT, 256 * 1024)
+        self.assertEqual(G.wanted_context(self.facts(), 10 ** 9), G.MAX_CONTEXT)
+
+    def test_a_256k_context_warns_about_its_kv_cache(self):
+        plan = G.plan_launch(self.facts(), '/bin', ctx=-1, caps=self.a_capable_build(),
+                             budget_vram_gb=24)
+        self.assertTrue(any('KV cache' in n for n in plan['notes']))
+        self.assertTrue(any('Settings → Context' in n for n in plan['notes']))
+
+    def test_the_one_shot_cli_knows_minus_one_too(self):
+        argv = G.plan_cli(self.facts(), '/bin', ctx=-1)['argv']
+        self.assertEqual(argv[argv.index('-c') + 1], '262144')

@@ -21,7 +21,11 @@ from typing import Callable, Iterable, Iterator
 
 
 class LLMError(RuntimeError):
-    pass
+    """A failed request. `status` is the HTTP code when the server answered at all."""
+
+    def __init__(self, message: str, status: int = 0):
+        super().__init__(message)
+        self.status = int(status or 0)
 
 
 @dataclass
@@ -31,7 +35,28 @@ class Chunk:
     reasoning: str = ''                             # `reasoning_content`, when the model has it
     tool_calls: list = field(default_factory=list)   # finished tool calls: {'name', 'arguments'}
     done: bool = False
+    finish_reason: str = ''                         # 'stop' | 'length' | 'tool_calls' | …
+    # A call whose JSON never arrived whole (the answer was cut off at the context limit, or the
+    # model wrote half an object). It must never enter the conversation: llama.cpp re-parses the
+    # arguments of every assistant tool call, and one that is not JSON makes it answer 500 to every
+    # later request — the session is dead from there on.
+    incomplete_calls: int = 0
     usage: dict = field(default_factory=dict)
+    # How big the prompt actually was, and how much of the answer llama.cpp made, when the server
+    # says so (`usage` or `timings` in the stream). The app used to have only a character count and
+    # a guess at 3.5 characters to the token — and on a prompt full of point lists and JSON that
+    # guess was 20 % short, which is exactly how a prompt ends up at 8105 of 8192 tokens with no
+    # room left to write a tool call. `prompt_tokens` is the truth for the *next* fitting.
+    prompt_tokens: int = 0
+    predicted_tokens: int = 0
+
+
+def _is_json_object(text: str) -> bool:
+    """Are these tool-call arguments a complete JSON object?"""
+    try:
+        return isinstance(json.loads(text or '{}'), dict)
+    except (json.JSONDecodeError, TypeError):
+        return False
 
 
 class LlamaServer:
@@ -63,7 +88,7 @@ class LlamaServer:
             resp = urllib.request.urlopen(req, timeout=self.timeout)
         except urllib.error.HTTPError as e:
             body = e.read().decode('utf-8', 'replace')[:600]
-            raise LLMError(f'{method} {path}: HTTP {e.code} {body}') from e
+            raise LLMError(f'{method} {path}: HTTP {e.code} {body}', status=e.code) from e
         except urllib.error.URLError as e:
             raise LLMError(f'cannot reach llama-server at {self.base_url} — is it running? ({e.reason})') from e
         return resp
@@ -111,6 +136,23 @@ class LlamaServer:
         except Exception:
             return {}
 
+    def context_tokens(self) -> int:
+        """The context one request may use, as the server reports it (0 when it will not say).
+
+        llama.cpp fits the context to the GPU when the app does not pin one, so the number is not
+        known in advance — and a conversation that grows past it is truncated mid-answer, which is
+        how a tool call ends up half written.
+        """
+        p = self.props()
+        for key in ('n_ctx', 'context_length'):
+            if isinstance(p.get(key), (int, float)):
+                return int(p[key])
+        settings = p.get('default_generation_settings') or {}
+        for key in ('n_ctx', 'n_ctx_per_seq'):
+            if isinstance(settings.get(key), (int, float)):
+                return int(settings[key])
+        return 0
+
     def model_alias(self) -> str:
         try:
             with self._request('GET', '/v1/models') as r:
@@ -132,11 +174,16 @@ class LlamaServer:
 
         `mode` decides how the model is *told* about the tools, which is not a detail for a local
         model: 'native' offers the ordinary `tools` array; 'prompt' puts the catalogue into the
-        system message and asks for one call per answer as JSON, for templates that ignore, or are
-        not allowed, a tool call. 'off' says nothing about tools (vision croppings).
+        system message *and* still offers the array, so a template that can call natively does so
+        and one that cannot has the written form to fall back on; 'off' says nothing about tools
+        (vision croppings). A server that refuses the `tools` param outright — a build without
+        `--jinja` — makes the request fail with a 400, which is why the caller may pass `tools=None`
+        to leave the array out and rely on the catalogue alone.
         """
         mode = (mode or 'native').lower()
-        if mode != 'prompt':
+        if mode == 'off':
+            tools = None
+        else:
             tools = tools or None
         payload = {'messages': messages, 'stream': True, 'temperature': float(temperature),
                    'top_p': float(top_p), 'top_k': int(top_k), 'max_tokens': int(max_tokens)}
@@ -152,8 +199,24 @@ class LlamaServer:
             payload['stop'] = list(stop)
         if not thinking:
             payload['chat_template_kwargs'] = {'enable_thinking': False}
-        resp = self._request('POST', '/v1/chat/completions', payload, stream=True)
+
+        def open_stream(with_usage: bool):
+            body = dict(payload)
+            if with_usage:
+                # ask for the real token counts on the last chunk of the stream (OpenAI's
+                # `stream_options`); a build that does not know it is retried without
+                body['stream_options'] = {'include_usage': True}
+            return self._request('POST', '/v1/chat/completions', body, stream=True)
+
+        try:
+            resp = open_stream(True)
+        except LLMError as e:
+            if 'stream_options' in str(e) or 'include_usage' in str(e):
+                resp = open_stream(False)
+            else:
+                raise
         calls: dict[int, dict] = {}
+        prompt_tokens, predicted_tokens = 0, 0
         with resp:
             for raw in resp:
                 if should_stop is not None and should_stop():
@@ -173,7 +236,8 @@ class LlamaServer:
                     raise LLMError(str(d['error']))
                 choice = (d.get('choices') or [{}])[0]
                 delta = choice.get('delta') or {}
-                out = Chunk(text=delta.get('content') or '', reasoning=delta.get('reasoning_content') or '')
+                out = Chunk(text=delta.get('content') or '', reasoning=delta.get('reasoning_content') or '',
+                            finish_reason=str(choice.get('finish_reason') or ''))
                 for tc in delta.get('tool_calls') or []:
                     i = int(tc.get('index', 0))
                     slot = calls.setdefault(i, {'name': '', 'arguments': ''})
@@ -186,20 +250,54 @@ class LlamaServer:
                     out.done = True
                 if d.get('usage'):
                     out.usage = d['usage']
+                # llama.cpp says how many tokens it was given and how many it made — in `usage`
+                # when asked, in `timings` otherwise. Either one is worth more than a guess.
+                usage = d.get('usage') or {}
+                timings = d.get('timings') or {}
+                got_prompt = usage.get('prompt_tokens') or timings.get('prompt_n') or 0
+                got_made = usage.get('completion_tokens') or timings.get('predicted_n') or 0
+                if got_prompt:
+                    prompt_tokens = int(got_prompt)
+                if got_made:
+                    predicted_tokens = int(got_made)
+                out.prompt_tokens = prompt_tokens
+                out.predicted_tokens = predicted_tokens
                 if out.text or out.reasoning or out.done:
                     yield out
-        done_calls = [{'name': c['name'], 'arguments': c['arguments']} for c in calls.values() if c['name']]
-        if done_calls:
-            yield Chunk(tool_calls=done_calls, done=True)
+                elif usage or timings:
+                    # the counts arrive on their own chunk (`"choices": []`) — no text, no finish,
+                    # and the most useful number in the stream
+                    if prompt_tokens or predicted_tokens:
+                        yield Chunk(usage=usage, prompt_tokens=prompt_tokens,
+                                    predicted_tokens=predicted_tokens)
+        done_calls, broken = [], 0
+        for c in calls.values():
+            if not c['name']:
+                continue
+            if _is_json_object(c['arguments']):
+                done_calls.append({'name': c['name'], 'arguments': c['arguments']})
+            else:
+                broken += 1
+        if done_calls or broken:
+            yield Chunk(tool_calls=done_calls, done=True, finish_reason='tool_calls',
+                        incomplete_calls=broken)
 
     def complete(self, messages: list[dict], **kw) -> Chunk:
         """Non-streaming convenience: all the text and all the tool calls in one answer."""
         text, reasoning, calls = [], [], []
+        finish, incomplete, prompt, made = '', 0, 0, 0
         for c in self.chat(messages, **kw):
             text.append(c.text)
             reasoning.append(c.reasoning)
             calls += c.tool_calls
-        return Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls, done=True)
+            incomplete += int(c.incomplete_calls or 0)
+            prompt = int(c.prompt_tokens or prompt)
+            made = int(c.predicted_tokens or made)
+            if c.finish_reason and not (finish == 'length' and c.finish_reason == 'tool_calls'):
+                finish = c.finish_reason
+        return Chunk(text=''.join(text), reasoning=''.join(reasoning), tool_calls=calls, done=True,
+                     finish_reason=finish, incomplete_calls=incomplete, prompt_tokens=prompt,
+                     predicted_tokens=made)
 
     # ------------------------------------------------------------------ pictures
 

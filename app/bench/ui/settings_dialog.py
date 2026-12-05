@@ -102,8 +102,16 @@ class SettingsDialog(QDialog):
 
         row = QHBoxLayout()
         self.ctx_spin = QSpinBox()
-        self.ctx_spin.setRange(0, 1 << 20)
-        self.ctx_spin.setSpecialValueText('from the GGUF')
+        # The context is not a small number: an 8B Qwen3 was trained on 256k, and this field is the
+        # last place that should refuse to believe it. (`setRange(0, 1 << 20)` was the old shape of
+        # this line; the ceiling now comes from `gguf.MAX_CONTEXT` so it lives in one place.)
+        self.ctx_spin.setRange(-1, gguf_mod.MAX_CONTEXT)
+        self.ctx_spin.setSingleStep(1024)              # the arrows are for thousands, not ones
+        self.ctx_spin.setSpecialValueText("the model's maximum")   # shown at -1
+        self.ctx_spin.setMinimumWidth(160)             # seven digits have to be legible
+        self.ctx_spin.setToolTip("0 — let llama.cpp fit the context to the GPU (the default); "
+                                "−1 — as much as the model was trained for (from the GGUF, or 50 000 "
+                                "if the file does not say); a number — pin that many tokens.")
         self.ctx_spin.setValue(self.settings.ctx)
         row.addWidget(self.ctx_spin, 1)
         self.vram_spin = QDoubleSpinBox()
@@ -119,6 +127,13 @@ class SettingsDialog(QDialog):
         self.ram_spin.setValue(self.settings.ram_gb)
         row.addWidget(self.ram_spin, 1)
         form.addRow('Context / budgets:', _wrap(row))
+        hint = QLabel("Context: 0 — llama.cpp fits it to the GPU; −1 — the model's own maximum (from "
+                      "the GGUF; 50 000 if it does not say); a number — pin it (256 000 for a 256k "
+                      "model). More context costs KV-cache memory, and the estimate is in the command "
+                      "preview below.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet('color:#8a8d93;')
+        form.addRow('', hint)
 
         self.parallel_spin = QSpinBox()
         self.parallel_spin.setRange(1, 16)
@@ -204,9 +219,23 @@ class SettingsDialog(QDialog):
         self.px_spin = QDoubleSpinBox()
         self.px_spin.setRange(2.0, 24.0)
         self.px_spin.setValue(self.settings.px_on_mm)
+        self.px_spin.setToolTip('How many pixels are one millimetre of the sheet: the scale a brush '
+                                'width is measured against. Bigger canvas or fewer px/mm means a '
+                                'brush covers a larger part of the picture.')
         form.addRow('px per mm:', self.px_spin)
         self.ground_edit = QLineEdit(', '.join(str(v) for v in self.settings.ground))
+        self.ground_edit.setToolTip('The colour of the bare sheet, as r, g, b (0–255). Everything '
+                                    'that has not been painted yet is this colour — the priming a '
+                                    'painter would tone a canvas with before starting.')
         form.addRow('Ground (r, g, b):', self.ground_edit)
+        hint = QLabel('The sheet is made when a session starts, so its size, its ground and px/mm '
+                      'cannot be changed under a painting: changing them here offers you a new sheet '
+                      '(a blank one is replaced at once, one with paint on it asks first). The ground '
+                      'is the priming colour of the bare sheet — the tone that shows through a dry '
+                      'brush, and what the model sees as "unpainted".')
+        hint.setWordWrap(True)
+        hint.setStyleSheet('color:#8a8d93;')
+        form.addRow('', hint)
         row = QHBoxLayout()
         self.project_edit = QLineEdit(self.settings.project_dir)
         row.addWidget(self.project_edit, 1)

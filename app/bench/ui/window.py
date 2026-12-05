@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -63,6 +64,8 @@ class MainWindow(QMainWindow):
         self._log_lines: list[str] = []
         self._drawn_revision = -1          # the sheet revision last handed to the view
         self._backend_ok = None            # False once a start failed: do not paint against a stranger
+        self._backend_state = 'idle'       # idle | starting | up | failed
+        self._pending_turn = ''            # a turn waiting for the model to finish loading
 
         self.setWindowTitle('PaintBench — aibrush')
         self.resize(1600, 1000)
@@ -72,10 +75,22 @@ class MainWindow(QMainWindow):
         self.setStatusBar(QStatusBar())
         self._new_session()
 
+        # File → Quit, the window manager and a SIGTERM all end the app: whichever way it goes, the
+        # server we started goes with it
+        app = getattr(QApplication, 'instance', lambda: None)()
+        if app is not None and hasattr(app, 'aboutToQuit'):
+            app.aboutToQuit.connect(self.server.shutdown)
+
         self._tick = QTimer(self)
         self._tick.timeout.connect(self._refresh_canvas)
         self._tick.start(400)
-        self._start_backend()
+        # The model is *not* loaded here. A 70 GB GGUF is a minute of GPU memory and a fan at full
+        # speed, and opening the window to look at a painting is not a request for that: llama-server
+        # starts on the first Send (Settings → Restart the backend starts it by hand).
+        if self.settings.backend == 'mock':
+            self.model_status.setText('backend: mock (scripted painter — no llama.cpp)')
+        else:
+            self.model_status.setText('backend: not loaded — Send starts llama-server')
 
     # ------------------------------------------------------------------ ui
 
@@ -112,7 +127,9 @@ class MainWindow(QMainWindow):
         a.triggered.connect(self._open_settings)
         set_menu.addAction(a)
         a = QAction('Restart the backend', self)
-        a.triggered.connect(self._restart_backend)
+        # `triggered` hands us a `checked` bool: bind it explicitly or the menu click reads as "do not
+        # start", which is the one thing this action must do
+        a.triggered.connect(lambda: self._restart_backend(start=True))
         set_menu.addAction(a)
         set_menu.addSeparator()
         a = QAction('Show the server log', self)
@@ -221,6 +238,16 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ session
 
+    def _sheet_spec(self) -> tuple:
+        """What the sheet is made of — size, ground, px/mm.
+
+        A canvas is not a property of a painting that can be changed under it: these three decide the
+        buffer, its priming and the physical width of a brush. Changing them means a *new* sheet.
+        """
+        s = self.settings
+        return (int(s.canvas_width), int(s.canvas_height), tuple(int(v) for v in s.ground),
+                float(s.px_on_mm))
+
     def _new_session(self) -> None:
         s = self.settings
         self.painting = Painting(s.canvas_width, s.canvas_height, ground=tuple(s.ground),
@@ -249,14 +276,18 @@ class MainWindow(QMainWindow):
     def _start_backend(self) -> None:
         """Never blocks: the load happens on a thread and reports back through `started`."""
         if self.settings.backend == 'mock':
+            self._backend_state = 'up'
             self.model_status.setText('backend: mock (scripted painter — no llama.cpp)')
             return
+        self._backend_state = 'starting'
+        self._http_error_explained = False          # each start earns its own diagnosis
         self.model_status.setText('backend: starting llama-server… (loading the model takes a while)')
         self.log.add('system', 'starting llama-server — the model load is the slow part; the window stays usable')
         self.server.start(self.settings)
 
     def _on_backend_started(self, report: dict) -> None:
         self._backend_ok = bool(report.get('ok'))
+        self._backend_state = 'up' if report.get('ok') else 'failed'
         self.send.setEnabled(self._backend_ok)
         if report.get('ok'):
             alias = report.get('alias') or 'model'
@@ -265,6 +296,9 @@ class MainWindow(QMainWindow):
             self.log.add('system', f'llama.cpp is up in {report.get("seconds", 0)} s — the painter may start')
             for note in (report.get('plan') or {}).get('notes', []):
                 self.log.add('note', '  · ' + note)
+            if self._pending_turn:
+                text, self._pending_turn = self._pending_turn, ''
+                self._submit(text)             # the turn that asked for the model
             return
         self.model_status.setText('backend: not running')
         why = report.get('why') or 'the backend did not start'
@@ -292,13 +326,24 @@ class MainWindow(QMainWindow):
             except OSError:
                 pass
             self.log.add('system', f'port changed to {free}')
-            self._restart_backend()
+            self._restart_backend(start=True)
 
-    def _restart_backend(self) -> None:
-        """After Settings: point the painter at a new backend, then (re)start it — never on the GUI thread."""
+    def _restart_backend(self, start: bool | None = None) -> None:
+        """After Settings: point the painter at a new backend, then (re)start it — off the GUI thread.
+
+        `start=None` keeps the lazy rule — a backend that was never loaded stays unloaded until the
+        next Send; Settings → Restart the backend asks for it explicitly.
+        """
+        was_up = self._backend_state in ('up', 'starting')
         self.server.stop()
+        self._backend_state = 'idle'
         self._wire_agent()                    # a new backend means a new client — and a new server URL
-        self._start_backend()
+        if start is None:
+            start = was_up
+        if start:
+            self._start_backend()
+        elif self.settings.backend != 'mock':
+            self.model_status.setText('backend: not loaded — Send starts llama-server')
 
     SERVER_KEYWORDS = ('error', 'failed', 'cannot', 'loading model', 'listening', 'model loaded',
                        'server is listening', 'exiting', 'tool', 'jinja', 'template', 'slot')
@@ -312,18 +357,21 @@ class MainWindow(QMainWindow):
         noisy = 'exiting due to http server error' in low      # explained once, below
         if not noisy and any(k in low for k in self.SERVER_KEYWORDS):
             self.log.add('note', line[:400])
-        if 'exiting due to http server error' in low:
-            # in llama.cpp this message has exactly one meaning: the HTTP server could not start —
-            # almost always because the port is taken — or the model failed to load. It is printed
-            # once, at startup, which is why the timestamp is always ~0.05 s.
-            if not getattr(self, '_http_error_explained', False):
-                self._http_error_explained = True
-                self.log.add('error', 'llama-server could not start its HTTP server: the port is '
-                                      'already taken by another process, or the model did not load. '
-                                      'If the answers still arrive, they are coming from whatever '
-                                      'else is listening on that port — not from this app\'s server. '
-                                      'Settings → Restart the backend shows the port it uses; '
-                                      '`./start.sh --doctor` names the process holding it.')
+        if not noisy or not _from_llama(line):
+            return
+        # `exiting due to HTTP server error` only means a failed bind/model load when *llama.cpp*
+        # prints it. This pane is also fed the app's own lines — the launch notes, the argv — and one
+        # of those notes used to mention this very phrase, so every single start announced a port
+        # conflict that did not exist, on whatever port the user had chosen. Only the server's own
+        # output (its `0.00.052.152 E srv …` shape) may raise it.
+        if not getattr(self, '_http_error_explained', False):
+            self._http_error_explained = True
+            self.log.add('error', 'llama-server could not start its HTTP server: the port is '
+                                  'already taken by another process, or the model did not load. '
+                                  'If the answers still arrive, they are coming from whatever '
+                                  'else is listening on that port — not from this app\'s server. '
+                                  'Settings → Restart the backend shows the port it uses; '
+                                  '`./start.sh --doctor` names the process holding it.')
 
     def _show_server_log(self) -> None:
         """The last 200 lines of llama-server, selectable and copyable."""
@@ -347,17 +395,26 @@ class MainWindow(QMainWindow):
 
     def _on_event(self, kind: str, data: dict) -> None:
         if kind == 'delta':
-            self.log.stream(data.get('text', ''))       # token by token, in place
+            self.log.stream(data.get('text', ''))                  # token by token, in place
             return
         if kind == 'delta_reasoning':
-            return                                      # the finished text arrives as 'reasoning'
+            # a thinking model narrates its way to the answer; watching that is the difference
+            # between "it is working" and "it is stuck"
+            self.log.stream(data.get('text', ''), kind='reasoning')
+            return
         if kind in ('text', 'reasoning', 'steer', 'system'):
             if kind == 'text':
-                self.log.end_stream(data.get('text', ''), speak=not _is_a_bare_call(data.get('text', '')))
+                self.log.end_stream(data.get('text', ''),
+                                    speak=not _is_a_bare_call(data.get('text', '')))
+            elif kind == 'reasoning':
+                self.log.end_stream(reasoning=data.get('text', ''))
             else:
                 self.log.add(kind, data.get('text', ''))
-        elif kind == 'nudge':
-            self.log.add('note', data.get('text', ''))
+        elif kind in ('nudge', 'error'):
+            # `nudge` is the app telling the model off, `error` is the app telling *you* something —
+            # and it used to be dropped on the floor here, which is how a turn could end with no
+            # word about why (no room in the context, calls cut off, nothing painted).
+            self.log.add('note' if kind == 'nudge' else 'error', data.get('text', ''))
         elif kind == 'tool':
             name, answer = data.get('name', ''), data.get('answer', {})
             self.log.add('tool', f'{name} → {json.dumps(answer, ensure_ascii=False)[:300]}')
@@ -378,11 +435,22 @@ class MainWindow(QMainWindow):
         self.stop_btn.setEnabled(False)
         if (data.get('reason') == 'stopped') and data.get('strokes') == 0:
             self.log.add('note', 'stopped before anything was painted')
-        if data.get('reason') == 'no tools':
+        if data.get('reason') == 'finished' and not data.get('strokes'):
+            # the model called tools and signed off, but the sheet is as blank as it started: every
+            # call it made came back with `ok: false`, and the answers above say why
+            self.log.add('note', 'the turn ended with nothing on the canvas — the tool calls it made '
+                                 'were refused; the lines above say why')
+        if data.get('reason') == 'no tools' and not data.get('strokes'):
             self.log.add('note', 'that is not a problem with this painting: the model never called a '
                                  'tool. Settings → The painter → "Tools are offered as: written '
                                  'catalogue" asks for one JSON call per answer in the prompt, which '
                                  'works with templates that do not emit calls at all.')
+        if data.get('reason') == 'no tools' and data.get('strokes'):
+            # it was painting and then stopped calling tools — the sheet is not finished, and the
+            # turn is not lost: the conversation is kept, so a "continue" picks it up where it was
+            self.log.add('note', f'the model stopped calling tools with {data.get("strokes")} strokes '
+                                 f'on the canvas — it is not finished, nothing is lost: press '
+                                 f'Continue (or send a prompt) and it goes on from here.')
 
     def _on_finished(self, report: dict) -> None:
         self.send.setEnabled(True)
@@ -427,6 +495,17 @@ class MainWindow(QMainWindow):
     def _submit(self, text: str) -> None:
         text = (text or '').strip()
         if self.worker is None:
+            return
+        if self.settings.backend != 'mock' and self._backend_state in ('idle', 'starting'):
+            # lazy start: the first Send is the request to load the model, and the turn waits for it
+            if self._backend_state == 'idle':
+                self._pending_turn = text or 'Paint the sheet.'
+                self.log.add('system', 'loading the model now — the turn starts as soon as llama.cpp is up')
+                self._start_backend()
+            else:
+                self.log.add('note', 'the model is still loading — this prompt starts the turn when it is up')
+                self._pending_turn = text or self._pending_turn or 'Paint the sheet.'
+            self.prompt.clear()
             return
         if (self.settings.backend != 'mock' and not getattr(self, '_backend_ok', False)
                 and not self.worker.busy()):
@@ -483,8 +562,10 @@ class MainWindow(QMainWindow):
         self.settings.reference = path
         self.log.add('system', 'the reference is attached. The painter may look at it; it may not trace it.')
         if self.agent is not None:
-            self.agent.system_note('A reference image is attached now: you may `look_reference` and ask '
-                                   '`describe_reference` / `sample_reference`. Do not copy it — paint what it shows.')
+            self.agent.new_reference()      # the picture itself goes with the next turn, not only a note
+            self.agent.system_note('A reference image is attached now: its picture comes with the next '
+                                   'message, and you may `look_reference` / `describe_reference` / '
+                                   '`sample_reference` at any time. Do not copy it — paint what it shows.')
 
     def _save_png(self) -> None:
         path, _ = QFileDialog.getSaveFileName(self, 'Save the canvas', str(Path.home() / 'canvas.png'),
@@ -539,6 +620,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, 'Settings', 'the painter is working — stop it (Ctrl+.) or wait '
                                                      'for the turn to end, then change the settings')
             return
+        before = self._sheet_spec()          # size, ground and px/mm are fixed when a sheet is made
         dlg = SettingsDialog(self.settings, self)
         try:
             if not dlg.exec():
@@ -552,7 +634,45 @@ class MainWindow(QMainWindow):
             self.log.add('error', f'cannot write {config.CONFIG_PATH}: {e}')
         else:
             self.log.add('system', f'settings saved to {config.CONFIG_PATH}')
+        if self._sheet_spec() != before:
+            self._resheet(before)
         self._restart_backend()
+
+    def _resheet(self, before: tuple) -> None:
+        """The canvas settings changed: this painting is already made, so a new sheet is the only way.
+
+        The report: the canvas was set to 768×768 and the painting stayed 900×640. The dialog wrote
+        the setting, the backend was restarted, and the sheet on screen — built when the window
+        opened — was never rebuilt, so nothing appeared to happen. A blank sheet is simply replaced.
+        One with paint on it asks first: a painting is not thrown away on a settings change, and if it
+        is kept, the log says when the new size will apply.
+        """
+        w, h, ground, _px = self._sheet_spec()
+        was = f'{before[0]}×{before[1]}, ground {before[2]}'
+        now = f'{w}×{h}, ground {ground}'
+        strokes = len(self.painting.strokes)
+        if not strokes:                      # nothing to lose: a blank sheet is simply replaced
+            self._new_session()
+            self.log.add('note', f'the canvas setting changed ({was} → {now}) — a new sheet, because '
+                                 f'the size and the ground of a sheet cannot be changed under it')
+            return
+        plural = 's' if strokes != 1 else ''
+        box = QMessageBox(self)
+        box.setWindowTitle('A different sheet')
+        box.setText(f'The canvas setting changed ({was} → {now}), but this sheet already has '
+                    f'{strokes} stroke{plural} on it.\n\n'
+                    f'The size and ground of a sheet are fixed when it is made, so the new setting '
+                    f'needs a new sheet. The painting on screen is not kept unless you save it first '
+                    f'(File → Save project).')
+        make = box.addButton('Start a new sheet', QMessageBox.AcceptRole)
+        box.addButton('Keep this painting', QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() == make:      # the same button object in Qt; the label in a stub
+            self._new_session()
+            self.log.add('system', f'a new sheet for the new canvas setting: {now}')
+        else:
+            self.log.add('note', f'the new canvas setting ({now}) applies to the next new sheet '
+                                 f'(Ctrl+N) — this painting stays {was}')
 
     # ------------------------------------------------------------------ close
 
@@ -569,6 +689,16 @@ class MainWindow(QMainWindow):
         super().closeEvent(ev)
 
 
+# llama.cpp logs `0.00.052.152 E srv   server_run_i: …` — a timestamp, a level letter, a module.
+# Everything else in that pane is the app talking about itself.
+_LLAMA_LINE = re.compile(r'^\s*\d+(?:\.\d+){3}\s+[IWED]\s')
+
+
+def _from_llama(line: str) -> bool:
+    """Did llama-server print this line, or is it the app's own note about the launch?"""
+    return bool(_LLAMA_LINE.match(line or ''))
+
+
 def _is_a_bare_call(text: str) -> bool:
     """An answer that is only a tool call, written as JSON — no prose to show."""
     t = (text or '').strip()
@@ -576,9 +706,13 @@ def _is_a_bare_call(text: str) -> bool:
 
 
 _WHY = {'finished': 'the painting is saved and signed off',
-        'no tools': 'the model kept answering without calling a tool — nothing was painted',
+        'no tools': 'the model kept answering without calling a tool',
         'budget': 'the step budget ran out (Settings → Max steps a turn)',
-        'stopped': 'stopped by you'}
+        'stopped': 'stopped by you',
+        'paused': 'the model kept saying what it would paint and then not calling the tool — '
+                  'press Continue to go on from here',
+        'no room': 'the conversation outgrew the model\'s context — raise it in Settings '
+                   '(llama.cpp -c, e.g. 16384) or start a new session; the canvas is kept'}
 
 
 def _head(text: str) -> QLabel:

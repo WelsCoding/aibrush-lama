@@ -24,6 +24,16 @@ FAKE_SERVER = r'''#!/usr/bin/env python3
 """A stand-in for llama-server: /health 503 twice, then 200; /v1/models answers an alias."""
 import json, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+if '--help' in sys.argv:                       # a real llama-server answers this in milliseconds
+    print('usage: llama-server [options]\n'
+          '  -m, --model FNAME\n  -mm, --mmproj FNAME\n  --host HOST\n  --port PORT\n'
+          '  --jinja\n  -c, --ctx-size N\n  --fit-ctx N\n  -ngl, --n-gpu-layers N\n'
+          '  --n-cpu-moe N\n  --cpu-moe\n  --moe-cache-mib N\n  -ub, --ubatch-size N\n'
+          '  -fa, --flash-attn [on|off|auto]\n  -ctk, --cache-type-k TYPE\n'
+          '  -ctv, --cache-type-v TYPE\n  --image-max-tokens N\n  -np, --parallel N\n'
+          '  --cont-batching\n  --no-webui\n  --cors-origins ORIGINS\n  --api-key KEY\n'
+          '  --spec-draft-model FNAME\n  --spec-draft-ngl N')
+    sys.exit(0)
 PORT = int(sys.argv[sys.argv.index('--port') + 1]) if '--port' in sys.argv else 8912
 STATE = {'n': 0}
 
@@ -207,3 +217,105 @@ class TestAPortAlreadyInUse(unittest.TestCase):
         self.assertEqual(r.get('exit_code'), 2)
         self.assertIn('exited while loading', r['why'])
         self.assertIn('bad magic', ' '.join(r.get('log') or []))
+
+
+class TestARestartDoesNotFightItself(unittest.TestCase):
+    """Changing a setting restarts the backend: `stop()` is fired, then `start()` immediately.
+
+    The two run on different threads. The late stop used to be able to kill the server the restart
+    had just brought up, and the port check could look at the app's own dying child and call it
+    "already in use" — on every port, which is exactly what the report described.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.bin = os.path.join(self.tmp, 'bin')
+        os.makedirs(self.bin)
+        write_bin(self.bin, 'llama-server', FAKE_SERVER)
+        from tests.fixture_gguf import write_tiny_gguf
+        self.model = write_tiny_gguf(os.path.join(self.tmp, 'm.gguf'))
+        self.port = free_port()
+        self.settings = Settings(llama_dir=self.bin, model=self.model, port=self.port)
+
+    def test_a_restart_of_our_own_server_is_not_a_port_conflict(self):
+        mgr = ServerManager()
+        first = mgr.start(self.settings, wait=20)
+        self.assertTrue(first['ok'], first.get('why'))
+        stale_epoch = mgr.epoch
+        t = threading.Thread(target=mgr.stop, kwargs={'epoch': stale_epoch}, daemon=True)
+        t.start()
+        second = mgr.start(self.settings, wait=20)
+        try:
+            self.assertTrue(second['ok'], second.get('why'))     # not "port 89xx already in use"
+            self.assertFalse(second.get('busy_port'))
+            t.join(timeout=5)
+            time.sleep(0.3)
+            self.assertTrue(mgr.running)                          # the late stop stood down
+            self.assertEqual(mgr.client(self.settings).model_alias(), 'fake-gguf')
+        finally:
+            mgr.stop()
+
+    def test_a_stop_from_an_older_start_is_a_no_op(self):
+        mgr = ServerManager()
+        first = mgr.start(self.settings, wait=20)
+        self.assertTrue(first['ok'], first.get('why'))
+        old = mgr.epoch
+        mgr.start(self.settings, wait=20)                         # a newer start owns the port
+        try:
+            proc = mgr.proc
+            mgr.stop(epoch=old)                                   # the stale stop
+            self.assertIs(mgr.proc, proc)
+            self.assertTrue(mgr.running)
+        finally:
+            mgr.stop()
+
+
+class TestWaitingOutAPort(unittest.TestCase):
+    """`port_is_free` is a single look; a child that is being shut down needs a moment."""
+
+    def test_a_port_our_own_child_still_holds_comes_free(self):
+        from bench.llm.server_manager import wait_for_port_free
+        srv = socket.socket()
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(('127.0.0.1', 0))
+        port = srv.getsockname()[1]
+        srv.listen(1)
+        threading.Timer(0.4, srv.close).start()
+        self.assertTrue(wait_for_port_free('127.0.0.1', port, 5.0))
+
+    def test_a_port_someone_else_holds_is_reported_busy_without_hanging(self):
+        from bench.llm.server_manager import wait_for_port_free
+        srv = socket.socket()
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(('127.0.0.1', 0))
+        port = srv.getsockname()[1]
+        srv.listen(1)
+        try:
+            t0 = time.time()
+            self.assertFalse(wait_for_port_free('127.0.0.1', port, 0.3))
+            self.assertLess(time.time() - t0, 2.0)
+        finally:
+            srv.close()
+
+
+class TestAnAbandonedStartTakesItsChildWithIt(unittest.TestCase):
+    """Closing the window while the model loads used to leave a llama-server behind, holding the port."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.bin = os.path.join(self.tmp, 'bin')
+        os.makedirs(self.bin)
+        write_bin(self.bin, 'llama-server', FAKE_SERVER)
+        from tests.fixture_gguf import write_tiny_gguf
+        self.model = write_tiny_gguf(os.path.join(self.tmp, 'm.gguf'))
+        self.port = free_port()
+
+    def test_a_start_cancelled_before_it_is_ready_leaves_no_process(self):
+        from bench.llm.server_manager import port_is_free, wait_for_port_free
+        mgr = ServerManager()
+        threading.Timer(0.3, mgr.cancel).start()
+        report = mgr.start(Settings(llama_dir=self.bin, model=self.model, port=self.port), wait=30)
+        self.assertFalse(report['ok'])
+        self.assertIsNone(mgr.proc)                       # the child it spawned is gone
+        self.assertTrue(wait_for_port_free('127.0.0.1', self.port, 5.0))
+        self.assertFalse(mgr.running)
